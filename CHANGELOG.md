@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.48
+
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
 
