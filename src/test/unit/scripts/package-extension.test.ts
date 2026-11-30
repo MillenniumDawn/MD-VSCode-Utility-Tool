@@ -5,8 +5,8 @@ import * as path from "path";
 import { spawnSync } from "child_process";
 
 const { restoreDependencyPaths }: { restoreDependencyPaths: (cwd: string, directories: string[]) => string[] } =
-	require("../../../../../scripts/package-extension");
-const wrapper = path.resolve(__dirname, "../../../../../scripts/package-extension.js");
+	require("../../../../../scripts/package-extension.ts");
+const wrapper = path.resolve(__dirname, "../../../../../scripts/package-extension.ts");
 const uuid = "12345678-1234-1234-1234-123456789abc";
 const AdmZip = require("adm-zip") as new (file: string) => {
 	getEntries(): { entryName: string; getData(): Buffer }[];

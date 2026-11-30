@@ -19,7 +19,7 @@ const workflow = yaml.load(
 const scripts = (JSON.parse(
 	fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"),
 ) as { scripts: Record<string, string> }).scripts;
-const compileScript = fs.readFileSync(path.join(repoRoot, "scripts", "compile-tests.js"), "utf8");
+const compileScript = fs.readFileSync(path.join(repoRoot, "scripts", "compile-tests.ts"), "utf8");
 
 describe("the Windows-only unit job keeps Ubuntu coverage", () => {
 	it("runs the coverage command over the same suite the removed Ubuntu runner executed", () => {
@@ -28,7 +28,7 @@ describe("the Windows-only unit job keeps Ubuntu coverage", () => {
 		// be the same `npm test` under c8, not a narrower command.
 		assert.strictEqual(scripts["test:coverage"], "c8 npm test --ignore-scripts");
 		assert.strictEqual(scripts["pretest:coverage"], scripts.pretest);
-		assert.strictEqual(scripts.pretest, "node scripts/compile-tests.js");
+		assert.strictEqual(scripts.pretest, "node scripts/compile-tests.ts");
 	});
 
 	it("coverage compiles the same two test projects as the plain suite", () => {
@@ -59,7 +59,8 @@ describe("the Windows-only unit job keeps Ubuntu coverage", () => {
 		const runs = (workflow.jobs.test?.steps ?? []).map(step => step.run ?? "");
 		for (const command of [
 			"npm run lint",
-			"node scripts/native-tsc.js --noEmit -p tsconfig.json",
+			"node scripts/native-tsc.ts --noEmit -p tsconfig.json",
+			"npm run check:scripts",
 			"npm run knip",
 			"npm run dupes",
 			"npm run test:coverage",
@@ -71,7 +72,7 @@ describe("the Windows-only unit job keeps Ubuntu coverage", () => {
 			assert.ok(runs.some(run => run.includes(command)), `${command} is not in the test job`);
 		}
 		const gate = (workflow.jobs.test?.steps ?? []).find(step =>
-			step.run?.includes("scripts/diff-coverage.js"));
+			step.run?.includes("scripts/diff-coverage.ts"));
 		assert.ok(gate, "the changed-lines coverage gate is not in the test job");
 		assert.strictEqual(gate.if, "github.event_name == 'pull_request'");
 	});

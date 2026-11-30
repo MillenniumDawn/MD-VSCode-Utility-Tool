@@ -5,23 +5,22 @@ import * as path from 'path';
 import { mock } from 'node:test';
 import { createGitRepository } from './unit/git';
 
-// Plain CommonJS helpers shared by the version-check and version-bump workflows. They deliberately
-// live outside src/ so CI can run them without a build, so they are pulled in through require.
-const bumpVersion = require('../../../scripts/bump-version');
-const checkVersion = require('../../../scripts/check-version');
-const releaseCheck = require('../../../scripts/release-check');
-const prBullets = require('../../../scripts/pr-bullets');
-const changelogBullets = require('../../../scripts/changelog-bullets');
-const selectBullets = require('../../../scripts/select-bullets');
-const releasePrBody = require('../../../scripts/release-pr-body');
-const rewriteBullets = require('../../../scripts/rewrite-bullets');
-const mergeChangelog = require('../../../scripts/merge-changelog');
-const issueVersionTriage = require('../../../scripts/issue-version-triage');
-const closeFixedIssues = require('../../../scripts/close-fixed-issues');
-const prereleaseVersion = require('../../../scripts/prerelease-version');
-const publishExtension = require('../../../scripts/publish-extension');
+// The compiled tests load the same TypeScript files Node runs in the workflows.
+const bumpVersion = require('../../../scripts/bump-version.ts');
+const checkVersion = require('../../../scripts/check-version.ts');
+const releaseCheck = require('../../../scripts/release-check.ts');
+const prBullets = require('../../../scripts/pr-bullets.ts');
+const changelogBullets = require('../../../scripts/changelog-bullets.ts');
+const selectBullets = require('../../../scripts/select-bullets.ts');
+const releasePrBody = require('../../../scripts/release-pr-body.ts');
+const rewriteBullets = require('../../../scripts/rewrite-bullets.ts');
+const mergeChangelog = require('../../../scripts/merge-changelog.ts');
+const issueVersionTriage = require('../../../scripts/issue-version-triage.ts');
+const closeFixedIssues = require('../../../scripts/close-fixed-issues.ts');
+const prereleaseVersion = require('../../../scripts/prerelease-version.ts');
+const publishExtension = require('../../../scripts/publish-extension.ts');
 const childProcess = require('child_process');
-const { createBudget } = require('../../../scripts/lib/openrouter');
+const { createBudget } = require('../../../scripts/lib/openrouter.ts');
 
 describe('scripts/bump-version', function () {
     describe('nextVersion', function () {
@@ -474,7 +473,7 @@ describe('scripts/bump-version', function () {
         });
     });
 
-    // The file is what scripts/pr-bullets.js really writes: bullets as plain strings, with the
+    // The file is what scripts/pr-bullets.ts really writes: bullets as plain strings, with the
     // subsection only on the entries array beside them. Everything below reads that shape rather
     // than hand-built { text, section } pairs, which is how the section used to go missing.
     describe('readBulletsFile', function () {
@@ -799,7 +798,7 @@ describe('scripts/check-version', function () {
 
         it('does not exempt anything that ships in the extension', function () {
             for (const file of ['package.json', 'src/extension.ts', 'webviewsrc/eventtree.ts',
-                'resource/eventtree.css', 'i18n/en.ts', 'scripts/bump-version.js', '.vscodeignore']) {
+                'resource/eventtree.css', 'i18n/en.ts', 'scripts/bump-version.ts', '.vscodeignore']) {
                 assert.strictEqual(checkVersion.isExempt(file), false, file);
             }
         });
@@ -1406,13 +1405,13 @@ describe('scripts/publish-extension', function () {
     describe('commandFor', function () {
         it('publishes to the Marketplace through vsce, with no token on the command line', function () {
             const args = publishExtension.commandFor({ registry: 'marketplace', vsix: 'ext.vsix', pat: 'secret', preRelease: false });
-            assert.deepStrictEqual(args, ['--no-install', '@vscode/vsce', 'publish', '--packagePath', 'ext.vsix', '--skip-duplicate']);
+            assert.deepStrictEqual(args, [require.resolve('@vscode/vsce/vsce'), 'publish', '--packagePath', 'ext.vsix', '--skip-duplicate']);
             assert.ok(publishExtension.commandFor({ registry: 'marketplace', vsix: 'ext.vsix', pat: 'secret', preRelease: true }).includes('--pre-release'));
         });
 
         it('publishes to Open VSX through ovsx, with no token on the command line', function () {
             const args = publishExtension.commandFor({ registry: 'open-vsx', vsix: 'ext.vsix', pat: 'secret', preRelease: false });
-            assert.deepStrictEqual(args, ['--no-install', 'ovsx', 'publish', 'ext.vsix', '--skip-duplicate']);
+            assert.deepStrictEqual(args, [require.resolve('ovsx/bin/ovsx'), 'publish', 'ext.vsix', '--skip-duplicate']);
         });
 
         it('never hands ovsx --pre-release, which it ignores for a built vsix', function () {
@@ -1672,16 +1671,16 @@ describe('scripts/changelog-bullets', function () {
         });
 
         it('counts the release scripts as CI but not the extension tooling', function () {
-            assert.strictEqual(changelogBullets.componentForFiles(['scripts/bump-version.js']), 'CI');
-            assert.strictEqual(changelogBullets.componentForFiles(['scripts/genzhi18n.js']), 'Localisation');
+            assert.strictEqual(changelogBullets.componentForFiles(['scripts/bump-version.ts']), 'CI');
+            assert.strictEqual(changelogBullets.componentForFiles(['scripts/genzhi18n.ts']), 'Localisation');
         });
 
         it('counts shared release helper files as CI', function () {
             assert.strictEqual(changelogBullets.componentForFiles([
-                'scripts/lib/actions-log.js',
-                'scripts/lib/flags.js',
-                'scripts/lib/github.js',
-                'scripts/lib/openrouter.js',
+                'scripts/lib/actions-log.ts',
+                'scripts/lib/flags.ts',
+                'scripts/lib/github.ts',
+                'scripts/lib/openrouter.ts',
             ]), 'CI');
         });
 

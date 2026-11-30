@@ -1,5 +1,5 @@
 // The base game's names-only manifest (compat/vanilla-manifest.json.gz, written by
-// scripts/vanilla-manifest.js) and the scanner that finds the game paths and sprite names the
+// scripts/vanilla-manifest.ts) and the scanner that finds the game paths and sprite names the
 // extension's own source hardcodes. The hardcoded-path test puts the two together: every name the
 // source relies on has to exist in the base game, or be allowlisted with a reason.
 

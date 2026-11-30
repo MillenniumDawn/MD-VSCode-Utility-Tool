@@ -77,7 +77,7 @@ holds either way.
 
 Everything above comes out of [.github/workflows/release.yml](.github/workflows/release.yml),
 in one run per push to `main`: the release pull request, the pre-release build, and the
-release itself. The `check` job asks `scripts/release-check.js` what this push is, once, and
+release itself. The `check` job asks `scripts/release-check.ts` what this push is, once, and
 every other job reads its outputs — a push that changed the extension opens or refreshes the
 release pull request and publishes a pre-release; the push that merged that pull request
 publishes the release and skips the pre-release; a documentation-only push builds a
@@ -105,7 +105,7 @@ pushes `fix/release-v<version>` — the failing commit plus one empty commit —
 **draft pull request** whose body lists the jobs that failed, each with a link to its log —
 only those; anything not listed passed or did not need to run, so what already reached a
 registry is visible without opening anything. Nothing to clean up: push the
-fix, mark it ready, merge. **That merge is the release**: `release-check.js` recognises the
+fix, mark it ready, merge. **That merge is the release**: `release-check.ts` recognises the
 branch name and publishes the version again, tag or no tag, and every target treats a
 version it already has as done (`--skip-duplicate` on the Marketplace, `skipDuplicate` on
 Open VSX, an in-place update of the GitHub release), so only what failed actually changes. No
@@ -115,13 +115,13 @@ ships — anything outside `.github/` and documentation — bump `package.json` 
 targets that already have the old one. If the branch already has an open pull request,
 someone is on it, and the new run is reported as a comment rather than force-pushed over. Until
 that merge, every other push to `main` builds a pre-release and nothing else: the version has no
-tag, but `release-check.js` asks the commit that changed `"version"` where it came from, sees the
+tag, but `release-check.ts` asks the commit that changed `"version"` where it came from, sees the
 release pull request, and neither publishes it again nor adopts it as a hand bump. A
 failed *pre-release* gets none of this — it runs on every push and the next one supersedes it.
 
 **Both registry publishes retry.** A `Request timeout: /_apis/gallery` once failed a release
 whose build had nothing wrong with it, and a `503: Service Unavailable` from Open VSX did the
-same to v1.1.36. `scripts/publish-extension.js` runs `vsce publish` or `ovsx publish` up to
+same to v1.1.36. `scripts/publish-extension.ts` runs `vsce publish` or `ovsx publish` up to
 three times, pausing between, when the failure reads like the registry or the network rather
 than the extension; a rejected token or a bad manifest fails at once. Each registry gets a
 second chance on top: when those quick attempts all fail on something transient, the job says
@@ -155,7 +155,7 @@ Bump by hand only when a branch has to ship its own version (rare), and then kee
 
 ### Changelog writing style
 
-This section is also the prompt: [scripts/rewrite-bullets.js](scripts/rewrite-bullets.js)
+This section is also the prompt: [scripts/rewrite-bullets.ts](scripts/rewrite-bullets.ts)
 carries the same rules, so changing one means changing both.
 
 Entries are for users of the extension, not for whoever wrote the code. Keep them

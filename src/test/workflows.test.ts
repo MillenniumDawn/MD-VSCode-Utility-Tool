@@ -226,17 +226,17 @@ describe('.github/workflows', function () {
         assert.strictEqual(pkg.devDependencies?.['@types/node'], `^${major}`);
     });
 
-    it('lints shared release helpers as CommonJS', async function () {
+    it('lints shared release helpers as TypeScript modules', async function () {
         this.timeout(10_000);
         const root = path.join(workflowDir, '..', '..');
         const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
         assert.match(pkg.scripts.lint, /\bscripts\b/);
         const { ESLint } = require('eslint');
-        const eslint = new ESLint({ cwd: root });
+        const eslint = new ESLint({ cwd: root, flags: ['unstable_native_nodejs_ts_config'] });
         for (const file of ['actions-log', 'flags', 'github', 'openrouter']) {
-            const config = await eslint.calculateConfigForFile(path.join(root, 'scripts', 'lib', `${file}.js`));
-            assert.strictEqual(config.languageOptions.sourceType, 'commonjs');
-            assert.strictEqual(config.rules['no-unused-vars'][0], 2);
+            const config = await eslint.calculateConfigForFile(path.join(root, 'scripts', 'lib', `${file}.ts`));
+            assert.strictEqual(config.languageOptions.sourceType, 'module');
+            assert.strictEqual(config.rules['@typescript-eslint/no-unused-vars'][0], 2);
         }
     });
 
@@ -272,7 +272,7 @@ describe('.github/workflows', function () {
             assert.ok([job?.needs ?? []].flat().includes('check'), 'the release pull request does not wait for check');
             assert.match(job?.if ?? '', /needs\.check\.outputs\.bump == 'true'/);
             // The decision is made once, in check; asking again here is how two answers drift apart.
-            assert.strictEqual(runsIn(workflow, 'release-pull-request', 'scripts/release-check.js'), undefined);
+            assert.strictEqual(runsIn(workflow, 'release-pull-request', 'scripts/release-check.ts'), undefined);
             for (const step of jobSteps(workflow, 'release-pull-request')) {
                 for (const value of [step.if ?? '', step.run ?? '', ...Object.values(step.with ?? {}), ...Object.values(step.env ?? {})]) {
                     assert.doesNotMatch(String(value), /steps\.state\.outputs/, `${step.name} still reads the old in-job decision`);
@@ -297,8 +297,8 @@ describe('.github/workflows', function () {
                 assert.ok(jobs[job]?.name, `${job} has no name to show in the Actions graph`);
             }
             // One registry must never be reachable only through the other.
-            assert.doesNotMatch(runsIn(workflow, 'release-marketplace', 'scripts/publish-extension.js')?.run ?? '', /open-vsx/);
-            assert.doesNotMatch(runsIn(workflow, 'release-open-vsx', 'scripts/publish-extension.js')?.run ?? '', /marketplace/);
+            assert.doesNotMatch(runsIn(workflow, 'release-marketplace', 'scripts/publish-extension.ts')?.run ?? '', /open-vsx/);
+            assert.doesNotMatch(runsIn(workflow, 'release-open-vsx', 'scripts/publish-extension.ts')?.run ?? '', /marketplace/);
             // The publish action made one request and died on a 503; the script retries.
             for (const job of Object.keys(jobs)) {
                 assert.strictEqual(usesIn(workflow, job, 'HaaLeo/publish-vscode-extension'), undefined, `${job} still publishes through the action`);
@@ -329,9 +329,12 @@ describe('.github/workflows', function () {
             // branch's to keep, and merge-changelog.js writes that back.
             const refresh = runsIn(workflow, 'release-pull-request', 'git merge --no-edit origin/main');
             assert.ok(refresh, 'no catch-up merge step');
+            const [beforeCheckout, afterCheckout] = (refresh.run ?? '').split('git checkout -B');
+            assert.match(beforeCheckout, /higher=\$\(node scripts\/release-version\.ts "origin\/\$RELEASE_BRANCH" origin\/main\)/);
+            assert.ok(afterCheckout && !afterCheckout.split('git merge --no-edit origin/main')[0].includes('require('));
             assert.doesNotMatch(refresh.run ?? '', /git checkout --ours -- \$conflicts/);
             assert.match(refresh.run ?? '', /git checkout --theirs -- "\$conflict"/);
-            assert.match(refresh.run ?? '', /merge-changelog\.js --main [\s\S]* --version "\$higher"/);
+            assert.match(refresh.run ?? '', /merge-changelog\.ts --main [\s\S]* --version "\$higher"/);
         });
 
         it('rebuilds the release changelog from main\'s on every catch-up, conflict or not', function () {
@@ -357,20 +360,20 @@ describe('.github/workflows', function () {
             assert.ok(
                 runsIn(workflow, 'build-pre-release', 'package:pre-release'),
                 'nothing packages the VSIX with --pre-release');
-            assert.match(runsIn(workflow, 'pre-release-marketplace', 'scripts/publish-extension.js')?.run ?? '', /--pre-release/);
+            assert.match(runsIn(workflow, 'pre-release-marketplace', 'scripts/publish-extension.ts')?.run ?? '', /--pre-release/);
             assert.strictEqual(
                 usesIn(workflow, 'pre-release-github', 'softprops/action-gh-release')?.with?.prerelease, true);
             // Not Open VSX: ovsx ignores --pre-release for a built .vsix and reads the manifest.
-            assert.doesNotMatch(runsIn(workflow, 'pre-release-open-vsx', 'scripts/publish-extension.js')?.run ?? '', /--pre-release/);
+            assert.doesNotMatch(runsIn(workflow, 'pre-release-open-vsx', 'scripts/publish-extension.ts')?.run ?? '', /--pre-release/);
 
             // The release goes out as a release: no --pre-release anywhere on that side.
-            assert.doesNotMatch(runsIn(workflow, 'release-marketplace', 'scripts/publish-extension.js')?.run ?? '', /--pre-release/);
+            assert.doesNotMatch(runsIn(workflow, 'release-marketplace', 'scripts/publish-extension.ts')?.run ?? '', /--pre-release/);
             assert.strictEqual(
                 usesIn(workflow, 'release-github', 'softprops/action-gh-release')?.with?.prerelease, undefined);
         });
 
         it('takes the pre-release version from the script rather than from package.json', function () {
-            const resolve = runsIn(workflow, 'build-pre-release', 'scripts/prerelease-version.js');
+            const resolve = runsIn(workflow, 'build-pre-release', 'scripts/prerelease-version.ts');
             assert.strictEqual(resolve?.id, 'version');
             assert.match(resolve?.run ?? '', /--apply/);
         });
@@ -385,12 +388,12 @@ describe('.github/workflows', function () {
             ];
             for (const [targets, token, registry] of registries) {
                 for (const job of targets) {
-                    const publish = runsIn(workflow, job, 'scripts/publish-extension.js');
+                    const publish = runsIn(workflow, job, 'scripts/publish-extension.ts');
                     assert.ok(publish, `${job} does not publish through the script`);
                     assert.strictEqual(publish?.env?.[token], `\${{ secrets.${token} }}`, `${job} does not hand ${token} to the script`);
                     assert.match(publish?.run ?? '', new RegExp(`--registry ${registry}\\b`));
                     assert.strictEqual(publish?.if, undefined, `${job} still skips itself when ${token} is missing`);
-                    // The script runs vsce and ovsx with --no-install, out of the dev dependencies.
+                    // The script runs the registry clients from the installed dev dependencies.
                     assert.ok(runsIn(workflow, job, 'npm ci'), `${job} publishes without installing the registry client`);
                 }
             }
@@ -412,7 +415,7 @@ describe('.github/workflows', function () {
                         continue;
                     }
                     assert.strictEqual(held.length, 1, `${id}: "${step.name}" holds both registry tokens`);
-                    assert.ok(step.run?.includes('scripts/publish-extension.js'), `${id}: "${step.name}" holds ${held[0]} but does not publish`);
+                    assert.ok(step.run?.includes('scripts/publish-extension.ts'), `${id}: "${step.name}" holds ${held[0]} but does not publish`);
                     assert.doesNotMatch(step.run ?? '', /\bnpm (ci|install)\b/, `${id}: "${step.name}" installs with ${held[0]} in reach`);
                 }
             }
@@ -446,7 +449,7 @@ describe('.github/workflows', function () {
             for (const [build, targets] of chains) {
                 for (const job of targets) {
                     assert.strictEqual(jobs[job]?.env?.VSIX, `\${{ needs.${build}.outputs.vsix }}`, `${job} does not take the VSIX from ${build}`);
-                    assert.match(runsIn(workflow, job, 'scripts/publish-extension.js')?.run ?? '', /--vsix "\$VSIX"/);
+                    assert.match(runsIn(workflow, job, 'scripts/publish-extension.ts')?.run ?? '', /--vsix "\$VSIX"/);
                 }
             }
         });
@@ -463,8 +466,8 @@ describe('.github/workflows', function () {
             for (const [job, retryJob, registry] of registries) {
                 const first = jobs[job];
                 assert.strictEqual(first?.outputs?.transient, '${{ steps.publish.outputs.transient }}', `${job} does not say whether its failure was transient`);
-                assert.strictEqual(runsIn(workflow, job, 'scripts/publish-extension.js')?.id, 'publish');
-                assert.doesNotMatch(runsIn(workflow, job, 'scripts/publish-extension.js')?.run ?? '', /--schedule/);
+                assert.strictEqual(runsIn(workflow, job, 'scripts/publish-extension.ts')?.id, 'publish');
+                assert.doesNotMatch(runsIn(workflow, job, 'scripts/publish-extension.ts')?.run ?? '', /--schedule/);
 
                 const retry = jobs[retryJob];
                 assert.ok(retry, `no retry job for ${registry}`);
@@ -472,7 +475,7 @@ describe('.github/workflows', function () {
                 assert.match(retry.if ?? '', /always\(\)/);
                 assert.match(retry.if ?? '', new RegExp(`needs\\['${job}'\\]\\.result == 'failure'`));
                 assert.match(retry.if ?? '', new RegExp(`needs\\['${job}'\\]\\.outputs\\.transient == 'true'`));
-                const publish = runsIn(workflow, retryJob, 'scripts/publish-extension.js');
+                const publish = runsIn(workflow, retryJob, 'scripts/publish-extension.ts');
                 assert.match(publish?.run ?? '', new RegExp(`--registry ${registry}\\b`));
                 assert.match(publish?.run ?? '', /--schedule patient/);
                 // Three waits of up to fifteen minutes, and a ceiling so a hung registry cannot hold
@@ -585,7 +588,7 @@ describe('.github/workflows', function () {
             // Merging fix/release-v<version> is the release, and the tag and some of the targets
             // may already be there from the failed run. Each target has to read "already
             // published" as done, or the fix would fail on what did not fail the first time.
-            const publish = require(path.join(workflowDir, '..', '..', 'scripts', 'publish-extension.js'));
+            const publish = require('../../../scripts/publish-extension.ts');
             for (const registry of ['marketplace', 'open-vsx']) {
                 assert.ok(
                     publish.commandFor({ registry, vsix: 'ext.vsix', pat: 'secret', preRelease: false }).includes('--skip-duplicate'),
@@ -669,7 +672,7 @@ describe('.github/workflows', function () {
             // step reading the lcov report is the one that keeps coverage from sliding. It diffs
             // against HEAD^1 -- the base branch, since HEAD is the merge commit on a pull request
             // -- which only exists when the checkout is deeper than the default one commit.
-            const gate = runsIn(workflow, 'test', 'scripts/diff-coverage.js');
+            const gate = runsIn(workflow, 'test', 'scripts/diff-coverage.ts');
             assert.ok(gate, 'no changed-lines coverage step');
             assert.match(gate.run ?? '', /--base HEAD\^1/);
             assert.match(gate.if ?? '', /github\.event_name == 'pull_request'/);

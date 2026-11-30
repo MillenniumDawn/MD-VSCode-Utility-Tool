@@ -28,7 +28,7 @@ jobs:
 
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Optional: with no key set, scripts/close-fixed-issues.js looks at nothing and exits 0.
+      # Without a key, the script checks no issues and exits successfully.
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
 
@@ -39,5 +39,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Close open "outdated version" issues the changelog already fixed
-        run: node scripts/close-fixed-issues.js
+        run: node scripts/close-fixed-issues.ts

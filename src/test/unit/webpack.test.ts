@@ -7,9 +7,9 @@ import * as yaml from "js-yaml";
 import type { Configuration, RuleSetRule } from "webpack";
 
 const root = path.resolve(__dirname, "../../../..");
-const configure: (env: object, argv: { mode: string }) => Configuration[] = require("../../../../webpack.config.js");
-const { nativeTscCommand }: { nativeTscCommand: () => { command: string; args: string[] } } = require("../../../../scripts/native-tsc.js");
-const typecheck = "node scripts/native-tsc.js --noEmit -p tsconfig.json";
+const configure: (env: object, argv: { mode: string }) => Configuration[] = require("../../../../webpack.config.mts").default;
+const { nativeTscCommand }: { nativeTscCommand: () => { command: string; args: string[] } } = require("../../../../scripts/native-tsc.ts");
+const typecheck = "node scripts/native-tsc.ts --noEmit -p tsconfig.json";
 
 interface Step {
 	run?: string;
@@ -46,6 +46,10 @@ describe("webpack type-checking", function () {
 		it(`requires the production type-check once in ${file}`, function () {
 			const steps = jobs(file)[job].steps;
 			const checks = steps.filter((step) => step.run?.includes("tsc"));
+			const tooling = steps.filter((step) => step.run === 'npm run check:scripts');
+			assert.strictEqual(tooling.length, 1);
+			assert.strictEqual(tooling[0].if, undefined);
+			assert.strictEqual(tooling[0]['continue-on-error'], undefined);
 			assert.strictEqual(checks.length, 1);
 			assert.strictEqual(checks[0].run, typecheck);
 			assert.strictEqual(checks[0].if, undefined);
@@ -60,6 +64,36 @@ describe("webpack type-checking", function () {
 			}
 		});
 	}
+
+	it("checks scripts without emitting and rejects syntax Node cannot strip", function () {
+		this.timeout(15_000);
+		const folder = fs.mkdtempSync(path.join(os.tmpdir(), "md-script-typecheck-"));
+		const config = path.join(folder, "tsconfig.json");
+		const fixture = path.join(folder, "fixture.ts");
+		try {
+			fs.writeFileSync(config, JSON.stringify({
+				extends: path.join(root, "scripts/tsconfig.json"),
+				compilerOptions: { types: [] }, include: ["fixture.ts"],
+			}));
+			const { command, args } = nativeTscCommand();
+			const check = () => spawnSync(command, [...args, "-p", config], { encoding: "utf8" });
+			fs.writeFileSync(fixture, 'export const version: string = "1.0.0";');
+			const valid = check();
+			assert.ifError(valid.error);
+			assert.strictEqual(valid.status, 0, valid.stdout + valid.stderr);
+			assert.ok(!fs.existsSync(path.join(folder, "fixture.js")));
+			fs.writeFileSync(fixture, 'export enum Channel { Stable }\nexport const version: string = 1;');
+			const invalid = check();
+			assert.ifError(invalid.error);
+			assert.strictEqual(invalid.status, 1, invalid.stdout + invalid.stderr);
+			assert.match(invalid.stdout, /TS1294/);
+			assert.match(invalid.stdout, /TS2322/);
+		} finally {
+			fs.unlinkSync(fixture);
+			fs.unlinkSync(config);
+			fs.rmdirSync(folder);
+		}
+	});
 
 	it("fails tsc on the production checks the test projects do not enforce", function () {
 		this.timeout(15_000);

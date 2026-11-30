@@ -2,7 +2,7 @@
 # this is what moves either of them. Dependabot only opens ordinary pull requests against main --
 # it never touches release/version-bump, and nothing here merges on its own. A merged dependency
 # bump is a shipped change like any other, so it refreshes the open release pull request, but
-# scripts/pr-bullets.js writes no changelog bullet for a pull request Dependabot authored.
+# scripts/pr-bullets.ts skips changelog bullets for Dependabot pull requests.
 # No `labels`: Dependabot only attaches labels that already exist, and
 # this repository has none for dependencies.
 version: 2

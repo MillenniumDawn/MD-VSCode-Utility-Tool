@@ -69,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
-          node scripts/release-check.js
+          node scripts/release-check.ts
           ${{ github.event_name == 'workflow_dispatch' && '--manual' || '' }}
 
   # Recheck what users install, once for both channels over the same commit.
@@ -94,7 +94,9 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Type-check production sources
-        run: node scripts/native-tsc.js --noEmit -p tsconfig.json
+        run: node scripts/native-tsc.ts --noEmit -p tsconfig.json
+      - name: Type-check build and release tooling
+        run: npm run check:scripts
       - name: Test
         run: npm run test:coverage
 
@@ -162,7 +164,7 @@ jobs:
         env:
           LAST_TAG: ${{ needs.check.outputs.lastTag }}
         run: |
-          node scripts/pr-bullets.js --tag "$LAST_TAG" \
+          node scripts/pr-bullets.ts --tag "$LAST_TAG" \
             --output "$RUNNER_TEMP/all-bullets.json" >/dev/null
           echo "prs=$(node -p \
             "require('$RUNNER_TEMP/all-bullets.json')\
@@ -170,7 +172,7 @@ jobs:
             >> "$GITHUB_OUTPUT"
       # Make a rejected or exhausted model key visible in the log.
       - name: Check the release model key
-        run: node scripts/rewrite-bullets.js --check
+        run: node scripts/rewrite-bullets.ts --check
       - name: Look for an open release pull request
         id: existing
         run: |
@@ -195,29 +197,27 @@ jobs:
         env:
           ADOPT: ${{ needs.check.outputs.adopt }}
           ADOPTED_FROM: ${{ needs.check.outputs.adoptedFrom }}
-          VERSION: ${{ needs.check.outputs.version }}
+          ADOPTED_VERSION: ${{ needs.check.outputs.version }}
         run: |
           git checkout -B "$RELEASE_BRANCH"
           # A hand bump already wrote its changelog, so seed no second bullet.
-          node scripts/select-bullets.js \
+          node scripts/select-bullets.ts \
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --output "$RUNNER_TEMP/bullets.json" \
             --skip "$ADOPTED_FROM" >/dev/null
-          node scripts/rewrite-bullets.js \
+          node scripts/rewrite-bullets.ts \
             --bullets-file "$RUNNER_TEMP/bullets.json"
           if [ "$ADOPT" = "true" ]; then
             # Keep the adopted version rather than bumping an unshipped one.
-            node scripts/bump-version.js --append \
+            node scripts/bump-version.ts --append \
               --bullets-file "$RUNNER_TEMP/bullets.json" >/dev/null
-            echo "next=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "next=$ADOPTED_VERSION" >> "$GITHUB_OUTPUT"
           else
-            node scripts/bump-version.js --type "$RELEASE_TYPE" \
+            node scripts/bump-version.ts --type "$RELEASE_TYPE" \
               --bullets-file "$RUNNER_TEMP/bullets.json" >> "$GITHUB_OUTPUT"
           fi
           git add package.json CHANGELOG.md
-          version=$(node -p \
-            "require('./scripts/bump-version').readVersion(\
-          require('fs').readFileSync('package.json', 'utf8'))")
+          version=$(node scripts/release-version.ts)
           if git diff --cached --quiet; then
             # Even an adopted version with no new bullets needs a pull request.
             git commit --allow-empty -m "Release v$version"
@@ -232,7 +232,7 @@ jobs:
         env:
           NEXT: ${{ steps.bump.outputs.next }}
         run: |
-          node scripts/release-pr-body.js --version "$NEXT" \
+          node scripts/release-pr-body.ts --version "$NEXT" \
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --output "$RUNNER_TEMP/release-pr-body.md"
           gh pr create \
@@ -250,20 +250,11 @@ jobs:
           PR: ${{ steps.existing.outputs.number }}
           PRS: ${{ steps.bullets.outputs.prs }}
         run: |
-          git checkout -B "$RELEASE_BRANCH" "origin/$RELEASE_BRANCH"
-          # readVersion accepts only a plain version, never a payload.
-          ours=$(node -p \
-            "require('./scripts/bump-version').readVersion(\
-          require('fs').readFileSync('package.json', 'utf8'))")
-          theirs=$(git show origin/main:package.json | node -p \
-            "require('./scripts/bump-version').readVersion(\
-          require('fs').readFileSync(0, 'utf8'))")
-          # Read before merging: Node cannot load a conflicted package.json.
-          # Pass versions as data through the environment, not as JavaScript.
-          higher=$(OURS="$ours" THEIRS="$theirs" node -p \
-            "require('./scripts/bump-version').higherVersion(\
-          process.env.OURS, process.env.THEIRS)")
+          # Use main's helper even when the open release branch predates it.
+          higher=$(node scripts/release-version.ts \
+            "origin/$RELEASE_BRANCH" origin/main)
 
+          git checkout -B "$RELEASE_BRANCH" "origin/$RELEASE_BRANCH"
           # Rebuild from main, preserving only seeded bullets main never had.
           # Read all three inputs before the merge moves the merge base.
           git show origin/main:CHANGELOG.md > "$RUNNER_TEMP/main-changelog.md"
@@ -271,7 +262,7 @@ jobs:
             > "$RUNNER_TEMP/previous-main-changelog.md"
           cp CHANGELOG.md "$RUNNER_TEMP/release-changelog.md"
           rebuild_changelog() {
-            node scripts/merge-changelog.js \
+            node scripts/merge-changelog.ts \
               --main "$RUNNER_TEMP/main-changelog.md" \
               --previous-main "$RUNNER_TEMP/previous-main-changelog.md" \
               --release "$RUNNER_TEMP/release-changelog.md" \
@@ -308,13 +299,13 @@ jobs:
             > "$RUNNER_TEMP/current-body.md"
           covered=$(sed -n 's/^Included pull requests: //p' \
             "$RUNNER_TEMP/current-body.md" | head -1)
-          node scripts/select-bullets.js \
+          node scripts/select-bullets.ts \
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --output "$RUNNER_TEMP/fresh.json" \
             --skip "$ADOPTED_FROM" --covered "$covered" >/dev/null
-          node scripts/rewrite-bullets.js \
+          node scripts/rewrite-bullets.ts \
             --bullets-file "$RUNNER_TEMP/fresh.json"
-          node scripts/bump-version.js --append \
+          node scripts/bump-version.ts --append \
             --bullets-file "$RUNNER_TEMP/fresh.json" >/dev/null
 
           git add package.json CHANGELOG.md
@@ -330,15 +321,13 @@ jobs:
           git push origin "HEAD:$RELEASE_BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-          next=$(node -p \
-            "require('./scripts/bump-version').readVersion(\
-          require('fs').readFileSync('package.json', 'utf8'))")
+          next=$(node scripts/release-version.ts)
           gh pr edit "$PR" \
             --title "Release v$next - collects every merge until you merge it"
 
           gh pr view "$PR" --json body --jq .body \
             > "$RUNNER_TEMP/current-body.md"
-          node scripts/release-pr-body.js --version "$next" \
+          node scripts/release-pr-body.ts --version "$next" \
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --existing "$RUNNER_TEMP/current-body.md" \
             --output "$RUNNER_TEMP/updated-body.md"
@@ -377,7 +366,7 @@ jobs:
       # Change this checkout's version only. Leave CHANGELOG alone.
       - name: Resolve the pre-release version
         id: version
-        run: node scripts/prerelease-version.js --apply
+        run: node scripts/prerelease-version.ts --apply
       - name: Package the pre-release VSIX
         run: npm run package:pre-release
       - name: Find VSIX
@@ -432,7 +421,7 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: >-
-          node scripts/publish-extension.js --registry marketplace
+          node scripts/publish-extension.ts --registry marketplace
           --vsix "$VSIX" --pre-release
 
   # ovsx reads the pre-release flag from the manifest. Only quick retries here:
@@ -466,7 +455,7 @@ jobs:
         env:
           OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
         run: >-
-          node scripts/publish-extension.js --registry open-vsx --vsix "$VSIX"
+          node scripts/publish-extension.ts --registry open-vsx --vsix "$VSIX"
 
   pre-release-github:
     name: "Pre-release: GitHub prerelease"
@@ -590,7 +579,7 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: >-
-          node scripts/publish-extension.js --registry marketplace
+          node scripts/publish-extension.ts --registry marketplace
           --vsix "$VSIX"
 
   # v1.1.37 exhausted quick retries on three 503s; Marketplace needs the same
@@ -627,7 +616,7 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: >-
-          node scripts/publish-extension.js --registry marketplace
+          node scripts/publish-extension.ts --registry marketplace
           --vsix "$VSIX" --schedule patient
 
   release-open-vsx:
@@ -662,7 +651,7 @@ jobs:
         env:
           OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
         run: >-
-          node scripts/publish-extension.js --registry open-vsx --vsix "$VSIX"
+          node scripts/publish-extension.ts --registry open-vsx --vsix "$VSIX"
 
   # Wait five, ten, then fifteen minutes before giving up on a registry outage.
   # This stays inside the run: dispatching would queue behind its own publish
@@ -699,7 +688,7 @@ jobs:
         env:
           OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
         run: >-
-          node scripts/publish-extension.js --registry open-vsx
+          node scripts/publish-extension.ts --registry open-vsx
           --vsix "$VSIX" --schedule patient
 
   # The release writes the tag, which says this version shipped. At least one
@@ -858,7 +847,7 @@ jobs:
           \`.github/\` and documentation --"
             echo "bump \`package.json\` and the \`Unreleased\` heading in \
           \`CHANGELOG.md\` on this branch"
-            echo "first (\`node scripts/bump-version.js --type patch\`), \
+            echo "first (\`node scripts/bump-version.ts --type patch\`), \
           so the new build goes out"
             echo "under its own version instead of replacing $TAG \
           on the targets that already have it."
@@ -906,7 +895,8 @@ jobs:
             # --head also matches a fork's branch of the same name.
             number=$(gh pr list --head "$BRANCH" --state open \
               --json number,isCrossRepository \
-              --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
+              --jq '[.[] | select(.isCrossRepository | not)][0].number
+                // empty')
             if [ -n "$number" ]; then
               gh pr comment "$number" --body-file "$BODY"
               echo "::notice::$title -- reported on pull request #$number."

@@ -11,7 +11,7 @@ import { EventEmitter } from 'events';
 // one-liner this replaced could not: in `sh` a bare `wait` with no operands exits 0 whatever the
 // background jobs did, so every branch's "Compile tests" step passed and mocha then ran against a
 // build that had failed to type-check.
-const compileTests = require('../../../scripts/compile-tests');
+const compileTests = require('../../../scripts/compile-tests.ts');
 
 const repoRoot = path.join(__dirname, '..', '..', '..');
 
@@ -237,7 +237,7 @@ describe('scripts/compile-tests', function () {
         it('runs the tests through the runner, not a shell line that cannot fail', function () {
             const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 
-            assert.ok(pkg.scripts.pretest.includes('scripts/compile-tests.js'));
+            assert.ok(pkg.scripts.pretest.includes('scripts/compile-tests.ts'));
             // `cmd & cmd & wait` is green in sh whatever tsc said, and red in cmd.exe whatever tsc
             // said. Neither is a check.
             assert.ok(!/(^|\s|&)wait(\s|$)/.test(pkg.scripts.pretest), 'pretest is back to a bare wait');
