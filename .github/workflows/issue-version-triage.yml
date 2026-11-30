@@ -27,7 +27,7 @@ jobs:
         id: check
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
-        run: node scripts/issue-version-triage.js
+        run: node scripts/issue-version-triage.ts
       # A bug filed against the current version, one with no version field, or a malformed value
       # gets nothing: no comment, no label, and the issue is never closed.
       - name: Comment and label the issue

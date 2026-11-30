@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as zlib from 'zlib';
 
-const manifestScript = require('../../../scripts/vanilla-manifest');
-const checkoutScript = require('../../../scripts/compat-checkout');
+const manifestScript = require('../../../scripts/vanilla-manifest.ts');
+const checkoutScript = require('../../../scripts/compat-checkout.ts');
 
 describe('scripts/vanilla-manifest', () => {
 	let dir: string;

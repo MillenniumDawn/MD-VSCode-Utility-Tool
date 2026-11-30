@@ -1,10 +1,10 @@
 // Publishes a built .vsix to the VS Code Marketplace or to Open VSX, and tries again when the
 // registry is the problem rather than the extension.
 //
-//   node scripts/publish-extension.js --registry marketplace --vsix <file>                 # release
-//   node scripts/publish-extension.js --registry marketplace --vsix <file> --pre-release   # pre-release
-//   node scripts/publish-extension.js --registry open-vsx --vsix <file>
-//   node scripts/publish-extension.js --registry open-vsx --vsix <file> --schedule patient
+//   node scripts/publish-extension.ts --registry marketplace --vsix <file>                 # release
+//   node scripts/publish-extension.ts --registry marketplace --vsix <file> --pre-release   # pre-release
+//   node scripts/publish-extension.ts --registry open-vsx --vsix <file>
+//   node scripts/publish-extension.ts --registry open-vsx --vsix <file> --schedule patient
 //
 // VSCE_PAT carries the Marketplace token and OPEN_VSX_TOKEN the Open VSX one. The publish itself
 // is vsce's or ovsx's, run from the dev dependencies.
@@ -31,13 +31,17 @@
 // workflow publish a version a second time -- from a re-run of the failed job, or from the merge
 // of the fix pull request -- without the registry that already has it turning that into an error.
 
-'use strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { warn } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
 
-const fs = require('fs');
-const { spawnSync } = require('child_process');
-
-const { warn } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
+interface Flags { registry: string; schedule: string; vsix: string; preRelease: boolean; pat: string }
+type Options = Flags & { registry: keyof typeof registries; schedule: keyof typeof schedules };
+function known<T extends object>(values: T, key: string): key is Extract<keyof T, string> {
+	return Object.hasOwn(values, key);
+}
 
 // `before` is the pause, in seconds, taken before each attempt; a zero is no pause.
 const schedules = {
@@ -45,6 +49,7 @@ const schedules = {
 	patient: { before: [300, 600, 900] },
 };
 
+const require = createRequire(import.meta.url);
 const registries = {
 	marketplace: {
 		label: 'VS Code Marketplace',
@@ -55,8 +60,8 @@ const registries = {
 			'personal access token with Marketplace: Manage scope at',
 			'https://dev.azure.com and add it as the repository secret VSCE_PAT.',
 		],
-		command(options) {
-			const args = ['--no-install', '@vscode/vsce', 'publish', '--packagePath', options.vsix, '--skip-duplicate'];
+		command(options: Flags) {
+			const args = [require.resolve('@vscode/vsce/vsce'), 'publish', '--packagePath', options.vsix, '--skip-duplicate'];
 			if (options.preRelease) {
 				args.push('--pre-release');
 			}
@@ -75,8 +80,8 @@ const registries = {
 		],
 		// No --pre-release: ovsx answers "Ignoring option '--pre-release' for prepackaged extension"
 		// and reads the flag out of the manifest instead, where `vsce package --pre-release` put it.
-		command(options) {
-			return ['--no-install', 'ovsx', 'publish', options.vsix, '--skip-duplicate'];
+		command(options: Flags) {
+			return [require.resolve('ovsx/bin/ovsx'), 'publish', options.vsix, '--skip-duplicate'];
 		},
 	},
 };
@@ -98,27 +103,26 @@ const transientPatterns = [
 	/\bstatus(?: code)?[:=]? *5\d\d\b/i,
 ];
 
-function isTransient(output) {
+function isTransient(output: string) {
 	const text = String(output ?? '');
 	return transientPatterns.some((pattern) => pattern.test(text));
 }
 
-function sleep(seconds) {
+function sleep(seconds: number) {
 	// Synchronous on purpose: this script does one thing, and the workflow step waits on it anyway.
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 }
 
-// The argv npx gets for one attempt. Kept apart from the spawn so a test can read it.
-function commandFor(options) {
+// The argv Node gets for one attempt. Kept apart from the spawn so a test can read it.
+function commandFor(options: Options) {
 	return registries[options.registry].command(options);
 }
 
-function publishOnce(options, spawn = spawnSync) {
+function publishOnce(options: Options, spawn = spawnSync) {
 	// The output is both shown as it happens and kept, because the retry decision reads it.
-	const result = spawn('npx', commandFor(options), {
+	const result = spawn(process.execPath, commandFor(options), {
 		encoding: 'utf8',
 		env: { ...process.env, [registries[options.registry].spawnTokenVariable]: options.pat },
-		shell: process.platform === 'win32',
 	});
 	const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
 	process.stdout.write(output);
@@ -136,7 +140,7 @@ function reportTransient() {
 	}
 }
 
-function publish(options, deps = { publishOnce, sleep, reportTransient }) {
+function publish(options: Options, deps = { publishOnce, sleep, reportTransient }) {
 	const { label } = registries[options.registry];
 	const pauses = schedules[options.schedule].before;
 	for (let attempt = 1; attempt <= pauses.length; attempt++) {
@@ -162,28 +166,29 @@ function publish(options, deps = { publishOnce, sleep, reportTransient }) {
 	return false;
 }
 
-function parseArgs(argv) {
-	const options = parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	const defaults: Flags = { registry: '', vsix: '', preRelease: false, schedule: 'quick', pat: '' };
+	const flags = parseFlags<Flags>(argv, {
 		'--registry': { name: 'registry', parse: (value) => value ?? '' },
 		'--vsix': { name: 'vsix', parse: (value) => value ?? '' },
 		'--schedule': { name: 'schedule', parse: (value) => value ?? '' },
 		'--pre-release': { name: 'preRelease', value: true },
-	}, { defaults: { registry: '', vsix: '', preRelease: false, schedule: 'quick', pat: '' } });
-	const registry = registries[options.registry];
-	if (registry) {
-		options.pat = process.env[registry.tokenVariable] ?? '';
+	});
+	const options = { ...defaults, ...flags };
+	if (known(registries, options.registry)) {
+		options.pat = process.env[registries[options.registry].tokenVariable] ?? '';
 	}
 	return options;
 }
 
 function main() {
 	const options = parseArgs(process.argv.slice(2));
-	const registry = registries[options.registry];
-	if (!registry) {
+	const { registry, schedule } = options;
+	if (!known(registries, registry)) {
 		process.stderr.write(`::error::--registry must be one of ${Object.keys(registries).join(', ')}.\n`);
 		process.exit(2);
 	}
-	if (!schedules[options.schedule]) {
+	if (!known(schedules, schedule)) {
 		process.stderr.write(`::error::--schedule must be one of ${Object.keys(schedules).join(', ')}.\n`);
 		process.exit(2);
 	}
@@ -192,16 +197,16 @@ function main() {
 		process.exit(2);
 	}
 	if (!options.pat) {
-		for (const line of registry.missingToken) {
+		for (const line of registries[registry].missingToken) {
 			process.stderr.write(`::error::${line}\n`);
 		}
 		process.exit(1);
 	}
-	process.exit(publish(options) ? 0 : 1);
+	process.exit(publish({ ...options, registry, schedule }) ? 0 : 1);
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { commandFor, isTransient, parseArgs, publish, publishOnce, registries, schedules };
+export { commandFor, isTransient, parseArgs, publish, publishOnce, registries, schedules };

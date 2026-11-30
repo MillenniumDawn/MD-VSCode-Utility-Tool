@@ -62,7 +62,7 @@ Some useful runs:
    - `parents` are the ids of other entries that this mod is loaded on top of.
 2. Check the mod out and write its baseline:
    ```
-   node scripts/compat-checkout.js my-mod ../compat-mods > args.txt
+   node scripts/compat-checkout.ts my-mod ../compat-mods > args.txt
    npm run compat -- $(cat args.txt) --baseline compat/baseline/my-mod.json --update-baseline
    ```
 3. Commit both files.
@@ -79,7 +79,7 @@ the baseline in the pull request:
 
 1. Regenerate the manifest:
    ```
-   node scripts/vanilla-manifest.js "<HOI4 install>"
+   node scripts/vanilla-manifest.ts "<HOI4 install>"
    ```
 2. Run `npm test`.
    - A name the patch removed now fails `hardcodedpaths.test.ts`. Fix the source, or allowlist the

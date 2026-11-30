@@ -1,7 +1,7 @@
 // Writes the body of the release pull request.
 //
-//   node scripts/release-pr-body.js --version 1.1.24 --bullets-file bullets.json --output body.md
-//   node scripts/release-pr-body.js --version 1.1.24 --bullets-file bullets.json \
+//   node scripts/release-pr-body.ts --version 1.1.24 --bullets-file bullets.json --output body.md
+//   node scripts/release-pr-body.ts --version 1.1.24 --bullets-file bullets.json \
 //       --existing current-body.md --output body.md
 //
 // .github/workflows/release.yml uses this for both paths -- opening the pull request and
@@ -11,11 +11,12 @@
 // hand survives, which matters because this pull request stays open for a run of merges and is the
 // natural place to write a release note.
 
-'use strict';
+import fs from 'node:fs';
+import { parseFlags } from './lib/flags.ts';
+import type { Entry } from './pr-bullets.ts';
 
-const fs = require('fs');
-
-const { parseFlags } = require('./lib/flags');
+type Listed = Pick<Entry, 'number' | 'title'>;
+interface Options { version?: string; file?: string; existing?: string; output?: string }
 
 const openMarker = '<!-- release-pr:prs -->';
 const closeMarker = '<!-- /release-pr:prs -->';
@@ -24,7 +25,7 @@ const coveredPrefix = 'Included pull requests: ';
 
 // "#109" autolinks on GitHub, so every entry is one click from here to the pull request it came
 // from -- which is the question anyone reading a release pull request asks first.
-function pullRequestList(entries) {
+function pullRequestList(entries: Listed[]) {
 	const listed = (entries ?? [])
 		.map((entry) => {
 			const number = Number(entry?.number);
@@ -39,7 +40,7 @@ function pullRequestList(entries) {
 	return [openMarker, ...(listed.length > 0 ? listed : ['- None yet.']), closeMarker].join('\n');
 }
 
-function intro(version) {
+function intro(version?: string) {
 	const lines = [
 		'**This pull request stays open and updates itself.** Every merge into `main` adds its changes here, '
 			+ 'so a run of merges becomes one release instead of one release each. Nothing is published until you merge this.',
@@ -60,12 +61,12 @@ function intro(version) {
 
 // The machine-readable half. The refresh step reads this line back to know which pull requests it
 // has already written a bullet for, so it has to survive every rewrite.
-function trailer(entries) {
+function trailer(entries: Listed[]) {
 	const numbers = (entries ?? []).map((entry) => Number(entry?.number)).filter(Number.isInteger);
 	return `<!-- release-pr -->\n${coveredPrefix}${numbers.join(',')}\n`;
 }
 
-function render(options) {
+function render(options: { version?: string; entries: Listed[]; existing?: string }) {
 	const { version, entries, existing } = options;
 	const list = pullRequestList(entries);
 
@@ -103,7 +104,7 @@ function render(options) {
 	return body.endsWith('\n') ? body : `${body}\n`;
 }
 
-function readEntries(file) {
+function readEntries(file?: string): Listed[] {
 	if (!file || !fs.existsSync(file)) {
 		return [];
 	}
@@ -111,8 +112,8 @@ function readEntries(file) {
 	return Array.isArray(parsed?.entries) ? parsed.entries : [];
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--version': 'version',
 		'--bullets-file': 'file',
 		'--existing': 'existing',
@@ -137,8 +138,8 @@ function main() {
 	}
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { closeMarker, coveredPrefix, openMarker, parseArgs, pullRequestList, render, trailer };
+export { closeMarker, coveredPrefix, openMarker, parseArgs, pullRequestList, render, trailer };

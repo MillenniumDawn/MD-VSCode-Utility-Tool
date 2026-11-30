@@ -16,13 +16,13 @@
 // mod content instead of the generated stand-in, and BENCH_PROVINCES_BMP at a real
 // map/provinces.bmp to run the province color and full-map edge passes over a real map.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import v8 from 'node:v8';
+import { createRequire } from 'node:module';
 
-const fs = require('fs');
-const path = require('path');
-const v8 = require('v8');
-
-const repoRoot = path.resolve(__dirname, '..');
+const require = createRequire(import.meta.url);
+const repoRoot = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(repoRoot, 'out-test', 'src');
 
 if (!fs.existsSync(outDir)) {
@@ -32,16 +32,16 @@ if (!fs.existsSync(outDir)) {
 
 // Installs the `vscode` module stub and the compile-time globals. Must come before any
 // require of a compiled source file.
-require(path.join(repoRoot, 'out-test', 'src', 'test', '_vscode_stub.js'));
+require('../out-test/src/test/_vscode_stub.js');
 
-const { parseHoi4File } = require(path.join(outDir, 'hoiformat', 'hoiparser.js'));
-const { extractConditionValue } = require(path.join(outDir, 'hoiformat', 'condition.js'));
-const { countryScope } = require(path.join(outDir, 'hoiformat', 'scope.js'));
-const { htmlEscape } = require(path.join(outDir, 'util', 'html.js'));
-const { StyleTable } = require(path.join(outDir, 'util', 'styletable.js'));
-const { fillEdges, getProvincesByPosition } = require(path.join(outDir, 'previewdef', 'worldmap', 'loader', 'provincebmp.js'));
-const { parseBmp } = require(path.join(outDir, 'util', 'image', 'bmp', 'bmpparser.js'));
-const { DDS } = require(path.join(outDir, 'util', 'image', 'dds', 'dds.js'));
+const { parseHoi4File } = require('../out-test/src/hoiformat/hoiparser.js');
+const { extractConditionValue } = require('../out-test/src/hoiformat/condition.js');
+const { countryScope } = require('../out-test/src/hoiformat/scope.js');
+const { htmlEscape } = require('../out-test/src/util/html.js');
+const { StyleTable } = require('../out-test/src/util/styletable.js');
+const { fillEdges, getProvincesByPosition } = require('../out-test/src/previewdef/worldmap/loader/provincebmp.js');
+const { parseBmp } = require('../out-test/src/util/image/bmp/bmpparser.js');
+const { DDS } = require('../out-test/src/util/image/dds/dds.js');
 
 // --- fixtures ---------------------------------------------------------------------------
 
@@ -52,7 +52,7 @@ const { DDS } = require(path.join(outDir, 'util', 'image', 'dds', 'dds.js'));
 // every focus saturates the shared expression accumulator at a few dozen entries and hides
 // the cost of scanning it, which is not what a real tree looks like: focuses gate on their
 // own flags, their own tags and their own techs, so the accumulator grows with the file.
-function generateFocusFile(focusCount) {
+function generateFocusFile(focusCount: number) {
 	const parts = ['focus_tree = {', '\tid = bench_tree'];
 	for (let i = 0; i < focusCount; i++) {
 		parts.push(
@@ -100,9 +100,9 @@ function loadFocusSource() {
 // A province bitmap small enough to run in a second but shaped like a real one: irregular
 // blobs, so borders are long and concatEdges has real paths to join rather than 4-segment
 // squares.
-function generateProvinceGrid(width, height, provinceSize) {
+function generateProvinceGrid(width: number, height: number, provinceSize: number) {
 	const colorByPosition = new Uint32Array(width * height);
-	const colorToProvince = {};
+	const colorToProvince: Record<number, { color: number; warnings: unknown[] }> = {};
 	const provinces = [];
 	for (let y = 0; y < height; y++) {
 		for (let x = 0; x < width; x++) {
@@ -147,7 +147,7 @@ function loadProvinceBmp() {
 
 // A square DDS texture, block-compressed when given a FourCC and A8R8G8B8 otherwise. The bytes
 // are noise: what a decode costs depends on how many pixels there are, not on what they show.
-function generateDds(size, fourCC) {
+function generateDds(size: number, fourCC?: string) {
 	const dataLength = fourCC ? (size / 4) * (size / 4) * 16 : size * size * 4;
 	const buf = Buffer.alloc(128 + dataLength);
 	buf.write('DDS ', 0, 'ascii');
@@ -178,12 +178,12 @@ function generateDds(size, fourCC) {
 
 // --- timing -----------------------------------------------------------------------------
 
-const results = [];
+const results: { name: string; detail: string; perIteration: number }[] = [];
 
 // With { gc: true } the timed runs are also watched by v8's GC profiler, and the detail gains
 // what the garbage collector had to do per iteration: how often it ran and how much it freed.
 // The freed bytes are the closest thing to an allocation count Node offers without flags.
-function bench(name, detail, iterations, fn, options = {}) {
+function bench(name: string, detail: string, iterations: number, fn: () => void, options: { gc?: boolean } = {}) {
 	// One untimed pass so the timed ones measure steady state rather than first-call compile.
 	fn();
 	const profiler = options.gc ? new v8.GCProfiler() : undefined;
@@ -225,7 +225,7 @@ function main() {
 	const parsed = parseHoi4File(focus.text, '');
 	const triggerNodes = collectTriggerNodes(parsed);
 	bench('extractConditionValue', `${triggerNodes.length} trigger blocks`, 5, () => {
-		const exprs = [];
+		const exprs: unknown[] = [];
 		for (const node of triggerNodes) {
 			extractConditionValue(node.value, countryScope, exprs);
 		}
@@ -291,7 +291,10 @@ function main() {
 
 // Every `available`/`trigger`/`visible` block in the parsed tree -- the condition-shaped
 // nodes a focus tree preview extracts.
-function collectTriggerNodes(node, into = []) {
+interface BenchNode { name: string | null; value: BenchValue }
+type BenchValue = BenchNode[] | { name: string } | string | number | null;
+
+function collectTriggerNodes(node: BenchNode | BenchValue, into: BenchNode[] = []) {
 	if (!node || typeof node !== 'object') {
 		return into;
 	}
@@ -299,6 +302,9 @@ function collectTriggerNodes(node, into = []) {
 		for (const child of node) {
 			collectTriggerNodes(child, into);
 		}
+		return into;
+	}
+	if (!('value' in node)) {
 		return into;
 	}
 	const name = node.name;

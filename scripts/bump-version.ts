@@ -3,37 +3,41 @@
 // Used by .github/workflows/release.yml when a push to main needs a release pull request, and
 // usable by hand:
 //
-//   node scripts/bump-version.js --type patch --title "Fix the thing" --number 42
-//   node scripts/bump-version.js --type minor --title "..." --body-file pr-body.txt
-//   node scripts/bump-version.js --type patch --bullets-file bullets.json
-//   node scripts/bump-version.js --append --bullets-file fresh.json
-//   node scripts/bump-version.js --set-version 1.1.24
+//   node scripts/bump-version.ts --type patch --title "Fix the thing" --number 42
+//   node scripts/bump-version.ts --type minor --title "..." --body-file pr-body.txt
+//   node scripts/bump-version.ts --type patch --bullets-file bullets.json
+//   node scripts/bump-version.ts --append --bullets-file fresh.json
+//   node scripts/bump-version.ts --set-version 1.1.24
 //
 // The seeded changelog bullets are a starting point taken from the titles of the pull requests that
 // are being released. They carry no [ Component ] prefix on purpose -- guessing one wrong is worse
 // than leaving it to whoever merges the release pull request.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { newBullets } from './changelog-bullets.ts';
+import { parseFlags } from './lib/flags.ts';
 
-const fs = require('fs');
-const path = require('path');
-
-const { newBullets } = require('./changelog-bullets');
-const { parseFlags } = require('./lib/flags');
+type Bullet = string | { text: string; section?: string };
+type Entries = string | Bullet[] | undefined;
+interface Options {
+	cwd?: string; releaseType?: string; title?: string; number?: string; issue?: number;
+	body?: string; bullets?: Bullet[]; version?: string; append?: boolean;
+}
 
 const releaseTypes = ['patch', 'minor', 'major'];
 
 // VS Code's channel convention: stable takes the even minors and the pre-release channel takes the
 // odd minor directly above. This rounds an odd minor up to the even stable line it belongs to, so
-// 1.1.x and 1.2.x both sit on the 1.2 line. scripts/prerelease-version.js derives its own version
+// 1.1.x and 1.2.x both sit on the 1.2 line. scripts/prerelease-version.ts derives its own version
 // from the same function, which is what keeps the two lines from ever crossing.
-function stableMinor(minor) {
+function stableMinor(minor: number) {
 	return minor % 2 === 0 ? minor : minor + 1;
 }
 
 const versionPattern = /^(\d+)\.(\d+)\.(\d+)$/;
 
-function parseVersion(value) {
+function parseVersion(value: unknown): [number, number, number] {
 	const match = versionPattern.exec(String(value ?? '').trim());
 	if (!match) {
 		throw new Error(`Not a plain three-part version: ${value}`);
@@ -41,7 +45,7 @@ function parseVersion(value) {
 	return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-function nextVersion(current, releaseType = 'patch') {
+function nextVersion(current: string, releaseType = 'patch') {
 	if (!releaseTypes.includes(releaseType)) {
 		throw new Error(`Unknown release type "${releaseType}", expected one of ${releaseTypes.join(', ')}`);
 	}
@@ -57,7 +61,7 @@ function nextVersion(current, releaseType = 'patch') {
 	return `${major}.${minor}.${patch + 1}`;
 }
 
-function compareVersions(a, b) {
+function compareVersions(a: string, b: string) {
 	const left = parseVersion(a);
 	const right = parseVersion(b);
 	for (let i = 0; i < 3; i++) {
@@ -71,19 +75,19 @@ function compareVersions(a, b) {
 // Which of two versions a release should carry. Used when a branch bumped the version while a
 // release pull request was already open: the release keeps the higher of the two rather than
 // silently dropping one of them.
-function higherVersion(a, b) {
+function higherVersion(a: string, b: string) {
 	return compareVersions(a, b) >= 0 ? a : b;
 }
 
 // "Closes #12", "fixes #12", "resolve #12" -- the keywords GitHub itself accepts. The first match
 // wins, which is the one the pull request body leads with.
-function issueFromBody(body) {
+function issueFromBody(body?: string) {
 	const match = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/i.exec(String(body ?? ''));
 	return match ? Number(match[1]) : undefined;
 }
 
 // One sentence, no trailing full stop duplicated, and no leading "[ Component ]" invented.
-function bulletFor(title, issue) {
+function bulletFor(title?: string, issue?: number) {
 	let text = String(title ?? '').trim();
 	if (!text) {
 		return '';
@@ -95,22 +99,22 @@ function bulletFor(title, issue) {
 }
 
 // The subsection headings, in the order CHANGELOG.md writes them. A bullet is filed under one of
-// these by scripts/changelog-bullets.js; anything unrecognised falls back to the first.
+// these by scripts/changelog-bullets.ts; anything unrecognised falls back to the first.
 const sections = ['Functionality', 'Bugfixes'];
 const sectionHeadingPattern = /^\s{2}(\w[\w ]*):\s*$/;
 
-function sectionOf(bullet) {
+function sectionOf(bullet?: Bullet) {
 	const name = typeof bullet === 'object' && bullet !== null ? bullet.section : undefined;
-	return sections.includes(name) ? name : sections[0];
+	return name && sections.includes(name) ? name : sections[0];
 }
 
-function textOf(bullet) {
+function textOf(bullet: Bullet) {
 	return typeof bullet === 'object' && bullet !== null ? bullet.text : bullet;
 }
 
-// A bullet may arrive already formatted (from scripts/pr-bullets.js), as a bare sentence, or as a
+// A bullet may arrive already formatted (from scripts/pr-bullets.ts), as a bare sentence, or as a
 // { text, section } pair once it knows which subsection it belongs under.
-function normalizeBullet(bullet) {
+function normalizeBullet(bullet: Bullet) {
 	const text = String(textOf(bullet) ?? '').trim();
 	if (!text) {
 		return '';
@@ -119,7 +123,7 @@ function normalizeBullet(bullet) {
 }
 
 // One title plus issue number, or a ready-made list of bullets -- both end up as a list here.
-function toBullets(titleOrBullets, issue) {
+function toBullets(titleOrBullets: Entries, issue?: number) {
 	if (Array.isArray(titleOrBullets)) {
 		return titleOrBullets.map(normalizeBullet).filter(Boolean);
 	}
@@ -129,13 +133,13 @@ function toBullets(titleOrBullets, issue) {
 
 // The same list, grouped by subsection and keeping each group's original order. An entry that is a
 // plain string has no opinion and lands under Functionality.
-function bySection(titleOrBullets, issue) {
-	const grouped = new Map();
+function bySection(titleOrBullets: Entries, issue?: number) {
+	const grouped = new Map<string, string[]>();
 	const entries = Array.isArray(titleOrBullets) ? titleOrBullets : [titleOrBullets];
 
 	entries.forEach((bullet, index) => {
 		const text = Array.isArray(titleOrBullets)
-			? normalizeBullet(bullet)
+			? normalizeBullet(bullet ?? '')
 			: toBullets(titleOrBullets, issue)[index];
 		if (!text) {
 			return;
@@ -147,18 +151,18 @@ function bySection(titleOrBullets, issue) {
 	return grouped;
 }
 
-function changelogSection(version, titleOrBullets, issue) {
+function changelogSection(version: string, titleOrBullets: Entries, issue?: number) {
 	const grouped = bySection(titleOrBullets, issue);
 
 	const body = sections
 		.filter((name) => grouped.has(name))
-		.map((name) => `  ${name}:\n\n${grouped.get(name).join('\n')}\n`)
+		.map((name) => `  ${name}:\n\n${grouped.get(name)!.join('\n')}\n`)
 		.join('\n');
 
 	return `v${version}\n\n${body}`;
 }
 
-function prependChangelog(existing, version, titleOrBullets, issue) {
+function prependChangelog(existing: string, version: string, titleOrBullets: Entries, issue?: number) {
 	const section = changelogSection(version, titleOrBullets, issue);
 	const rest = String(existing ?? '').replace(/^\s+/, '');
 	return rest ? `${section}\n${rest}` : section;
@@ -172,7 +176,7 @@ const versionHeadingPattern = /^v\d+\.\d+\.\d+$/;
 const headingPattern = new RegExp(`^(?:v\\d+\\.\\d+\\.\\d+|${unreleasedHeading})$`);
 
 // Where the section starting at `from` ends: the next heading, or the end of the file.
-function sectionEnd(lines, from) {
+function sectionEnd(lines: string[], from: number) {
 	for (let i = from + 1; i < lines.length; i++) {
 		if (headingPattern.test(lines[i].trim())) {
 			return i;
@@ -181,7 +185,7 @@ function sectionEnd(lines, from) {
 	return lines.length;
 }
 
-function sectionAt(lines, start) {
+function sectionAt(lines: string[], start: number) {
 	const text = lines[start].trim();
 	const unreleased = text === unreleasedHeading;
 	return { start, end: sectionEnd(lines, start), unreleased, version: unreleased ? undefined : text.slice(1) };
@@ -189,7 +193,7 @@ function sectionAt(lines, start) {
 
 // Where the section at the top of the changelog starts and ends, or undefined when the file does
 // not open with a heading. The heading may be Unreleased, in which case `version` is undefined.
-function topSection(lines) {
+function topSection(lines: string[]) {
 	const start = lines.findIndex((line) => line.trim());
 	if (start === -1 || !headingPattern.test(lines[start].trim())) {
 		return undefined;
@@ -198,7 +202,7 @@ function topSection(lines) {
 	return sectionAt(lines, start);
 }
 
-function hasBullets(lines, section) {
+function hasBullets(lines: string[], section: ReturnType<typeof sectionAt>) {
 	return lines.slice(section.start + 1, section.end).some((line) => line.trim().startsWith('- '));
 }
 
@@ -209,7 +213,7 @@ function hasBullets(lines, section) {
 // what branches have written and is the section being collected into; on release/version-bump it
 // has already been promoted, so the empty Unreleased left behind is skipped and the version section
 // under it is the one a refresh appends to.
-function collectingSection(lines) {
+function collectingSection(lines: string[]) {
 	const top = topSection(lines);
 	if (!top || !top.unreleased || hasBullets(lines, top)) {
 		return top;
@@ -222,7 +226,7 @@ function collectingSection(lines) {
 // Renames the Unreleased heading to a version and leaves a fresh empty one above it, which is how a
 // release pull request takes over what the branches wrote. A changelog with no Unreleased section
 // is returned untouched, so the caller can fall back to prepending a section of its own.
-function promoteUnreleased(existing, version) {
+function promoteUnreleased(existing: string, version: string) {
 	const lines = String(existing ?? '').split(/\r?\n/);
 	const top = topSection(lines);
 	if (!top || !top.unreleased) {
@@ -235,7 +239,7 @@ function promoteUnreleased(existing, version) {
 
 // The bullets of the section a changelog is collecting into, each with the subsection heading it
 // sits under, so a bullet carried from one changelog into another keeps its subsection.
-function topSectionEntries(changelogText) {
+function topSectionEntries(changelogText: string) {
 	const lines = String(changelogText ?? '').split(/\r?\n/);
 	return sectionEntries(lines, collectingSection(lines));
 }
@@ -243,12 +247,12 @@ function topSectionEntries(changelogText) {
 // What branches have written for the next release on main: the bullets under its top heading, and
 // nothing when that heading is an empty Unreleased. collectingSection would step over an empty one
 // to the section below it, which on main is the release that already shipped.
-function unreleasedEntries(changelogText) {
+function unreleasedEntries(changelogText: string) {
 	const lines = String(changelogText ?? '').split(/\r?\n/);
 	return sectionEntries(lines, topSection(lines));
 }
 
-function sectionEntries(lines, section) {
+function sectionEntries(lines: string[], section: ReturnType<typeof topSection>) {
 	if (!section) {
 		return [];
 	}
@@ -281,7 +285,7 @@ function sectionEntries(lines, section) {
 // are its bullets that were in neither main's section when it last caught up (`previousMainText`)
 // nor main's section now. A bullet main has since reworded, reordered or removed follows main,
 // because its old line is in the previous copy.
-function rebuildChangelog(mainText, releaseText, previousMainText, version) {
+function rebuildChangelog(mainText: string, releaseText: string, previousMainText: string, version: string) {
 	const said = new Set([
 		...unreleasedEntries(previousMainText),
 		...unreleasedEntries(mainText),
@@ -307,12 +311,12 @@ function rebuildChangelog(mainText, releaseText, previousMainText, version) {
 
 // Where each "  Functionality:" / "  Bugfixes:" heading sits inside a section, and how far its
 // bullets run. Used to file an appended bullet under the right heading instead of at the bottom.
-function subsectionRanges(section) {
-	const found = [];
+function subsectionRanges(section: string[]) {
+	const found: { name: string; heading: number; end: number }[] = [];
 	for (let i = 1; i < section.length; i++) {
 		const match = sectionHeadingPattern.exec(section[i]);
 		if (match) {
-			found.push({ name: match[1], heading: i });
+			found.push({ name: match[1], heading: i, end: section.length });
 		}
 	}
 	found.forEach((entry, index) => {
@@ -322,7 +326,7 @@ function subsectionRanges(section) {
 }
 
 // The last line with content in [from, to), or from - 1 when the range is empty.
-function lastContent(section, from, to) {
+function lastContent(section: string[], from: number, to: number) {
 	let last = to - 1;
 	while (last >= from && !section[last].trim()) {
 		last--;
@@ -333,7 +337,7 @@ function lastContent(section, from, to) {
 // Puts bullets under their own subsection heading, creating it in file order when it is not there
 // yet. A section that has bullets but no headings at all keeps that shape -- inventing headings in
 // a changelog someone wrote by hand would be a bigger change than the caller asked for.
-function insertBySection(section, grouped) {
+function insertBySection(section: string[], grouped: Map<string, string[]>) {
 	for (const name of sections) {
 		const wanted = grouped.get(name);
 		if (!wanted || wanted.length === 0) {
@@ -376,7 +380,7 @@ function insertBySection(section, grouped) {
 // request that has been reworded by hand survives a later refresh. Bullets that are already there
 // word for word are skipped, and a changelog whose top section is a different version gets a new
 // section instead.
-function appendBullets(existing, version, bullets) {
+function appendBullets(existing: string, version: string, bullets: Bullet | Bullet[]) {
 	const requested = Array.isArray(bullets) ? bullets : [bullets];
 	// Nothing new to say. Unlike a fresh section, an append has no reason to invent a placeholder.
 	if (requested.filter((bullet) => String(textOf(bullet) ?? '').trim()).length === 0) {
@@ -396,7 +400,7 @@ function appendBullets(existing, version, bullets) {
 	const already = section.map((line) => line.trim()).filter((line) => line.startsWith('- '));
 	const fresh = new Set(newBullets(already, requested.map(normalizeBullet).filter(Boolean)));
 
-	const grouped = new Map();
+	const grouped = new Map<string, string[]>();
 	let missing = 0;
 	for (const bullet of requested) {
 		const text = normalizeBullet(bullet);
@@ -422,7 +426,7 @@ function appendBullets(existing, version, bullets) {
 // expression or a $GITHUB_OUTPUT line, so the shape is checked here rather than at each of them.
 // The raw string is tested, without trimming: whitespace and newlines are exactly what an injected
 // version carries, so they are refused rather than quietly normalised away.
-function readVersion(packageJsonText) {
+function readVersion(packageJsonText: string): string {
 	const parsed = JSON.parse(packageJsonText);
 	if (typeof parsed.version !== 'string') {
 		throw new Error('package.json has no "version" string');
@@ -434,7 +438,7 @@ function readVersion(packageJsonText) {
 }
 
 // Rewrites only the version literal so the file's own formatting (tabs, key order) survives intact.
-function writeVersion(packageJsonText, version) {
+function writeVersion(packageJsonText: string, version: string) {
 	let replaced = false;
 	const result = packageJsonText.replace(/^(\s*"version"\s*:\s*")[^"]*(")/m, (_all, before, after) => {
 		replaced = true;
@@ -446,7 +450,7 @@ function writeVersion(packageJsonText, version) {
 	return result;
 }
 
-function applyBump(options = {}) {
+function applyBump(options: Options = {}) {
 	const root = options.cwd ?? process.cwd();
 	const packageJsonPath = path.join(root, 'package.json');
 	const changelogPath = path.join(root, 'CHANGELOG.md');
@@ -469,7 +473,7 @@ function applyBump(options = {}) {
 // Unreleased are what is shipping, so that heading becomes the version and the seeded bullets are
 // folded in beside them; a changelog with no Unreleased section still gets a section prepended, so
 // nothing about the older shape breaks.
-function bumpedChangelog(changelogText, version, titleOrBullets, issue) {
+function bumpedChangelog(changelogText: string, version: string, titleOrBullets: Entries, issue?: number) {
 	const promoted = promoteUnreleased(changelogText, version);
 	if (promoted === changelogText) {
 		return prependChangelog(changelogText, version, titleOrBullets, issue);
@@ -484,7 +488,7 @@ function bumpedChangelog(changelogText, version, titleOrBullets, issue) {
 // The section it renames is the one being collected into -- the top one, or the version section
 // under an Unreleased heading that has already been promoted. Do not point this at a changelog
 // whose collecting section has already shipped.
-function setVersion(options = {}) {
+function setVersion(options: Options = {}) {
 	const root = options.cwd ?? process.cwd();
 	const packageJsonPath = path.join(root, 'package.json');
 	const changelogPath = path.join(root, 'CHANGELOG.md');
@@ -514,7 +518,7 @@ function setVersion(options = {}) {
 
 // Used when a release pull request is already open: the version stays where it is and only the new
 // bullets are added to its section.
-function appendToChangelog(options = {}) {
+function appendToChangelog(options: Options = {}) {
 	const root = options.cwd ?? process.cwd();
 	const changelogPath = path.join(root, 'CHANGELOG.md');
 	const version = options.version ?? readVersion(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -526,12 +530,12 @@ function appendToChangelog(options = {}) {
 	return { version, changed: updated !== changelogText };
 }
 
-// scripts/pr-bullets.js writes { bullets, pullRequests, entries }, where bullets[i] is the finished
+// scripts/pr-bullets.ts writes { bullets, pullRequests, entries }, where bullets[i] is the finished
 // line and entries[i].section says which subsection its labels put it in. The two are zipped here
 // into the { text, section } pairs appendBullets files by; a bullet past the end of entries came
 // from a commit with no pull request and stays a plain string, which lands under Functionality. A
 // bare array is accepted too and returned as it is.
-function readBulletsFile(file) {
+function readBulletsFile(file?: string): Bullet[] {
 	if (!file || !fs.existsSync(file)) {
 		return [];
 	}
@@ -539,7 +543,7 @@ function readBulletsFile(file) {
 	if (Array.isArray(parsed)) {
 		return parsed;
 	}
-	const bullets = Array.isArray(parsed?.bullets) ? parsed.bullets : [];
+	const bullets: Bullet[] = Array.isArray(parsed?.bullets) ? parsed.bullets : [];
 	const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
 	return bullets.map((bullet, index) => {
 		const section = entries[index]?.section;
@@ -547,8 +551,8 @@ function readBulletsFile(file) {
 	});
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--type': 'releaseType',
 		'--title': 'title',
 		'--number': 'number',
@@ -588,11 +592,11 @@ function main() {
 	process.stdout.write(`previous=${result.previous}\nnext=${result.next}\n`);
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = {
+export {
 	appendBullets,
 	appendToChangelog,
 	applyBump,

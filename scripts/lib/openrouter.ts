@@ -1,26 +1,27 @@
-'use strict';
+import timers from 'node:timers/promises';
 
-const timers = require('timers/promises');
+export type Budget = ReturnType<typeof createBudget>;
+interface Completion { choices?: { message?: { content?: string } }[] }
 
-const endpoint = 'https://openrouter.ai/api/v1';
+export const endpoint = 'https://openrouter.ai/api/v1';
 // OpenRouter's free-model router, so no single free model's removal breaks it; OPENROUTER_MODEL overrides.
 const defaultModel = 'openrouter/free';
 const timeoutMs = 120000;
 // Shared by rewrite-bullets (release job: 15 minutes) and close-fixed-issues (10 minutes). Six
 // minutes leaves room for the release job's commit/push work and later issue-closing steps.
-const modelBudgetMs = 6 * 60 * 1000;
+export const modelBudgetMs = 6 * 60 * 1000;
 const rateLimitWaitMs = 20000;
 
-function modelName() {
+export function modelName() {
 	return process.env.OPENROUTER_MODEL?.trim() || defaultModel;
 }
 
-function createBudget(budgetMs = modelBudgetMs) {
+export function createBudget(budgetMs = modelBudgetMs) {
 	const deadline = Date.now() + budgetMs;
 	return { signal: AbortSignal.timeout(budgetMs), remaining: () => deadline - Date.now() };
 }
 
-async function post(path, body, key, { budget, title }) {
+export async function post(path: string, body: Record<string, unknown>, key: string, { budget, title }: { budget: Budget; title: string }): Promise<Completion> {
 	const response = await fetch(`${endpoint}${path}`, {
 		method: 'POST',
 		headers: {
@@ -37,18 +38,17 @@ async function post(path, body, key, { budget, title }) {
 	if (!response.ok) {
 		const detail = await response.text().catch(() => '');
 		const error = new Error(`OpenRouter returned ${response.status}: ${detail.slice(0, 300)}`);
-		error.status = response.status;
-		throw error;
+		throw Object.assign(error, { status: response.status });
 	}
 
-	return response.json();
+	return await response.json() as Completion;
 }
 
-function messageContent(payload) {
+export function messageContent(payload?: Completion) {
 	return payload?.choices?.[0]?.message?.content ?? '';
 }
 
-function request(messages, maxTokens, extra) {
+export function request(messages: { role: string; content: string }[], maxTokens: number, extra?: Record<string, unknown>) {
 	return {
 		model: modelName(),
 		messages,
@@ -60,11 +60,11 @@ function request(messages, maxTokens, extra) {
 	};
 }
 
-async function withRateLimitRetry(call, budget) {
+export async function withRateLimitRetry<T>(call: () => T | Promise<T>, budget: Budget) {
 	try {
 		return await call();
 	} catch (error) {
-		if (error?.status !== 429 || budget.signal.aborted || budget.remaining() <= rateLimitWaitMs) {
+		if (!error || typeof error !== 'object' || !('status' in error) || error.status !== 429 || budget.signal.aborted || budget.remaining() <= rateLimitWaitMs) {
 			throw error;
 		}
 		await timers.setTimeout(rateLimitWaitMs, undefined, { signal: budget.signal });
@@ -74,5 +74,3 @@ async function withRateLimitRetry(call, budget) {
 		return call();
 	}
 }
-
-module.exports = { createBudget, endpoint, messageContent, modelBudgetMs, modelName, post, request, withRateLimitRetry };

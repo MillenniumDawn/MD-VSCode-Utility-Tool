@@ -78,7 +78,7 @@ jobs:
         env:
           MOD: ${{ matrix.id }}
         run: >-
-          node scripts/compat-checkout.js "$MOD" compat-mods > compat-args.txt
+          node scripts/compat-checkout.ts "$MOD" compat-mods > compat-args.txt
       - name: Run the previews
         env:
           MOD: ${{ matrix.id }}

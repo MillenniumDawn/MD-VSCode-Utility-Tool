@@ -1,6 +1,6 @@
-// Narrows the bullets scripts/pr-bullets.js collected down to the ones that still need writing.
+// Narrows the bullets scripts/pr-bullets.ts collected down to the ones that still need writing.
 //
-//   node scripts/select-bullets.js --bullets-file bullets.json --output fresh.json \
+//   node scripts/select-bullets.ts --bullets-file bullets.json --output fresh.json \
 //       --skip 114 --covered 109,110
 //
 // .github/workflows/release.yml drops three kinds of bullet before touching CHANGELOG.md:
@@ -19,13 +19,13 @@
 // filtered together. Bullets past the end of pullRequests came from a commit with no pull request
 // behind it, are covered by nothing, and are kept.
 
-'use strict';
+import fs from 'node:fs';
+import { parseFlags } from './lib/flags.ts';
+import type { Collected } from './pr-bullets.ts';
 
-const fs = require('fs');
+interface Options { file?: string; output?: string; skip?: string; covered?: string }
 
-const { parseFlags } = require('./lib/flags');
-
-function select(found, options) {
+function select(found: Partial<Collected>, options: Options) {
 	const skip = String(options.skip ?? '').trim();
 	const covered = new Set(String(options.covered ?? '').split(',').map((value) => value.trim()).filter(Boolean));
 
@@ -48,8 +48,8 @@ function select(found, options) {
 	};
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--bullets-file': 'file',
 		'--output': 'output',
 		'--skip': 'skip',
@@ -59,7 +59,10 @@ function parseArgs(argv) {
 
 function main() {
 	const options = parseArgs(process.argv.slice(2));
-	const found = JSON.parse(fs.readFileSync(options.file, 'utf8'));
+	if (!options.file) {
+		throw new Error('Pass --bullets-file <file>');
+	}
+	const found: Collected = JSON.parse(fs.readFileSync(options.file, 'utf8'));
 	const result = select(found, options);
 	const json = `${JSON.stringify(result, undefined, '\t')}\n`;
 
@@ -67,8 +70,8 @@ function main() {
 	process.stdout.write(`kept=${result.pullRequests.length}\n`);
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { parseArgs, select };
+export { parseArgs, select };

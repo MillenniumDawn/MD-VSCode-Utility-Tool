@@ -1,5 +1,6 @@
-const tsParser = require("@typescript-eslint/parser");
-const tsPlugin = require("@typescript-eslint/eslint-plugin");
+import tsParser from "@typescript-eslint/parser";
+import tsPlugin from "@typescript-eslint/eslint-plugin";
+import type { TSESLint } from "@typescript-eslint/utils";
 
 // The bare specifier drags lodash's whole CommonJS monolith into every bundle for the handful of
 // helpers we actually use. A deep path bundles only that helper.
@@ -20,12 +21,12 @@ const vscodeImport = {
 	allowTypeImports: true,
 };
 
-module.exports = [
+export default [
 	{
 		ignores: ["dist/**", "out/**", "out-test/**", "out-test-webview/**", "node_modules/**"],
 	},
 	{
-		files: ["src/**/*.ts", "webviewsrc/**/*.ts"],
+		files: ["src/**/*.ts", "webviewsrc/**/*.ts", "scripts/**/*.ts", "*.config.mts"],
 		plugins: {
 			"@typescript-eslint": tsPlugin,
 		},
@@ -56,7 +57,7 @@ module.exports = [
 			sourceType: "module",
 			parserOptions: {
 				project: ["./tsconfig.json"],
-				tsconfigRootDir: __dirname,
+				tsconfigRootDir: import.meta.dirname,
 			},
 		},
 		rules: {
@@ -78,24 +79,4 @@ module.exports = [
 			"no-restricted-imports": ["error", { paths: [lodashImport, vscodeImport] }],
 		},
 	},
-	// The release scripts and the build config run on every push to main and every pull request,
-	// and used to be the one part of the tree nothing linted. Same style rules as the extension;
-	// plain CommonJS, so no TypeScript parser.
-	{
-		files: ["scripts/**/*.js", "webpack.config.js", "eslint.config.cjs"],
-		languageOptions: {
-			ecmaVersion: 2022,
-			sourceType: "commonjs",
-		},
-		rules: {
-			curly: "error",
-			eqeqeq: "error",
-			"no-throw-literal": "error",
-			semi: "error",
-			"no-unused-vars": [
-				"error",
-				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" },
-			],
-		},
-	},
-];
+] satisfies TSESLint.FlatConfig.ConfigArray;

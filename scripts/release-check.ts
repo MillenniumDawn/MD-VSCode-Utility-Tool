@@ -1,7 +1,7 @@
 // Decides what a push to main should do: publish, open a release pull request, or nothing.
 //
-//   node scripts/release-check.js            # from a push to main
-//   node scripts/release-check.js --manual   # from a workflow_dispatch
+//   node scripts/release-check.ts            # from a push to main
+//   node scripts/release-check.ts --manual   # from a workflow_dispatch
 //
 // GITHUB_REPOSITORY and GITHUB_SHA say which commit to look at; --repo and --sha override them.
 //
@@ -38,28 +38,31 @@
 //                           release/version-bump: its publish failed, the fix pull request is
 //                           what publishes it, and this push builds a pre-release and no more.
 
-'use strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { readVersion } from './bump-version.ts';
+import { isExempt } from './check-version.ts';
+import { pullRequestsForCommit } from './pr-bullets.ts';
+import { notice } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
+import { git, tagExists } from './lib/git.ts';
 
-const { execFileSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
-
-const { readVersion } = require('./bump-version');
-const { isExempt } = require('./check-version');
-const { pullRequestsForCommit } = require('./pr-bullets');
-const { notice } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-const { git, tagExists } = require('./lib/git');
+interface Options { sha?: string; repo?: string; manual?: boolean; cwd?: string }
+interface State {
+	tag: string; tagExists: boolean; manual: boolean; changedFiles: string[];
+	fromFixBranch: boolean; fromReleaseBranch: boolean; mergedReleaseBranch: boolean; bumpedEarlier: boolean;
+}
 
 const releaseBranch = 'release/version-bump';
 // The branch release.yml pushes when a release failed to publish. Its merge is a release too.
 const fixBranch = /^fix\/release-v\d+\.\d+\.\d+$/;
 
-function isFixBranch(ref) {
+function isFixBranch(ref?: string) {
 	return fixBranch.test(String(ref ?? ''));
 }
 
-function gitSucceeds(args) {
+function gitSucceeds(args: string[]) {
 	try {
 		execFileSync('git', args, { stdio: 'ignore' });
 		return true;
@@ -68,7 +71,7 @@ function gitSucceeds(args) {
 	}
 }
 
-function releaseBranchReachable(sha) {
+function releaseBranchReachable(sha: string) {
 	const tip = `refs/remotes/origin/${releaseBranch}`;
 	return gitSucceeds(['rev-parse', '--verify', '--quiet', tip])
 		&& gitSucceeds(['merge-base', '--is-ancestor', tip, sha]);
@@ -77,14 +80,14 @@ function releaseBranchReachable(sha) {
 // Only the merge that brought the release branch in has it reachable from the commit but not from
 // the commit's first parent. Reachability alone is not enough -- the branch stays reachable for
 // every later push to main as well.
-function mergedReleaseBranch(sha) {
+function mergedReleaseBranch(sha: string) {
 	return releaseBranchReachable(sha) && !gitSucceeds(['merge-base', '--is-ancestor', `refs/remotes/origin/${releaseBranch}`, `${sha}^`]);
 }
 
 // An adopted release branch starts at the commit that bumped the version by hand. Its empty
 // release commit is therefore the first commit after that bump that can identify the release on
 // later pushes, even though `mergedReleaseBranch` quite correctly rejects those later pushes.
-function releaseBranchMergedAfter(sha, bumpSha) {
+function releaseBranchMergedAfter(sha: string, bumpSha: string) {
 	const tip = `refs/remotes/origin/${releaseBranch}`;
 	return releaseBranchReachable(sha)
 		&& gitSucceeds(['merge-base', '--is-ancestor', bumpSha, tip]);
@@ -92,7 +95,7 @@ function releaseBranchMergedAfter(sha, bumpSha) {
 
 // The fix branch is deleted the moment its pull request merges, so unlike the release branch there
 // is no remote ref left to test reachability against. The merge commit still names it.
-function mergedFixBranch(sha) {
+function mergedFixBranch(sha: string) {
 	let subject;
 	try {
 		subject = git(['log', '-1', '--pretty=%s', sha]);
@@ -107,7 +110,7 @@ function mergedFixBranch(sha) {
 // main that is the merge of the pull request that bumped, whether it was the release pull request
 // or a branch bumping by hand. Empty when nothing matches -- a shallow clone, or a version that
 // was never written -- and the caller falls back to the push itself.
-function versionBumpCommit(sha, version) {
+function versionBumpCommit(sha: string, version: string) {
 	const literal = String(version).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	try {
 		return git(['log', '--first-parent', '-1', '--format=%H', `-G"version"\\s*:\\s*"${literal}"`, sha, '--', 'package.json']);
@@ -126,11 +129,11 @@ function versionBumpCommit(sha, version) {
 // answers both.
 //
 // The pull request behind a commit is the reliable answer, because it survives a squash merge as
-// well as a merge commit -- the same lookup scripts/pr-bullets.js uses to name the pull requests in
+// well as a merge commit -- the same lookup scripts/pr-bullets.ts uses to name the pull requests in
 // the changelog. When it finds nothing (an unauthenticated gh, a rate limit) the shape of the
 // history answers on its own.
-function pushSource(repo, sha, bumpSha = sha) {
-	const lookup = (commit) => (repo ? pullRequestsForCommit(repo, commit) : []);
+function pushSource(repo: string | undefined, sha: string, bumpSha = sha) {
+	const lookup = (commit: string) => (repo ? pullRequestsForCommit(repo, commit) : []);
 	const bumpPullRequests = lookup(bumpSha);
 	const pushPullRequests = bumpSha === sha ? bumpPullRequests : lookup(sha);
 	const fromReleaseBranch = bumpPullRequests.some((pr) => pr?.head?.ref === releaseBranch);
@@ -150,7 +153,7 @@ function pushSource(repo, sha, bumpSha = sha) {
 	};
 }
 
-function resolveCommit(ref) {
+function resolveCommit(ref: string) {
 	try {
 		return git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
 	} catch {
@@ -172,13 +175,13 @@ function lastReleaseTag() {
 	}
 }
 
-function changedSince(tag) {
+function changedSince(tag: string) {
 	const output = git(['diff', '--name-only', `${tag}..HEAD`]);
 	return output ? output.split(/\r?\n/).filter(Boolean) : [];
 }
 
 // The whole decision, with the git lookups already done, so it can be tested without a repository.
-function decide(state) {
+function decide(state: State) {
 	const tag = state.tag;
 	const version = tag.replace(/^v/, '');
 
@@ -271,7 +274,7 @@ function decide(state) {
 	};
 }
 
-function evaluate(options = {}) {
+function evaluate(options: Options = {}) {
 	const root = options.cwd ?? process.cwd();
 	const version = readVersion(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 	const tag = `v${version}`;
@@ -279,7 +282,7 @@ function evaluate(options = {}) {
 
 	// Resolved to a hash so it compares with the commit versionBumpCommit names; GITHUB_SHA is one
 	// already, HEAD is not.
-	const sha = resolveCommit(options.sha);
+	const sha = resolveCommit(options.sha ?? 'HEAD');
 	// Asked in every case: a tagged version still has to know whether this push merged the fix
 	// branch for it. Only an untagged one has to know which commit brought the version in.
 	const source = pushSource(options.repo, sha, exists ? sha : versionBumpCommit(sha, version) || sha);
@@ -304,7 +307,7 @@ function evaluate(options = {}) {
 	};
 }
 
-function report(result) {
+function report(result: ReturnType<typeof evaluate>) {
 	notice(result.notice);
 
 	const outputPath = process.env.GITHUB_OUTPUT;
@@ -322,8 +325,8 @@ function report(result) {
 	}
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--manual': { name: 'manual', value: true },
 		'--repo': 'repo',
 		'--sha': 'sha',
@@ -340,8 +343,8 @@ function main() {
 	report(evaluate(parseArgs(process.argv.slice(2))));
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { decide, evaluate, isFixBranch, lastReleaseTag, parseArgs, pushSource, releaseBranch, versionBumpCommit };
+export { decide, evaluate, isFixBranch, lastReleaseTag, parseArgs, pushSource, releaseBranch, versionBumpCommit };

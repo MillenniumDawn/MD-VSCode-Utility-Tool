@@ -2,30 +2,40 @@
 // reads it: the "[ Component ]" prefix and whether it belongs under Functionality or Bugfixes.
 // Also holds the match that keeps a bullet from being added twice to the same section.
 //
-// Everything here is pure -- no git, no network, no filesystem -- so scripts/pr-bullets.js and
+// Everything here is pure -- no git, no network, no filesystem -- so scripts/pr-bullets.ts and
 // .github/workflows/release.yml can call it and src/test/versionscripts.test.ts can test it
 // without a repository.
 
-'use strict';
+type Label = string | { name: string };
+export interface PullRequest {
+	number: number;
+	title: string;
+	body?: string;
+	user?: { login: string };
+	head?: { ref: string };
+	files?: string[];
+	labels?: Label[];
+	issueLabels?: Label[];
+}
 
-// The scripts that exist only to run a release. scripts/genzhi18n.js is tooling for the extension
+// The scripts that exist only to run a release. scripts/genzhi18n.ts is tooling for the extension
 // itself and is deliberately not here.
 const releaseScripts = new Set([
-	'scripts/bump-version.js',
-	'scripts/changelog-bullets.js',
-	'scripts/check-version.js',
-	'scripts/merge-changelog.js',
-	'scripts/pr-bullets.js',
-	'scripts/release-check.js',
-	'scripts/release-pr-body.js',
-	'scripts/rewrite-bullets.js',
-	'scripts/select-bullets.js',
+	'scripts/bump-version.ts',
+	'scripts/changelog-bullets.ts',
+	'scripts/check-version.ts',
+	'scripts/merge-changelog.ts',
+	'scripts/pr-bullets.ts',
+	'scripts/release-check.ts',
+	'scripts/release-pr-body.ts',
+	'scripts/rewrite-bullets.ts',
+	'scripts/select-bullets.ts',
 ]);
 
 // A change that says nothing about which part of the extension moved. These do not count towards a
 // component and do not count against one either: a pull request is not less about the focus tree
 // for having updated the changelog on the way.
-function ignored(file) {
+function ignored(file: string) {
 	return /^[^/]+\.md$/.test(file)
 		|| file === 'LICENSE'
 		|| file === '.gitignore'
@@ -47,7 +57,7 @@ const componentTokens = new Map([
 	['Decision', ['decision', 'decisiontree']],
 ]);
 
-function segments(file) {
+function segments(file: string) {
 	return file.split('/').map((part) => part.replace(/\.[^.]+$/, '').toLowerCase());
 }
 
@@ -57,8 +67,8 @@ function segments(file) {
 // A path that matches nothing contributes to no label on purpose. src/util/ and src/hoiformat/ are
 // shared by every preview, so a change there says nothing about which component the reader cares
 // about, and a wrong prefix is worse than none -- the same reasoning behind seeding bullets without
-// one at all in scripts/bump-version.js.
-const componentRules = [
+// one at all in scripts/bump-version.ts.
+const componentRules: { label: string; test: (file: string) => boolean }[] = [
 	// .claude/ is repository tooling in the same sense .github/ is: it changes how the project is
 	// built and released, never what the extension does.
 	{ label: 'CI', test: (file) => file.startsWith('.github/') || file.startsWith('.claude/') || file.startsWith('scripts/lib/') || releaseScripts.has(file) },
@@ -66,12 +76,12 @@ const componentRules = [
 		label: 'Localisation',
 		test: (file) => file.startsWith('i18n/')
 			|| /^package\.nls(\.[\w-]+)?\.json$/.test(file)
-			|| file === 'scripts/genzhi18n.js',
+			|| file === 'scripts/genzhi18n.ts',
 	},
 	{
 		label: 'Build',
 		test: (file) => file === 'package.json'
-			|| file === 'eslint.config.cjs'
+			|| file === 'eslint.config.mts'
 			|| file === '.vscodeignore'
 			|| /^webpack\./.test(file)
 			|| /^tsconfig(\.\w+)?\.json$/.test(file),
@@ -80,12 +90,12 @@ const componentRules = [
 	{ label: 'Settings', test: (file) => file.startsWith('src/util/installpath') || file.startsWith('src/constants') },
 	...[...componentTokens].map(([label, tokens]) => ({
 		label,
-		test: (file) => segments(file).some((part) => tokens.includes(part)),
+		test: (file: string) => segments(file).some((part) => tokens.includes(part)),
 	})),
 	{ label: 'Previewer', test: (file) => file.startsWith('src/previewdef/') },
 ];
 
-function labelFor(file) {
+function labelFor(file: string) {
 	return componentRules.find((rule) => rule.test(file))?.label;
 }
 
@@ -97,7 +107,7 @@ function labelFor(file) {
 // change is about whatever the change was about -- counting it as Testing would make a well-tested
 // focus tree fix look like a testing pull request. A pull request that touches nothing but tests
 // still gets Testing, since then that is exactly what it is.
-function componentForFiles(files) {
+function componentForFiles(files?: string[]) {
 	const paths = (files ?? [])
 		.map((file) => String(file ?? '').replace(/^\.\//, ''))
 		.filter((file) => file && !ignored(file));
@@ -110,14 +120,14 @@ function componentForFiles(files) {
 		? labelled.filter((entry) => entry.label !== 'Testing')
 		: labelled;
 
-	const counts = new Map();
+	const counts = new Map<string, number>();
 	for (const { label } of pool) {
 		if (label) {
 			counts.set(label, (counts.get(label) ?? 0) + 1);
 		}
 	}
 
-	let best;
+	let best: { label: string; count: number } | undefined;
 	// Iterating the rules rather than the map keeps ties resolving in table order.
 	for (const { label } of componentRules) {
 		const count = counts.get(label) ?? 0;
@@ -129,14 +139,14 @@ function componentForFiles(files) {
 	return best && best.count * 2 > pool.length ? best.label : undefined;
 }
 
-function hasLabel(labels, wanted) {
-	return (labels ?? []).some((label) => String(label?.name ?? label ?? '').toLowerCase() === wanted);
+function hasLabel(labels: Label[] | undefined, wanted: string) {
+	return (labels ?? []).some((label) => String(typeof label === 'string' ? label : label?.name ?? '').toLowerCase() === wanted);
 }
 
 // The two issue templates apply `bug` and `enhancement` already, so the split costs nothing to read.
 // The pull request's own labels win over the issue's, because a pull request labelled by hand is
 // someone saying which one this is.
-function sectionForPullRequest(pullRequest) {
+function sectionForPullRequest(pullRequest: PullRequest) {
 	const own = pullRequest?.labels;
 	if (hasLabel(own, 'bug')) {
 		return 'Bugfixes';
@@ -155,7 +165,7 @@ const issuePattern = /\bIssue #(\d+)\.?\s*$/i;
 // What two bullets have to share to be the same change. The prefix and the issue trailer are
 // stripped because one side may have been reworded and prefixed while the other is still a raw
 // pull request title.
-function bulletKey(bullet) {
+function bulletKey(bullet: string) {
 	return String(bullet ?? '')
 		.replace(/^-\s*/, '')
 		.replace(/^\[\s*[^\]]*\]\s*/, '')
@@ -171,7 +181,7 @@ function bulletKey(bullet) {
 // trailer. Sharing an issue number is not one of them. A pull request often writes two bullets for
 // one issue -- the setting it added and the fix that motivated it -- and matching on the number
 // threw the second one away (Issue #498).
-function newBullets(ours, theirs) {
+function newBullets(ours: string[], theirs: string[]) {
 	const lines = new Set((ours ?? []).map((bullet) => String(bullet ?? '').trim()));
 	const keys = new Set((ours ?? []).map(bulletKey).filter(Boolean));
 
@@ -192,7 +202,7 @@ function newBullets(ours, theirs) {
 	return fresh;
 }
 
-module.exports = {
+export {
 	bulletKey,
 	componentForFiles,
 	componentRules,

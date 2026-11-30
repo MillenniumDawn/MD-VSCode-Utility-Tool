@@ -16,11 +16,11 @@
 //
 // Run it after `npm run webpack` (or `npm run package`), which is what writes static/.
 
-const fs = require("fs");
-const path = require("path");
-const { JSDOM } = require("jsdom");
+import fs from "node:fs";
+import path from "node:path";
+import { JSDOM } from "jsdom";
 
-const staticDir = path.resolve(__dirname, "..", "static");
+const staticDir = path.resolve(import.meta.dirname, "..", "static");
 
 // The shared chunk every preview's html loads before its own script. Not an entry itself.
 const sharedChunk = "common.js";
@@ -32,7 +32,7 @@ function entryBundles() {
 		.sort();
 }
 
-function evaluate(name) {
+function evaluate(name: string) {
 	const dom = new JSDOM("<!DOCTYPE html><body></body>", {
 		url: "https://localhost",
 		pretendToBeVisual: true,
@@ -79,7 +79,7 @@ function main() {
 			console.log(`FAIL ${name}: ${thrown.message}`);
 		} else if (thrown) {
 			// Not a failure: the module wanted its payload, which this harness does not provide.
-			console.log(`ok   ${name} (${thrown.name} after load, ignored)`);
+			console.log(`ok   ${name} (${typeof thrown === 'object' && 'name' in thrown ? thrown.name : undefined} after load, ignored)`);
 		} else {
 			console.log(`ok   ${name}`);
 		}

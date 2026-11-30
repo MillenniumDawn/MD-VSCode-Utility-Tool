@@ -28,6 +28,7 @@
 		"out-test",
 		"out-test-webview",
 		"scripts",
+		"*.config.mts",
 		"src/test"
 	]
 }

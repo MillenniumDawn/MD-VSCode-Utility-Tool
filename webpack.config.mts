@@ -1,14 +1,13 @@
-//@ts-check
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import CopyWebpackPlugin from 'copy-webpack-plugin';
+import TerserPlugin from 'terser-webpack-plugin';
+import webpack, { type Configuration } from 'webpack';
 
-'use strict';
+const require = createRequire(import.meta.url);
+const __dirname = import.meta.dirname;
 
-const path = require('path');
-const CopyWebpackPlugin = require('copy-webpack-plugin');
-const TerserPlugin = require('terser-webpack-plugin');
-const webpack = require('webpack');
-
-/**@type {import('webpack').Configuration}*/
-const mainConfig = {
+const mainConfig: Configuration = {
   target: 'node', // vscode extensions run in a Node.js-context 📖 -> https://webpack.js.org/configuration/node/
 
   entry: './src/extension.ts', // the entry point of this extension, 📖 -> https://webpack.js.org/configuration/entry-context/
@@ -62,8 +61,7 @@ const mainConfig = {
   }
 };
 
-/**@type {import('webpack').Configuration}*/
-const imageWorkerConfig = {
+const imageWorkerConfig: Configuration = {
   name: 'imageWorker',
   target: 'node', // runs as a worker_threads worker in the desktop extension host
 
@@ -113,8 +111,7 @@ const imageWorkerConfig = {
   }
 };
 
-/**@type {import('webpack').Configuration}*/
-const mainWebConfig = {
+const mainWebConfig: Configuration = {
   target: 'webworker', // vscode extensions run in a Node.js-context 📖 -> https://webpack.js.org/configuration/node/
 
   entry: './src/extension.ts', // the entry point of this extension, 📖 -> https://webpack.js.org/configuration/entry-context/
@@ -185,8 +182,7 @@ const mainWebConfig = {
   }
 };
 
-/**@type {import('webpack').Configuration}*/
-const webviewJsConfig = {
+const webviewJsConfig: Configuration = {
   target: "web",
 
   entry: {
@@ -229,7 +225,6 @@ const webviewJsConfig = {
     ]
   },
   plugins: [
-    // @ts-ignore
     new CopyWebpackPlugin({
       patterns: [
         {
@@ -269,12 +264,7 @@ const configs = [ mainConfig, imageWorkerConfig, mainWebConfig, webviewJsConfig 
 // production build used to spend its time writing several megabytes of maps that shipped nowhere.
 // The filesystem cache lives under node_modules/.cache/webpack and makes the second `npm run
 // package` on a machine a fraction of the first.
-/**
- * @param {Record<string, unknown>} _env
- * @param {{ mode?: string }} argv
- * @returns {import('webpack').Configuration[]}
- */
-module.exports = (_env, argv) => configs.map((config) => ({
+export default (_env: unknown, argv: { mode?: string }): Configuration[] => configs.map((config) => ({
   ...config,
   devtool: argv.mode === 'production' ? false : 'source-map',
   performance: {

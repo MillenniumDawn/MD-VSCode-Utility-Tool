@@ -2,7 +2,7 @@
 // the compat runner. Only the folders the entry names are checked out (never gfx/, which is most of
 // a mod's size and nothing the runner reads), and blobs are fetched only for those folders.
 //
-// Run:   node scripts/compat-checkout.js <id> <destRoot>
+// Run:   node scripts/compat-checkout.ts <id> <destRoot>
 // Prints the runner's arguments for the mod, one per line: `--mod <destRoot>/<id>`, then
 // `--parent <destRoot>/<parent>` for each parent.
 // A folder already holding the pinned commit is left as it is, so a restored cache costs nothing.
@@ -10,20 +10,20 @@
 // The compat workflow calls this rather than naming a repository itself: compat/mods.json is the
 // only place a real mod is named.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
+interface Mod { id: string; repo: string; ref: string; paths: string[]; parents?: string[] }
 
-const repoRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 
-function readMods(file = path.join(repoRoot, 'compat', 'mods.json')) {
+function readMods(file = path.join(repoRoot, 'compat', 'mods.json')): Mod[] {
 	return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
 /** The mod and every parent it needs, parents first, each once. */
-function resolveOrder(mods, id, seen = new Set()) {
+function resolveOrder(mods: Mod[], id: string, seen = new Set<string>()): Mod[] {
 	const mod = mods.find(m => m.id === id);
 	if (!mod) {
 		throw new Error(`${id} is not listed in compat/mods.json`);
@@ -35,11 +35,11 @@ function resolveOrder(mods, id, seen = new Set()) {
 	return [...(mod.parents ?? []).flatMap(parent => resolveOrder(mods, parent, seen)), mod];
 }
 
-function git(args, cwd) {
+function git(args: string[], cwd: string) {
 	return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 }
 
-function headOf(dir) {
+function headOf(dir: string) {
 	try {
 		return git(['rev-parse', 'HEAD'], dir);
 	} catch {
@@ -47,7 +47,7 @@ function headOf(dir) {
 	}
 }
 
-function checkout(mod, dir, run = git) {
+function checkout(mod: Mod, dir: string, run = git) {
 	if (fs.existsSync(dir) && headOf(dir) === mod.ref) {
 		return false;
 	}
@@ -61,7 +61,7 @@ function checkout(mod, dir, run = git) {
 	return true;
 }
 
-function runnerArgs(order, destRoot) {
+function runnerArgs(order: Mod[], destRoot: string) {
 	const mod = order[order.length - 1];
 	return [
 		'--mod', path.join(destRoot, mod.id),
@@ -69,10 +69,10 @@ function runnerArgs(order, destRoot) {
 	];
 }
 
-function main(argv) {
+function main(argv: string[]) {
 	const [id, destRoot] = argv;
 	if (!id || !destRoot) {
-		console.error('Usage: node scripts/compat-checkout.js <id> <destRoot>');
+		console.error('Usage: node scripts/compat-checkout.ts <id> <destRoot>');
 		return 1;
 	}
 	const order = resolveOrder(readMods(), id);
@@ -84,8 +84,8 @@ function main(argv) {
 	return 0;
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { readMods, resolveOrder, checkout, runnerArgs };
+export { readMods, resolveOrder, checkout, runnerArgs };

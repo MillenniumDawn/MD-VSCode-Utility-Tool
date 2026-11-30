@@ -47,7 +47,9 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Type-check production sources
-        run: node scripts/native-tsc.js --noEmit -p tsconfig.json
+        run: node scripts/native-tsc.ts --noEmit -p tsconfig.json
+      - name: Type-check build and release tooling
+        run: npm run check:scripts
       - name: Check unused code
         run: npm run knip
       # The .jscpd.json threshold allows existing clones while it is lowered.
@@ -60,7 +62,7 @@ jobs:
         run: npm run test:coverage
       - name: Coverage on changed lines
         if: github.event_name == 'pull_request'
-        run: node scripts/diff-coverage.js --base HEAD^1 --min 80
+        run: node scripts/diff-coverage.ts --base HEAD^1 --min 80
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

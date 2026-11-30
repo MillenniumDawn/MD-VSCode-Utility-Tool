@@ -7,16 +7,14 @@
 // relative path of every file and folder under the folders a preview reads, and the name of every
 // sprite in `interface/**/*.gfx`. Names only, never content, so it can be committed.
 //
-// Run:   node scripts/vanilla-manifest.js "<HOI4 install>" [--out compat/vanilla-manifest.json.gz]
+// Run:   node scripts/vanilla-manifest.ts "<HOI4 install>" [--out compat/vanilla-manifest.json.gz]
 // Rerun after a game patch; compat/README.md says what to do with the diff.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 
-const fs = require('fs');
-const path = require('path');
-const zlib = require('zlib');
-
-const repoRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 const defaultOut = path.join(repoRoot, 'compat', 'vanilla-manifest.json.gz');
 
 // The folders a preview or one of its indexes reads from the game.
@@ -25,7 +23,7 @@ const manifestRoots = ['common', 'events', 'interface', 'gfx', 'map', 'history',
 // Sprite declarations: `name = "GFX_x"` or `name = GFX_x`, inside any spriteType flavour.
 const spriteNamePattern = /\bname\s*=\s*"?(GFX_[A-Za-z0-9_.-]+)"?/g;
 
-function walk(root, relative, files, dirs) {
+function walk(root: string, relative: string, files: string[], dirs: string[]) {
 	let entries;
 	try {
 		entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
@@ -43,7 +41,7 @@ function walk(root, relative, files, dirs) {
 	}
 }
 
-function readVersion(installDir) {
+function readVersion(installDir: string) {
 	try {
 		const settings = JSON.parse(fs.readFileSync(path.join(installDir, 'launcher-settings.json'), 'utf8'));
 		return String(settings.rawVersion ?? settings.version ?? 'unknown');
@@ -52,8 +50,8 @@ function readVersion(installDir) {
 	}
 }
 
-function spritesOf(installDir, files) {
-	const sprites = new Set();
+function spritesOf(installDir: string, files: string[]) {
+	const sprites = new Set<string>();
 	for (const file of files) {
 		if (!file.startsWith('interface/') || !file.toLowerCase().endsWith('.gfx')) {
 			continue;
@@ -66,9 +64,9 @@ function spritesOf(installDir, files) {
 	return [...sprites].sort();
 }
 
-function buildManifest(installDir) {
-	const files = [];
-	const dirs = [];
+function buildManifest(installDir: string) {
+	const files: string[] = [];
+	const dirs: string[] = [];
 	for (const root of manifestRoots) {
 		if (fs.existsSync(path.join(installDir, root))) {
 			dirs.push(root);
@@ -83,17 +81,17 @@ function buildManifest(installDir) {
 	return { version: readVersion(installDir), files, dirs, sprites: spritesOf(installDir, files) };
 }
 
-function writeManifest(manifest, outFile) {
+function writeManifest(manifest: ReturnType<typeof buildManifest>, outFile: string) {
 	fs.mkdirSync(path.dirname(outFile), { recursive: true });
 	fs.writeFileSync(outFile, zlib.gzipSync(JSON.stringify(manifest), { level: 9 }));
 }
 
-function main(argv) {
+function main(argv: string[]) {
 	const outIndex = argv.indexOf('--out');
 	const outFile = outIndex >= 0 ? path.resolve(argv[outIndex + 1]) : defaultOut;
 	const installDir = argv.find((arg, i) => !arg.startsWith('--') && argv[i - 1] !== '--out');
 	if (!installDir) {
-		console.error('Usage: node scripts/vanilla-manifest.js <HOI4 install> [--out <file>]');
+		console.error('Usage: node scripts/vanilla-manifest.ts <HOI4 install> [--out <file>]');
 		return 1;
 	}
 	const manifest = buildManifest(path.resolve(installDir));
@@ -103,8 +101,8 @@ function main(argv) {
 	return 0;
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { buildManifest, writeManifest, manifestRoots };
+export { buildManifest, writeManifest, manifestRoots };

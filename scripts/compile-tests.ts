@@ -18,52 +18,35 @@
 // JS of a source file that was deleted stays behind, still matches the mocha glob and still runs,
 // so a local `npm test` measured code that no longer existed while CI, which starts clean, did not.
 
-const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
-const { nativeTscCommand } = require("./native-tsc");
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { nativeTscCommand } from "./native-tsc.ts";
 
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(import.meta.dirname, "..");
 
 const projects = ["tsconfig.test.json", "tsconfig.webview.test.json"];
 
 // The compiler is the native TypeScript 7 of the @typescript/native alias -- the `typescript`
-// alias is the JavaScript API whose `tsc6` does not type-check the build. native-tsc.js reads the
+// alias is the JavaScript API whose `tsc6` does not type-check the build. native-tsc.ts reads the
 // installed package's own bin field and only runs its entry point under node when it has verified
 // the file is a JavaScript shim. Either way it is an argument vector with no shell, so the `tsc.cmd`
 // that once pushed this toward `shell: true` on Windows stays out of it.
-function spawnTsc(project) {
-	try {
-		const { command, args } = nativeTscCommand();
-		return spawn(command, [...args, "-p", path.join(repoRoot, project)], {
-			cwd: repoRoot,
-		});
-	} catch (error) {
-		return erroredChild(error);
-	}
+function spawnTsc(project: string) {
+	const { command, args } = nativeTscCommand();
+	return spawn(command, [...args, "-p", path.join(repoRoot, project)], { cwd: repoRoot });
 }
 
-// The child shape compile() consumes, failed before any process exists: a missing install is a
-// child that never starts and must fail its own project, not reject the run before the other
-// project can print.
-function erroredChild(error) {
-	return {
-		stdout: null,
-		stderr: null,
-		on(event, handler) {
-			if (event === "error") {
-				handler(error);
-			}
-		},
-	};
+function missing(error: unknown) {
+	return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 }
 
-function normalizedPath(value) {
+function normalizedPath(value: string) {
 	const normalized = path.normalize(value);
 	return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
-function isDescendantOrSame(parent, candidate) {
+function isDescendantOrSame(parent: string, candidate: string) {
 	const relative = path.relative(
 		normalizedPath(parent),
 		normalizedPath(candidate),
@@ -76,7 +59,7 @@ function isDescendantOrSame(parent, candidate) {
 	);
 }
 
-function isStrictDescendant(parent, candidate) {
+function isStrictDescendant(parent: string, candidate: string) {
 	return (
 		isDescendantOrSame(parent, candidate) &&
 		normalizedPath(parent) !== normalizedPath(candidate)
@@ -85,7 +68,7 @@ function isStrictDescendant(parent, candidate) {
 
 // Find the nearest existing path so a missing nested outDir can still be checked. realpathSync
 // resolves every symlink in that path, including ancestors, before the recursive delete starts.
-function existingRealAncestor(candidate) {
+function existingRealAncestor(candidate: string) {
 	let current = candidate;
 	for (;;) {
 		try {
@@ -95,14 +78,14 @@ function existingRealAncestor(candidate) {
 			} catch (error) {
 				if (
 					stats.isSymbolicLink() &&
-					(error.code === "ENOENT" || error.code === "ENOTDIR")
+					missing(error)
 				) {
 					throw new Error(`outDir contains a dangling symlink: ${current}`);
 				}
 				throw error;
 			}
 		} catch (error) {
-			if (error.code !== "ENOENT" && error.code !== "ENOTDIR") {
+			if (!missing(error)) {
 				throw error;
 			}
 			const parent = path.dirname(current);
@@ -118,7 +101,7 @@ function existingRealAncestor(candidate) {
 // The lexical path must be a strict descendant, and its nearest existing real path must not
 // escape the repository. This rejects traversal, sibling-prefix paths, and symlink redirection
 // outside the repository.
-function outputDir(project, root = repoRoot) {
+function outputDir(project: string, root = repoRoot) {
 	const config = JSON.parse(fs.readFileSync(path.join(root, project), "utf8"));
 	const outDir = config.compilerOptions?.outDir;
 	if (typeof outDir !== "string" || outDir.trim() === "") {
@@ -140,16 +123,22 @@ function outputDir(project, root = repoRoot) {
 	return resolved;
 }
 
-function purge(project, root = repoRoot) {
+function purge(project: string, root = repoRoot) {
 	fs.rmSync(outputDir(project, root), { recursive: true, force: true });
 }
 
 // Resolves to the child's exit code, with everything it wrote on either stream. A child that never
 // starts -- a missing binary, say -- reports its error the same way rather than rejecting, so one
 // broken project still lets the other one finish and print.
-function compile(project, spawnProject) {
-	return new Promise((resolve) => {
-		const child = spawnProject(project);
+function compile(project: string, spawnProject: typeof spawnTsc) {
+	return new Promise<{ project: string; code: number; output: string }>((resolve) => {
+		let child: ReturnType<typeof spawnTsc>;
+		try {
+			child = spawnProject(project);
+		} catch (error) {
+			resolve({ project, code: 1, output: `${error instanceof Error ? error.message : error}\n` });
+			return;
+		}
 		let output = "";
 
 		child.stdout?.on("data", (chunk) => {
@@ -193,10 +182,10 @@ async function run(
 	return results.some((result) => result.code !== 0) ? 1 : 0;
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	run().then((code) => {
 		process.exit(code);
 	});
 }
 
-module.exports = { compile, outputDir, projects, purge, run, spawnTsc };
+export { compile, outputDir, projects, purge, run, spawnTsc };

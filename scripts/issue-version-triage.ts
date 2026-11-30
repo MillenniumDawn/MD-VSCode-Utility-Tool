@@ -1,6 +1,6 @@
 // Flags a bug report filed against an older extension version.
 //
-//   ISSUE_BODY=... CURRENT_VERSION=1.1.30 node scripts/issue-version-triage.js
+//   ISSUE_BODY=... CURRENT_VERSION=1.1.30 node scripts/issue-version-triage.ts
 //
 // Used by .github/workflows/issue-version-triage.yml on `issues: opened`. Reads the
 // "### Extension version" section the ext-version field in .github/ISSUE_TEMPLATE/bug-report.yml
@@ -13,18 +13,17 @@
 // Exit code is always 0. The decision is written to $GITHUB_OUTPUT as `flag`, and the comment body
 // for the workflow to post is written to issue-version-comment.md when flag is true.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { compareVersions, readVersion } from './bump-version.ts';
+import { notice } from './lib/actions-log.ts';
 
-const fs = require('fs');
-const path = require('path');
-
-const { compareVersions, readVersion } = require('./bump-version');
-const { notice } = require('./lib/actions-log');
+type Result = { action: 'none'; reason: string } | { action: 'flag'; reported: string; current: string; comment: string };
 
 const label = 'outdated version';
 const versionPattern = /^\d+\.\d+\.\d+$/;
 
-function extractField(body, heading) {
+function extractField(body: string | undefined, heading: string) {
 	const lines = String(body ?? '').replace(/\r\n/g, '\n').split('\n');
 	const start = lines.findIndex((line) => line.trim() === `### ${heading}`);
 	if (start === -1) {
@@ -40,15 +39,15 @@ function extractField(body, heading) {
 	return value.length > 0 ? value : undefined;
 }
 
-function extractVersion(body) {
+function extractVersion(body?: string) {
 	return extractField(body, 'Extension version');
 }
 
-function commentBody(reported, current) {
+function commentBody(reported: string, current: string) {
 	return `You're on \`${reported}\`, and \`${current}\` is current. Please update and let us know if this still happens on the current version.`;
 }
 
-function evaluate(options = {}) {
+function evaluate(options: { body?: string; labels?: string[]; currentVersion: string }): Result {
 	const reported = extractVersion(options.body);
 	if (!reported) {
 		return { action: 'none', reason: 'no version field' };
@@ -68,7 +67,7 @@ function evaluate(options = {}) {
 	return { action: 'flag', reported, current, comment: commentBody(reported, current) };
 }
 
-function report(result) {
+function report(result: Result) {
 	const outputPath = process.env.GITHUB_OUTPUT;
 	if (outputPath) {
 		fs.appendFileSync(outputPath, `flag=${result.action === 'flag'}\n`);
@@ -102,8 +101,8 @@ function main() {
 	}));
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { commentBody, evaluate, extractField, extractVersion, label };
+export { commentBody, evaluate, extractField, extractVersion, label };

@@ -1,7 +1,7 @@
 // The version and tag a pre-release build goes out as.
 //
-//   node scripts/prerelease-version.js            # report only
-//   node scripts/prerelease-version.js --apply    # and write it into package.json
+//   node scripts/prerelease-version.ts            # report only
+//   node scripts/prerelease-version.ts --apply    # and write it into package.json
 //
 // GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT say which build this is; --run-number and --run-attempt
 // override them. The answer is written to $GITHUB_OUTPUT as `version` and `tag`, and
@@ -19,16 +19,15 @@
 // Nothing here is committed. The workflow writes package.json in its own checkout and throws it
 // away; CHANGELOG.md is never touched, because a pre-release is not a release.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseVersion, readVersion, stableMinor, writeVersion } from './bump-version.ts';
+import { warn, notice } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
 
-const fs = require('fs');
-const path = require('path');
+interface Options { version?: string; cwd?: string; runNumber?: string; runAttempt?: string; apply?: boolean }
 
-const { parseVersion, readVersion, stableMinor, writeVersion } = require('./bump-version');
-const { warn, notice } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-
-function positiveInteger(value, what) {
+function positiveInteger(value: unknown, what: string) {
 	const text = String(value ?? '').trim();
 	if (!/^\d+$/.test(text) || Number(text) < 1) {
 		throw new Error(`The ${what} must be a positive whole number, not: ${value}`);
@@ -38,7 +37,7 @@ function positiveInteger(value, what) {
 
 // The version and tag for one pre-release build, and a warning when the stable line it was derived
 // from is not where it should be.
-function prereleaseIdentity(options = {}) {
+function prereleaseIdentity(options: Options = {}) {
 	const [major, minor] = parseVersion(options.version);
 	const run = positiveInteger(options.runNumber, 'run number');
 	const attempt = positiveInteger(options.runAttempt ?? 1, 'run attempt');
@@ -55,7 +54,7 @@ function prereleaseIdentity(options = {}) {
 	return { version, tag: `v${version}-pre.${attempt}`, warning };
 }
 
-function evaluate(options = {}) {
+function evaluate(options: Options = {}) {
 	const root = options.cwd ?? process.cwd();
 	const packageJsonPath = path.join(root, 'package.json');
 	const packageJsonText = fs.readFileSync(packageJsonPath, 'utf8');
@@ -70,7 +69,7 @@ function evaluate(options = {}) {
 	return { ...identity, stable, applied: options.apply === true };
 }
 
-function report(result) {
+function report(result: ReturnType<typeof evaluate>) {
 	if (result.warning) {
 		warn(result.warning);
 	}
@@ -88,8 +87,8 @@ function report(result) {
 	}
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--apply': { name: 'apply', value: true },
 		'--run-number': 'runNumber',
 		'--run-attempt': 'runAttempt',
@@ -106,8 +105,8 @@ function main() {
 	report(evaluate(parseArgs(process.argv.slice(2))));
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { evaluate, parseArgs, prereleaseIdentity };
+export { evaluate, parseArgs, prereleaseIdentity };

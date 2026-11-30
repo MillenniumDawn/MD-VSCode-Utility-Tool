@@ -1,6 +1,6 @@
 // Rebuilds the release pull request's CHANGELOG.md from main's.
 //
-//   node scripts/merge-changelog.js --main main-changelog.md --previous-main previous-main-changelog.md \
+//   node scripts/merge-changelog.ts --main main-changelog.md --previous-main previous-main-changelog.md \
 //       --release release-changelog.md --version 1.1.24
 //
 // .github/workflows/release.yml runs this every time the release branch catches up with main,
@@ -15,16 +15,15 @@
 // It used to keep the release branch's copy and add only what main said that the copy did not,
 // which dropped main's bullets whenever the copy already had one for the same issue (Issue #498).
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { readVersion, rebuildChangelog, writeVersion } from './bump-version.ts';
+import { parseFlags } from './lib/flags.ts';
 
-const fs = require('fs');
-const path = require('path');
+interface Options { main?: string; previousMain?: string; release?: string; version?: string; cwd?: string }
 
-const { readVersion, rebuildChangelog, writeVersion } = require('./bump-version');
-const { parseFlags } = require('./lib/flags');
-
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--main': 'main',
 		'--previous-main': 'previousMain',
 		'--release': 'release',
@@ -33,11 +32,11 @@ function parseArgs(argv) {
 	}, { defaults: { main: '', previousMain: '', release: '', version: '' } });
 }
 
-function readIfThere(file) {
+function readIfThere(file?: string) {
 	return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
 }
 
-function run(options) {
+function run(options: Options) {
 	const root = options.cwd ?? process.cwd();
 	const changelogPath = path.join(root, 'CHANGELOG.md');
 	const packageJsonPath = path.join(root, 'package.json');
@@ -70,8 +69,8 @@ function main() {
 	process.stdout.write(`version=${result.version}\nchanged=${result.changed}\n`);
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = { parseArgs, run };
+export { parseArgs, run };

@@ -11,11 +11,11 @@
 // else is started as the executable it is. Either way it goes over an argument vector with no
 // shell, so nothing here depends on `tsc.cmd` or `shell: true` on Windows.
 
-const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
 
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(import.meta.dirname, "..");
 
 // The installed entry point of the native compiler, from the bin field of the alias package.
 function nativeTscBin() {
@@ -32,7 +32,7 @@ function nativeTscBin() {
 
 // A shebang naming node, or a .js-family extension, means node must run the file; anything else is
 // the native executable itself. This is the verification that makes `process.execPath` below safe.
-function isJavaScriptShim(file) {
+function isJavaScriptShim(file: string) {
 	const extension = path.extname(file).toLowerCase();
 	if (extension === ".js" || extension === ".cjs" || extension === ".mjs") {
 		return true;
@@ -54,7 +54,7 @@ function nativeTscCommand() {
 		: { command: bin, args: [] };
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	const { command, args } = nativeTscCommand();
 	const child = spawn(command, [...args, ...process.argv.slice(2)], {
 		stdio: "inherit",
@@ -68,4 +68,4 @@ if (require.main === module) {
 	});
 }
 
-module.exports = { nativeTscCommand };
+export { nativeTscCommand };

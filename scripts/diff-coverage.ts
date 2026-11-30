@@ -1,7 +1,7 @@
 // Fails when the lines a branch added or changed are not covered by the unit tests.
 //
 //   npm run test:coverage
-//   node scripts/diff-coverage.js --base origin/main...HEAD
+//   node scripts/diff-coverage.ts --base origin/main...HEAD
 //
 // The whole-suite thresholds in package.json's c8 block are deliberately loose: they sit a few
 // points under the real figure so a normal branch never trips them, which also means a branch can
@@ -18,28 +18,25 @@
 // uncovered line written as a GitHub annotation so it shows up inline on the pull request. The
 // summary also goes to $GITHUB_STEP_SUMMARY when that is set.
 
-'use strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { warn } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
 
-const { execFileSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
-
-const { warn } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-
-const repoRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 
 // c8 writes `SF:` relative to the working directory with the platform's separator on Windows, and
 // other lcov writers use absolute paths; git always prints forward slashes relative to the root.
-function repoRelative(file, root) {
+function repoRelative(file: string, root: string) {
 	const relative = path.isAbsolute(file) ? path.relative(root, file) : file;
 	return relative.split('\\').join('/');
 }
 
 // Map of repo-relative path -> Map of line -> hit count, one entry per `DA:` record.
-function parseLcov(text, root = repoRoot) {
-	const coverage = new Map();
-	let current = null;
+function parseLcov(text: string, root = repoRoot) {
+	const coverage = new Map<string, Map<number, number>>();
+	let current: Map<number, number> | null = null;
 	for (const line of text.split(/\r?\n/)) {
 		if (line.startsWith('SF:')) {
 			current = new Map();
@@ -56,9 +53,9 @@ function parseLcov(text, root = repoRoot) {
 
 // Map of repo-relative path -> Set of line numbers the diff added or rewrote, read from a
 // `--unified=0` diff. Removed lines have no line to cover; a deleted file has no `+++ b/` path.
-function changedLines(diffText) {
-	const changed = new Map();
-	let current = null;
+function changedLines(diffText: string) {
+	const changed = new Map<string, Set<number>>();
+	let current: Set<number> | null = null;
 	for (const line of diffText.split(/\r?\n/)) {
 		if (line.startsWith('+++ ')) {
 			const target = line.slice(4).trim();
@@ -81,7 +78,7 @@ function changedLines(diffText) {
 	return changed;
 }
 
-function evaluate(coverage, changed, minimum) {
+function evaluate(coverage: ReturnType<typeof parseLcov>, changed: ReturnType<typeof changedLines>, minimum: number) {
 	let measured = 0;
 	let covered = 0;
 	const uncovered = [];
@@ -107,8 +104,9 @@ function evaluate(coverage, changed, minimum) {
 	return { measured, covered, percent, uncovered, pass: measured === 0 || percent >= minimum };
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	const defaults = { base: 'origin/main...HEAD', lcov: path.join('coverage', 'lcov.info'), min: 80 };
+	const flags = parseFlags<typeof defaults>(argv, {
 		'--base': 'base',
 		'--lcov': 'lcov',
 		'--min': {
@@ -121,10 +119,11 @@ function parseArgs(argv) {
 				return minimum;
 			},
 		},
-	}, { defaults: { base: 'origin/main...HEAD', lcov: path.join('coverage', 'lcov.info'), min: 80 }, strict: true });
+	}, { strict: true });
+	return { ...defaults, ...flags };
 }
 
-function main(argv) {
+function main(argv: string[]) {
 	const options = parseArgs(argv);
 	const lcovPath = path.resolve(repoRoot, options.lcov);
 	if (!fs.existsSync(lcovPath)) {
@@ -152,13 +151,13 @@ function main(argv) {
 	return result.pass ? 0 : 1;
 }
 
-module.exports = { parseLcov, changedLines, evaluate, parseArgs };
+export { parseLcov, changedLines, evaluate, parseArgs };
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	try {
 		process.exitCode = main(process.argv.slice(2));
 	} catch (error) {
-		console.error(error.message);
+		console.error(error instanceof Error ? error.message : error);
 		process.exitCode = 1;
 	}
 }

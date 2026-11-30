@@ -1,12 +1,10 @@
-'use strict';
+import { execFileSync } from 'node:child_process';
 
-const { execFileSync } = require('child_process');
-
-function git(args) {
+export function git(args: string[]) {
 	return execFileSync('git', args, { encoding: 'utf8' }).trim();
 }
 
-function tagExists(tag) {
+export function tagExists(tag: string) {
 	try {
 		// --quiet keeps a missing tag from writing "Needed a single revision" to stderr; a miss is an
 		// expected answer here, not a failure.
@@ -16,5 +14,3 @@ function tagExists(tag) {
 		return false;
 	}
 }
-
-module.exports = { git, tagExists };

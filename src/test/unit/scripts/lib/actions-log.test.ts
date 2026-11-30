@@ -1,6 +1,6 @@
 import * as assert from "assert";
 
-const actionsLog = require("../../../../../../scripts/lib/actions-log");
+const actionsLog = require("../../../../../../scripts/lib/actions-log.ts");
 
 describe("scripts/lib/actions-log", () => {
 	it("escapes workflow command data and properties into single-line annotations", () => {

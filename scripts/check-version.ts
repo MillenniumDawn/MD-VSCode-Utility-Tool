@@ -1,6 +1,6 @@
 // Reports whether a pull request that touched the version got it right.
 //
-//   node scripts/check-version.js --base-ref origin/main
+//   node scripts/check-version.ts --base-ref origin/main
 //
 // This is advisory only. A branch does not have to bump anything -- that is the normal way to work,
 // and it passes without a word. Once the branch is merged, .github/workflows/release.yml opens
@@ -12,18 +12,17 @@
 // $GITHUB_STEP_SUMMARY, to $GITHUB_OUTPUT as `failed`, and to version-check-message.md. The
 // workflow never fails the job on it.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { compareVersions, nextVersion, readVersion, versionHeadingPattern } from './bump-version.ts';
+import { warn, notice } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
+import { git, tagExists } from './lib/git.ts';
 
-const fs = require('fs');
-const path = require('path');
-
-const { compareVersions, nextVersion, readVersion, versionHeadingPattern } = require('./bump-version');
-const { warn, notice } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-const { git, tagExists } = require('./lib/git');
+type Result = { ok: true; notice: string } | { ok: false; title: string; message: string };
 
 // Paths that cannot change what the packaged extension does, so a change touching only these does
-// not need a version bump. scripts/release-check.js reads this same list to decide whether a push
+// not need a version bump. scripts/release-check.ts reads this same list to decide whether a push
 // to main deserves a release pull request, so the two can never drift apart.
 const exemptPatterns = [
 	/\.md$/i,
@@ -33,14 +32,14 @@ const exemptPatterns = [
 	/^\.gitignore$/,
 ];
 
-function isExempt(file) {
+function isExempt(file: string) {
 	return exemptPatterns.some((pattern) => pattern.test(file));
 }
 
 // The heading of the newest version section, skipping the Unreleased section above it. A branch
 // that carries its own bump renames Unreleased to that version, so this is the heading that has to
 // agree with package.json; the Unreleased heading itself never does.
-function firstVersionHeading(changelogText) {
+function firstVersionHeading(changelogText: string) {
 	for (const line of String(changelogText ?? '').split(/\r?\n/)) {
 		if (versionHeadingPattern.test(line.trim())) {
 			return line.trim();
@@ -49,18 +48,18 @@ function firstVersionHeading(changelogText) {
 	return '';
 }
 
-function changedFiles(baseRef) {
+function changedFiles(baseRef: string) {
 	// Three-dot: what this branch added on top of the merge base, not whatever main moved on to.
 	const output = git(['diff', '--name-only', `${baseRef}...HEAD`]);
 	return output ? output.split(/\r?\n/).filter(Boolean) : [];
 }
 
-function baseVersion(baseRef) {
+function baseVersion(baseRef: string) {
 	return readVersion(git(['show', `${baseRef}:package.json`]));
 }
 
 // Every note ends the same way, because nothing here has to be fixed before merging.
-function fixHint(expected) {
+function fixHint(expected: string) {
 	return [
 		'',
 		'**This does not block the merge.** Once this lands on `main`, a release pull request with the ',
@@ -78,8 +77,8 @@ function fixHint(expected) {
 	].join('\n');
 }
 
-function evaluate(options) {
-	const baseRef = options.baseRef;
+function evaluate(options: { baseRef?: string }): Result {
+	const baseRef = options.baseRef ?? 'origin/main';
 	const files = changedFiles(baseRef);
 
 	if (files.length > 0 && files.every(isExempt)) {
@@ -146,7 +145,7 @@ function evaluate(options) {
 	return { ok: true, notice: `Version ${base} -> ${head}, with a matching CHANGELOG section.` };
 }
 
-function report(result) {
+function report(result: Result) {
 	const summaryPath = process.env.GITHUB_STEP_SUMMARY;
 	const outputPath = process.env.GITHUB_OUTPUT;
 
@@ -174,14 +173,14 @@ function report(result) {
 	return 1;
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<{ baseRef?: string }>(argv, {
 		'--base-ref': { name: 'baseRef', parse: (value, options) => value || options.baseRef },
 	}, { defaults: { baseRef: 'origin/main' } });
 }
 
 function main() {
-	let result;
+	let result: Result;
 	try {
 		result = evaluate(parseArgs(process.argv.slice(2)));
 	} catch (error) {
@@ -194,11 +193,11 @@ function main() {
 	process.exit(report(result));
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = {
+export {
 	compareVersions,
 	evaluate,
 	exemptPatterns,

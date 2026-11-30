@@ -1,7 +1,10 @@
-function generate(name) {
-    const en = require('../out/i18n/en').default;
-    const zhCn = require('../out/i18n/' + name).default;
-    const fs = require("fs");
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+function generate(name: string) {
+    const en: Record<string, string> = require('../out/i18n/en').default;
+    const zhCn: Record<string, string> = require('../out/i18n/' + name).default;
 
     const result = { ...en, ...zhCn };
 

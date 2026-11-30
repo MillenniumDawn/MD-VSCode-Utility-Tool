@@ -1,6 +1,6 @@
 // Collects the changelog bullets for a release: one per pull request merged since the last tag.
 //
-//   node scripts/pr-bullets.js --tag v1.1.23 --output bullets.json
+//   node scripts/pr-bullets.ts --tag v1.1.23 --output bullets.json
 //
 // .github/workflows/release.yml runs this to seed the release pull request. Every commit on
 // main since the tag is asked which pull request it came from, so a squash merge ("Title (#108)")
@@ -13,18 +13,19 @@
 // pullRequests[i] and entries[i] carries what the rest of the release needs to know about it --
 // its title, the "[ Component ]" prefix its files earned and the subsection its labels put it in.
 
-'use strict';
+import fs from 'node:fs';
+import { bulletFor, issueFromBody } from './bump-version.ts';
+import { componentForFiles, hasLabel, sectionForPullRequest, type PullRequest } from './changelog-bullets.ts';
+import { warn, notice } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
+import { gh } from './lib/github.ts';
+import { git } from './lib/git.ts';
 
-const fs = require('fs');
+interface Options { tag?: string; repo?: string; output?: string }
+export type Collected = ReturnType<typeof bulletsFromPullRequests>;
+export type Entry = Collected['entries'][number];
 
-const { bulletFor, issueFromBody } = require('./bump-version');
-const { componentForFiles, hasLabel, sectionForPullRequest } = require('./changelog-bullets');
-const { warn, notice } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-const { gh } = require('./lib/github');
-const { git } = require('./lib/git');
-
-function lines(output) {
+function lines(output: string) {
 	return output ? output.split(/\r?\n/).filter(Boolean) : [];
 }
 
@@ -33,7 +34,7 @@ function lines(output) {
 //
 // The prefix comes from the files the pull request touched and the subsection from its labels, so
 // both are decided here rather than being left to whoever merges the release pull request.
-function bulletsFromPullRequests(pullRequests) {
+function bulletsFromPullRequests(pullRequests: PullRequest[]) {
 	const seen = new Set();
 	const bullets = [];
 	const numbers = [];
@@ -70,19 +71,19 @@ function bulletsFromPullRequests(pullRequests) {
 // A pull request Dependabot opened. A dependency bump says nothing to a user of the extension, and
 // .github/dependabot.yml opens one a week, so it is left out of the changelog rather than left for
 // whoever merges the release pull request to delete every time.
-function isDependencyBump(pullRequest) {
+function isDependencyBump(pullRequest: PullRequest) {
 	return String(pullRequest?.user?.login ?? '').toLowerCase() === 'dependabot[bot]';
 }
 
 // A pull request that changed CHANGELOG.md wrote its own bullet, so none is seeded from its title.
 // Asking the files rather than matching sentences or issue numbers is what keeps a seeded bullet
 // from standing next to the one the branch wrote (Issue #498).
-function wroteChangelog(pullRequest) {
+function wroteChangelog(pullRequest: PullRequest) {
 	return (pullRequest?.files ?? []).some((file) => String(file ?? '').replace(/^\.\//, '') === 'CHANGELOG.md');
 }
 
 // "- Title." becomes "- [ Focus Tree ] Title." A bullet that already carries a prefix keeps it.
-function withComponent(bullet, component) {
+function withComponent(bullet: string, component?: string) {
 	const text = String(bullet ?? '');
 	if (!component || /^-\s*\[/.test(text)) {
 		return text;
@@ -90,7 +91,7 @@ function withComponent(bullet, component) {
 	return text.replace(/^-\s*/, `- [ ${component} ] `);
 }
 
-function api(path, args = []) {
+function api<T>(path: string, args: string[] = []): T | undefined {
 	try {
 		const output = gh(['api', path, '-H', 'Accept: application/vnd.github+json', ...args]);
 		return JSON.parse(output);
@@ -99,14 +100,14 @@ function api(path, args = []) {
 		// caller has something sensible to do with nothing. It is said in the log all the same: an
 		// expired token used to route every merge into "no pull request" and seed the release from
 		// raw commit subjects with nothing to show why.
-		const detail = String(error?.stderr ?? error?.message ?? '').split(/\r?\n/).find(Boolean) ?? '';
+		const detail = String((error instanceof Error && 'stderr' in error ? error.stderr : undefined) ?? (error instanceof Error ? error.message : '')).split(/\r?\n/).find(Boolean) ?? '';
 		warn(`gh api ${path} failed${detail ? `: ${detail}` : ''}`);
 		return undefined;
 	}
 }
 
-function pullRequestsForCommit(repo, sha) {
-	const parsed = api(`repos/${repo}/commits/${sha}/pulls`);
+function pullRequestsForCommit(repo: string, sha: string): PullRequest[] {
+	const parsed = api<PullRequest[]>(`repos/${repo}/commits/${sha}/pulls`);
 	return Array.isArray(parsed) ? parsed : [];
 }
 
@@ -114,23 +115,23 @@ function pullRequestsForCommit(repo, sha) {
 // request with more than a hundred files has no single component anyway, and the majority rule in
 // componentForFiles reads a sample the same way it reads the whole. No --paginate, which would
 // print one JSON array per page back to back and leave nothing JSON.parse accepts.
-function filesForPullRequest(repo, number) {
-	const parsed = api(`repos/${repo}/pulls/${number}/files`, ['-X', 'GET', '-f', 'per_page=100']);
+function filesForPullRequest(repo: string, number: number) {
+	const parsed = api<{ filename: string }[]>(`repos/${repo}/pulls/${number}/files`, ['-X', 'GET', '-f', 'per_page=100']);
 	return Array.isArray(parsed) ? parsed.map((file) => file?.filename).filter(Boolean) : [];
 }
 
 // The labels on the issue this pull request closes, so a fix filed under an issue labelled `bug`
 // lands in Bugfixes even when the pull request itself was never labelled.
-function issueLabels(repo, issue) {
+function issueLabels(repo: string, issue?: number) {
 	if (!issue) {
 		return [];
 	}
-	const parsed = api(`repos/${repo}/issues/${issue}`);
+	const parsed = api<Pick<PullRequest, 'labels'>>(`repos/${repo}/issues/${issue}`);
 	return Array.isArray(parsed?.labels) ? parsed.labels : [];
 }
 
 // Everything bulletsFromPullRequests needs that the commits endpoint does not already return.
-function enrich(repo, pullRequest) {
+function enrich(repo: string | undefined, pullRequest: PullRequest) {
 	if (!repo || !pullRequest) {
 		return pullRequest;
 	}
@@ -141,7 +142,7 @@ function enrich(repo, pullRequest) {
 	};
 }
 
-function collect(options) {
+function collect(options: Options) {
 	const range = `${options.tag}..HEAD`;
 	// --first-parent: the merges themselves, not every commit that came along inside them.
 	const commits = lines(git(['log', range, '--first-parent', '--pretty=%H']));
@@ -191,8 +192,8 @@ function collect(options) {
 	return result;
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, {
+function parseArgs(argv: string[]) {
+	return parseFlags<Options>(argv, {
 		'--tag': 'tag',
 		'--repo': 'repo',
 		'--output': 'output',
@@ -213,11 +214,11 @@ function main() {
 	process.stdout.write(`${json}\n`);
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main();
 }
 
-module.exports = {
+export {
 	bulletsFromPullRequests,
 	collect,
 	filesForPullRequest,

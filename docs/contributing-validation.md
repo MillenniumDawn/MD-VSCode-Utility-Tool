@@ -9,12 +9,13 @@ differ: CI runs `npm run test:coverage`, which wraps `npm test`, and no workflow
 
 ```sh
 npm run lint
+npm run check:scripts
 npm run knip
 npm run dupes
 npm test
 ```
 
-`npm test` first runs `scripts/compile-tests.js`, which compiles both test TypeScript projects into
+`npm test` first runs `scripts/compile-tests.ts`, which compiles both test TypeScript projects into
 `out-test/` and `out-test-webview/`, then runs the unit suite and the other host and jsdom webview
 tests with Mocha. It does not launch an editor or a browser. To run one already-compiled suite, use
 the matching Mocha command:
@@ -28,7 +29,7 @@ the matching Mocha command:
   out-test-webview/src/test/webview/hovertooltip.test.js
 ```
 
-Replace the example file with the compiled test you are working on. Run `node scripts/compile-tests.js`
+Replace the example file with the compiled test you are working on. Run `node scripts/compile-tests.ts`
 first after changing test or source TypeScript; this is also the `pretest` step run automatically by
 `npm test`. Unit tests use their own setup, while the broader host and webview suites load the VS
 Code stub. Webview tests use jsdom, not Chromium.
@@ -36,13 +37,16 @@ Code stub. Webview tests use jsdom, not Chromium.
 ## Types, coverage, and the shipped webview code
 
 ```sh
-npx --no-install tsc --noEmit -p tsconfig.json
+node scripts/native-tsc.ts --noEmit -p tsconfig.json
 npm run compile-ts
 npm run test:coverage
-node scripts/diff-coverage.js --base origin/main...HEAD --min 80
+node scripts/diff-coverage.ts --base origin/main...HEAD --min 80
 npm run package
 npm run smoke:webviews
 ```
+
+`npm run check:scripts` checks the release scripts and both build configs without emitting JavaScript.
+Node 24 runs the TypeScript files directly, including in jobs that do not install dependencies.
 
 `tsc --noEmit -p tsconfig.json` checks the production TypeScript project without writing files.
 PR and release verification run this check once. Webpack only transpiles TypeScript, so neither

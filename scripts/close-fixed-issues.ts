@@ -1,8 +1,8 @@
 // Closes open bug reports carrying the `outdated version` label (applied elsewhere, see #149) once
 // the changelog shows the reported problem has since been fixed.
 //
-//   node scripts/close-fixed-issues.js
-//   node scripts/close-fixed-issues.js --dry-run
+//   node scripts/close-fixed-issues.ts
+//   node scripts/close-fixed-issues.ts --dry-run
 //
 // .github/workflows/close-fixed-issues.yml runs this weekly and on every published release. For
 // each candidate issue it reads the "Extension version" field the bug report template asks for,
@@ -13,16 +13,18 @@
 //
 // No OPENROUTER_API_KEY means no issue is ever looked at; the run is a no-op and exits 0.
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { compareVersions, headingPattern, sectionAt } from './bump-version.ts';
+import { hasLabel, type PullRequest } from './changelog-bullets.ts';
+import { warn, notice } from './lib/actions-log.ts';
+import { parseFlags } from './lib/flags.ts';
+import { gh } from './lib/github.ts';
+import { createBudget, messageContent, post, request, withRateLimitRetry } from './lib/openrouter.ts';
 
-const fs = require('fs');
-const path = require('path');
-
-const { compareVersions, headingPattern, sectionAt } = require('./bump-version');
-const { warn, notice } = require('./lib/actions-log');
-const { parseFlags } = require('./lib/flags');
-const { gh } = require('./lib/github');
-const { createBudget, messageContent, post, request, withRateLimitRetry } = require('./lib/openrouter');
+interface Issue { number: number; title: string; body?: string; state: string; comments: { body: string }[]; labels: PullRequest['labels'] }
+type Report = Pick<Issue, 'number' | 'title' | 'body'> & { reportedVersion: string; changesText: string };
+interface Verdict { verdict: string; reasoning: string; version: string }
 
 const title = 'MD VSCode Utility Tool outdated-issue check';
 const maxBodyLength = 4000;
@@ -47,7 +49,7 @@ const versionFieldPattern = /###\s*Extension version\s*\n+([^\n]+)/i;
 // The bug report template (.github/ISSUE_TEMPLATE/bug-report.yml) renders its "Extension version"
 // field as a "### Extension version" heading followed by whatever was typed in, so the version is
 // pulled out of the issue body rather than tracked anywhere else.
-function extractReportedVersion(body) {
+function extractReportedVersion(body?: string) {
 	const field = versionFieldPattern.exec(String(body ?? ''));
 	if (!field) {
 		return undefined;
@@ -57,7 +59,7 @@ function extractReportedVersion(body) {
 }
 
 // CHANGELOG.md split into its shipped version sections, newest first.
-function allSections(changelogText) {
+function allSections(changelogText: string) {
 	const lines = String(changelogText ?? '').split(/\r?\n/);
 	const sections = [];
 	for (let i = 0; i < lines.length; i++) {
@@ -65,7 +67,7 @@ function allSections(changelogText) {
 			continue;
 		}
 		const section = sectionAt(lines, i);
-		if (!section.unreleased) {
+		if (section.version !== undefined) {
 			sections.push({
 				version: section.version,
 				text: lines.slice(section.start, section.end).join('\n').trim(),
@@ -79,7 +81,7 @@ function allSections(changelogText) {
 // What shipped after the version an issue was filed against, oldest first so the model reads it as
 // the story of what changed since. Truncated defensively -- an issue filed many releases ago could
 // otherwise carry the whole changelog into the prompt.
-function changelogSince(changelogText, sinceVersion) {
+function changelogSince(changelogText: string, sinceVersion: string) {
 	const since = /^\d+\.\d+\.\d+$/.test(String(sinceVersion ?? '').trim()) ? sinceVersion.trim() : undefined;
 	const matched = since
 		? allSections(changelogText).filter((section) => compareVersions(section.version, since) > 0)
@@ -94,7 +96,7 @@ function changelogSince(changelogText, sinceVersion) {
 	return { versions: matched.map((section) => section.version), text };
 }
 
-function describeIssue(entry) {
+function describeIssue(entry: Report) {
 	const lines = [`Issue #${entry.number}`, `Title: ${entry.title}`, `Reported on version ${entry.reportedVersion}`];
 	const body = String(entry.body ?? '').replace(/\r/g, '').trim();
 	if (body) {
@@ -107,7 +109,7 @@ function describeIssue(entry) {
 // Any reply that is not a clean "fixed"/"not fixed"/"unsure" with a one-sentence reason is treated
 // as "not fixed" -- a non-answer never closes anything, but it is also not the same as the model
 // having looked and found nothing, so it is logged as its own case.
-function parseVerdict(content) {
+function parseVerdict(content: string): Verdict {
 	const raw = String(content ?? '').trim();
 	const fenced = /```(?:json)?\s*\n([\s\S]*?)\n?```/.exec(raw);
 	let parsed;
@@ -127,30 +129,26 @@ function parseVerdict(content) {
 
 // Closes only on a "fixed" verdict that names one of the versions the model was actually shown --
 // a version it invents is treated the same as no version at all.
-function decideAction(verdict, availableVersions) {
+function decideAction(verdict: Verdict, availableVersions: string[]): { close: false } | { close: true; version: string } {
 	if (verdict.verdict !== 'fixed' || !(availableVersions ?? []).includes(verdict.version)) {
 		return { close: false };
 	}
 	return { close: true, version: verdict.version };
 }
 
-function commentFor(version) {
+function commentFor(version: string) {
 	return `${marker}\nThis looks fixed as of v${version}, based on the changelog. Update to the latest `
 		+ 'version and this should be resolved -- if it still happens there, reopen with details.';
-}
-
-function hasLabel(labels, wanted) {
-	return (labels ?? []).some((label) => String(label?.name ?? label ?? '').toLowerCase() === wanted);
 }
 
 // A comment this workflow already left means either it closed the issue before and a human
 // reopened it, or it is mid-run twice over. Either way it is never touched again: never reopen, and
 // never re-close something a human reopened.
-function alreadyHandled(comments) {
+function alreadyHandled(comments: Issue['comments']) {
 	return (comments ?? []).some((comment) => String(comment?.body ?? '').includes(marker));
 }
 
-async function judge(entry, key, budget = createBudget()) {
+async function judge(entry: Report, key: string, budget = createBudget()) {
 	const payload = await withRateLimitRetry(() => post('/chat/completions', request(
 		[
 			{ role: 'system', content: style },
@@ -180,7 +178,7 @@ async function judge(entry, key, budget = createBudget()) {
 	return parseVerdict(messageContent(payload));
 }
 
-function listOpenIssueNumbers(repo) {
+function listOpenIssueNumbers(repo: string): number[] {
 	try {
 		const parsed = JSON.parse(gh([
 			'issue', 'list', '--repo', repo, '--label', outdatedVersionLabel, '--state', 'open',
@@ -188,28 +186,28 @@ function listOpenIssueNumbers(repo) {
 		]));
 		return Array.isArray(parsed) ? parsed.map((issue) => issue.number).filter(Number.isInteger) : [];
 	} catch (error) {
-		warn(`Could not list issues labelled "${outdatedVersionLabel}" (${error?.message ?? error}).`);
+		warn(`Could not list issues labelled "${outdatedVersionLabel}" (${error instanceof Error ? error.message : error}).`);
 		return [];
 	}
 }
 
-function issueDetails(repo, number) {
+function issueDetails(repo: string, number: number): Issue | undefined {
 	try {
 		return JSON.parse(gh([
 			'issue', 'view', String(number), '--repo', repo,
 			'--json', 'number,title,body,comments,labels,state',
 		]));
 	} catch (error) {
-		warn(`Issue #${number}: could not read it (${error?.message ?? error}); skipping.`);
+		warn(`Issue #${number}: could not read it (${error instanceof Error ? error.message : error}); skipping.`);
 		return undefined;
 	}
 }
 
-function closeIssue(repo, number, comment) {
+function closeIssue(repo: string, number: number, comment: string) {
 	gh(['issue', 'close', String(number), '--repo', repo, '--comment', comment]);
 }
 
-async function run(options) {
+async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 	const key = process.env.OPENROUTER_API_KEY?.trim() ?? '';
 	if (!key) {
 		notice('No OPENROUTER_API_KEY is set, so no outdated-version issue is checked.');
@@ -262,7 +260,7 @@ async function run(options) {
 			verdict = await judge(
 				{ number, title: issue.title, body: issue.body, reportedVersion, changesText: changes.text }, key, budget);
 		} catch (error) {
-			warn(`Issue #${number}: could not reach the model (${error?.message ?? error}); leaving it open.`);
+			warn(`Issue #${number}: could not reach the model (${error instanceof Error ? error.message : error}); leaving it open.`);
 			continue;
 		}
 
@@ -284,21 +282,21 @@ async function run(options) {
 	}
 }
 
-function parseArgs(argv) {
-	return parseFlags(argv, { '--dry-run': { name: 'dryRun', value: true } }, { defaults: { dryRun: false } });
+function parseArgs(argv: string[]) {
+	return parseFlags<{ dryRun: boolean }>(argv, { '--dry-run': { name: 'dryRun', value: true } }, { defaults: { dryRun: false } });
 }
 
 async function main() {
 	await run(parseArgs(process.argv.slice(2)));
 }
 
-if (require.main === module) {
+if (process.argv[1] === import.meta.filename) {
 	main().catch((error) => {
 		warn(`The outdated-issue check failed outright (${error?.message ?? error}); no issue was touched.`);
 	});
 }
 
-module.exports = {
+export {
 	alreadyHandled,
 	allSections,
 	changelogSince,
