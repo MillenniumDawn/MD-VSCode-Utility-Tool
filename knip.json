@@ -1,7 +1,6 @@
 {
 	"include": ["files", "exports", "types"],
 	"entry": [
-		"src/modtools/api.ts",
 		"webviewsrc/*.ts",
 		"webviewsrc/**/index.ts",
 		"scripts/*.js",
