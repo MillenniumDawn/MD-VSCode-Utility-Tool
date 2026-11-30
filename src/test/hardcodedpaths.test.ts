@@ -9,17 +9,14 @@ import { walkFiles } from './unit/files';
 // Every game path and `GFX_` sprite the extension's source names has to exist in the base game,
 // or be allowlisted with a reason. #448–#451 were Millennium Dawn-only names that made a preview go
 // quiet everywhere else, and nothing caught them because every fixture was written by hand.
-// src/modtools/packs/ is left out: a mod's own pack is the one place its file names belong, and it
-// only ever runs while that mod is open (see src/modtools/README.md).
 
 const repoRoot = findRepoRoot();
-const modPacksDir = path.join(repoRoot, 'src', 'modtools', 'packs');
 const allowlistFile = path.join(repoRoot, 'compat', 'hardcoded-allowlist.json');
 
 function allHits() {
 	const hits = walkFiles(path.join(repoRoot, 'src'),
 		file => file.endsWith('.ts') && !file.endsWith('.d.ts'),
-		[path.join(repoRoot, 'src', 'test'), modPacksDir]).flatMap(file =>
+		[path.join(repoRoot, 'src', 'test')]).flatMap(file =>
 		scanHardcoded(fs.readFileSync(file, 'utf8'), path.relative(repoRoot, file).replace(/\\/g, '/')));
 	return [...hits, ...scanPackageDefaults(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))];
 }

@@ -89,9 +89,5 @@
     "hoi4modutilities.auditor.includeVanilla.title": "Аудитор: включить базовую игру",
     "hoi4modutilities.auditor.includeVanilla.desc": "Проверять также файлы деревьев фокусов самой Hearts of Iron IV, а не только мода.",
     "hoi4modutilities.section.auditor": "Аудитор",
-    "hoi4modutilities.section.modTools": "Инструменты модов",
-    "hoi4modutilities.runmodtool.title": "Запустить инструмент мода...",
-    "hoi4modutilities.openfocusiconcatalog.title": "Открыть каталог иконок фокусов",
-    "hoi4modutilities.modTools.enabled.title": "Инструменты модов: включить",
-    "hoi4modutilities.modTools.enabled.desc": "Включает инструменты, относящиеся к конкретному моду; они запускаются командой **Запустить инструмент мода...** из палитры команд. Инструменты мода появляются только когда этот мод открыт, а у каждого мода с инструментами ниже есть своя страница, где можно выбрать, какие из них показывать.\n\nИнструменты модов пишут и поддерживают сами моды, а не MD Utilities, и здесь они не поддерживаются. Если инструмент завершится с ошибкой, в сообщении будет указана команда мода, которой нужно сообщить о проблеме."
+    "hoi4modutilities.openfocusiconcatalog.title": "Открыть каталог иконок фокусов"
 }
