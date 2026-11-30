@@ -103,61 +103,31 @@ function bulletFor(title?: string, issue?: number) {
 const sections = ['Functionality', 'Bugfixes'];
 const sectionHeadingPattern = /^\s{2}(\w[\w ]*):\s*$/;
 
-function sectionOf(bullet?: Bullet) {
-	const name = typeof bullet === 'object' && bullet !== null ? bullet.section : undefined;
-	return name && sections.includes(name) ? name : sections[0];
-}
+type SectionBullet = { text: string; section: string };
 
-function textOf(bullet: Bullet) {
-	return typeof bullet === 'object' && bullet !== null ? bullet.text : bullet;
-}
-
-// A bullet may arrive already formatted (from scripts/pr-bullets.ts), as a bare sentence, or as a
-// { text, section } pair once it knows which subsection it belongs under.
-function normalizeBullet(bullet: Bullet) {
-	const text = String(textOf(bullet) ?? '').trim();
-	if (!text) {
-		return '';
-	}
-	return text.startsWith('-') ? text : bulletFor(text);
-}
-
-// One title plus issue number, or a ready-made list of bullets -- both end up as a list here.
-function toBullets(titleOrBullets: Entries, issue?: number) {
-	if (Array.isArray(titleOrBullets)) {
-		return titleOrBullets.map(normalizeBullet).filter(Boolean);
-	}
-	const bullet = bulletFor(titleOrBullets, issue);
-	return bullet ? [bullet] : [];
-}
-
-// The same list, grouped by subsection and keeping each group's original order. An entry that is a
-// plain string has no opinion and lands under Functionality.
-function bySection(titleOrBullets: Entries, issue?: number) {
-	const grouped = new Map<string, string[]>();
-	const entries = Array.isArray(titleOrBullets) ? titleOrBullets : [titleOrBullets];
-
-	entries.forEach((bullet, index) => {
-		const text = Array.isArray(titleOrBullets)
-			? normalizeBullet(bullet ?? '')
-			: toBullets(titleOrBullets, issue)[index];
+function formatBullets(titleOrBullets: Entries, issue?: number): SectionBullet[] {
+	const bullets = Array.isArray(titleOrBullets) ? titleOrBullets : [bulletFor(titleOrBullets, issue)];
+	return bullets.flatMap((bullet) => {
+		const entry = typeof bullet === 'object' && bullet !== null ? bullet : { text: bullet };
+		const text = String(entry.text ?? '').trim();
 		if (!text) {
-			return;
+			return [];
 		}
-		const name = sectionOf(bullet);
-		grouped.set(name, [...(grouped.get(name) ?? []), text]);
+		const section = entry.section && sections.includes(entry.section) ? entry.section : sections[0];
+		return [{ text: text.startsWith('-') ? text : bulletFor(text), section }];
 	});
+}
 
-	return grouped;
+function linesFor(bullets: SectionBullet[], name: string) {
+	return bullets.filter((bullet) => bullet.section === name).map((bullet) => bullet.text);
 }
 
 function changelogSection(version: string, titleOrBullets: Entries, issue?: number) {
-	const grouped = bySection(titleOrBullets, issue);
-
-	const body = sections
-		.filter((name) => grouped.has(name))
-		.map((name) => `  ${name}:\n\n${grouped.get(name)!.join('\n')}\n`)
-		.join('\n');
+	const bullets = formatBullets(titleOrBullets, issue);
+	const body = sections.flatMap((name) => {
+		const lines = linesFor(bullets, name);
+		return lines.length ? [`  ${name}:\n\n${lines.join('\n')}\n`] : [];
+	}).join('\n');
 
 	return `v${version}\n\n${body}`;
 }
@@ -337,10 +307,10 @@ function lastContent(section: string[], from: number, to: number) {
 // Puts bullets under their own subsection heading, creating it in file order when it is not there
 // yet. A section that has bullets but no headings at all keeps that shape -- inventing headings in
 // a changelog someone wrote by hand would be a bigger change than the caller asked for.
-function insertBySection(section: string[], grouped: Map<string, string[]>) {
+function insertBySection(section: string[], bullets: SectionBullet[]) {
 	for (const name of sections) {
-		const wanted = grouped.get(name);
-		if (!wanted || wanted.length === 0) {
+		const wanted = linesFor(bullets, name);
+		if (wanted.length === 0) {
 			continue;
 		}
 
@@ -364,7 +334,7 @@ function insertBySection(section: string[], grouped: Map<string, string[]>) {
 		}
 
 		const order = sections.indexOf(name);
-		const before = [...ranges].reverse().find((range) => sections.indexOf(range.name) < order);
+		const before = ranges.findLast((range) => sections.indexOf(range.name) < order);
 		if (before) {
 			const at = lastContent(section, before.heading + 1, before.end) + 1;
 			section.splice(at, 0, '', `  ${name}:`, '', ...wanted);
@@ -381,9 +351,9 @@ function insertBySection(section: string[], grouped: Map<string, string[]>) {
 // word for word are skipped, and a changelog whose top section is a different version gets a new
 // section instead.
 function appendBullets(existing: string, version: string, bullets: Bullet | Bullet[]) {
-	const requested = Array.isArray(bullets) ? bullets : [bullets];
+	const requested = formatBullets(Array.isArray(bullets) ? bullets : [bullets]);
 	// Nothing new to say. Unlike a fresh section, an append has no reason to invent a placeholder.
-	if (requested.filter((bullet) => String(textOf(bullet) ?? '').trim()).length === 0) {
+	if (requested.length === 0) {
 		return String(existing ?? '');
 	}
 
@@ -398,26 +368,13 @@ function appendBullets(existing: string, version: string, bullets: Bullet | Bull
 	// A sentence match rather than a line-for-line comparison, so a seeded bullet that says what a
 	// line already there says under another prefix is not added a second time.
 	const already = section.map((line) => line.trim()).filter((line) => line.startsWith('- '));
-	const fresh = new Set(newBullets(already, requested.map(normalizeBullet).filter(Boolean)));
-
-	const grouped = new Map<string, string[]>();
-	let missing = 0;
-	for (const bullet of requested) {
-		const text = normalizeBullet(bullet);
-		if (!text || !fresh.has(text)) {
-			continue;
-		}
-		fresh.delete(text);
-		const name = sectionOf(bullet);
-		grouped.set(name, [...(grouped.get(name) ?? []), text]);
-		missing++;
-	}
-
-	if (missing === 0) {
+	const fresh = new Set(newBullets(already, requested.map((bullet) => bullet.text)));
+	if (fresh.size === 0) {
 		return String(existing ?? '');
 	}
 
-	insertBySection(section, grouped);
+	// When the same text is requested under two headings, keep its first heading.
+	insertBySection(section, requested.filter((bullet) => fresh.delete(bullet.text)));
 
 	return [...lines.slice(0, top.start), ...section, ...lines.slice(top.end)].join('\n');
 }
@@ -478,7 +435,7 @@ function bumpedChangelog(changelogText: string, version: string, titleOrBullets:
 	if (promoted === changelogText) {
 		return prependChangelog(changelogText, version, titleOrBullets, issue);
 	}
-	const seeded = Array.isArray(titleOrBullets) ? titleOrBullets : toBullets(titleOrBullets, issue);
+	const seeded = Array.isArray(titleOrBullets) ? titleOrBullets : bulletFor(titleOrBullets, issue);
 	return appendBullets(promoted, version, seeded);
 }
 
