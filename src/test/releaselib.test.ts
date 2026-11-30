@@ -1,10 +1,10 @@
 import * as assert from 'assert';
 import { mock } from 'node:test';
 
-const actionsLog = require('../../../scripts/lib/actions-log');
-const { parseFlags } = require('../../../scripts/lib/flags');
-const { gh } = require('../../../scripts/lib/github');
-const openrouter = require('../../../scripts/lib/openrouter');
+const actionsLog = require('../../../scripts/lib/actions-log.ts');
+const { parseFlags } = require('../../../scripts/lib/flags.ts');
+const { gh } = require('../../../scripts/lib/github.ts');
+const openrouter = require('../../../scripts/lib/openrouter.ts');
 const childProcess = require('child_process');
 
 function budget(remaining = 60000, signal = new AbortController().signal) {

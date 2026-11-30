@@ -14,7 +14,7 @@ tsconfig.webview.test.json
 **/.eslintrc.json
 **/*.map
 **/*.ts
-**/webpack.config.js
+*.config.mts
 node_modules/**
 i18n/**
 icon.xcf
@@ -29,7 +29,6 @@ coverage/**
 .pi-subagents/**
 CLAUDE.md
 AGENTS.md
-eslint.config.cjs
 .jscpd.json
 knip.json
 .nvmrc

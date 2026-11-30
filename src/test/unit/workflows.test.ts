@@ -33,7 +33,7 @@ describe("workflow checkout and comment safety", () => {
 	});
 
 	it("passes the pull request base ref as data, not shell source", () => {
-		const check = steps("version-check.yml").find(step => step.run?.includes("scripts/check-version.js"));
+		const check = steps("version-check.yml").find(step => step.run?.includes("scripts/check-version.ts"));
 		assert.ok(check);
 		assert.strictEqual(check.env?.BASE_REF, "${{ github.base_ref }}");
 		assert.match(check.run ?? "", /--base-ref "origin\/\$BASE_REF"/);

@@ -1,8 +1,6 @@
 import * as assert from 'assert';
 
-// The changed-lines coverage gate CI runs after the unit tests. Plain CommonJS like the other
-// workflow helpers, so it is required rather than imported.
-const diffCoverage = require('../../../scripts/diff-coverage');
+const diffCoverage = require('../../../scripts/diff-coverage.ts');
 
 const lcov = [
     'TN:',

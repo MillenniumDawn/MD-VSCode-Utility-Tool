@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: node scripts/check-version.js --base-ref "origin/$BASE_REF"
+        run: node scripts/check-version.ts --base-ref "origin/$BASE_REF"
       # A pull request from a fork gets a read-only token, so the comment is skipped there and the
       # step summary carries the message instead.
       - name: Comment on the pull request

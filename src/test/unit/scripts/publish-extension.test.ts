@@ -1,10 +1,10 @@
 import * as assert from "assert";
 
-const publishExtension = require("../../../../../scripts/publish-extension");
+const publishExtension = require("../../../../../scripts/publish-extension.ts");
 
 for (const [registry, tokenVariable, expectedArgs] of [
-	["marketplace", "VSCE_PAT", ["--no-install", "@vscode/vsce", "publish", "--packagePath", "ext.vsix", "--skip-duplicate"]],
-	["open-vsx", "OVSX_PAT", ["--no-install", "ovsx", "publish", "ext.vsix", "--skip-duplicate"]],
+	["marketplace", "VSCE_PAT", [require.resolve("@vscode/vsce/vsce"), "publish", "--packagePath", "ext.vsix", "--skip-duplicate"]],
+	["open-vsx", "OVSX_PAT", [require.resolve("ovsx/bin/ovsx"), "publish", "ext.vsix", "--skip-duplicate"]],
 ] as const) {
 	describe(`scripts/publish-extension ${registry} spawn boundary`, () => {
 		it("passes the selected token only through the child environment", () => {
@@ -18,7 +18,7 @@ for (const [registry, tokenVariable, expectedArgs] of [
 					{ registry, vsix: "ext.vsix", pat: token, preRelease: false },
 					(file: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
 						calls++;
-						assert.strictEqual(file, "npx");
+						assert.strictEqual(file, process.execPath);
 						assert.deepStrictEqual(args, [...expectedArgs]);
 						assert.strictEqual(args.some((arg) => arg.includes(token)), false);
 						assert.deepStrictEqual(options.env, { ...before, [tokenVariable]: token });

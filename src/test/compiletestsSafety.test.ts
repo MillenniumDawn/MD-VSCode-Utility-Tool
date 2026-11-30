@@ -7,7 +7,7 @@ import * as path from "path";
 // behaviour in compiletests.test.ts is not touched: a recursive delete only ever runs on the
 // directory a project emits into, so that directory must never resolve outside the root the
 // config was read from.
-const compileTests = require("../../../scripts/compile-tests");
+const compileTests = require("../../../scripts/compile-tests.ts");
 
 describe("outDir containment", function () {
 	let root: string;

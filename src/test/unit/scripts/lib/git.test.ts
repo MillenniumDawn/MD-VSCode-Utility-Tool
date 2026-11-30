@@ -4,7 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { execFileSync } from "child_process";
 
-const { git, tagExists } = require(path.join(__dirname, "../../../../../../scripts/lib/git")) as {
+const { git, tagExists } = require("../../../../../../scripts/lib/git.ts") as {
 	git: (args: string[]) => string;
 	tagExists: (tag: string) => boolean;
 };
