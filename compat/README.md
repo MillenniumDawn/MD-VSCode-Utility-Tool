@@ -29,6 +29,10 @@ Issues #448–#453 were names like that.
   2. Runs the previews.
   3. Writes a table of counts per preview type to the job summary.
 
+  When the pins, checkout script, or workflow change on `main`, the workflow seeds the checkout
+  cache there so other pull requests can restore it. Only the mod files are reused. Every pull
+  request and manual run still executes the previews.
+
 ## The runner
 
 ```

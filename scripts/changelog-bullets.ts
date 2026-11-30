@@ -28,6 +28,7 @@ const releaseScripts = new Set([
 	'scripts/pr-bullets.ts',
 	'scripts/release-check.ts',
 	'scripts/release-pr-body.ts',
+	'scripts/release-version.ts',
 	'scripts/rewrite-bullets.ts',
 	'scripts/select-bullets.ts',
 ]);

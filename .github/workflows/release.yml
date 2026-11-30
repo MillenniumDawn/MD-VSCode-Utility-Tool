@@ -197,7 +197,7 @@ jobs:
         env:
           ADOPT: ${{ needs.check.outputs.adopt }}
           ADOPTED_FROM: ${{ needs.check.outputs.adoptedFrom }}
-          VERSION: ${{ needs.check.outputs.version }}
+          ADOPTED_VERSION: ${{ needs.check.outputs.version }}
         run: |
           git checkout -B "$RELEASE_BRANCH"
           # A hand bump already wrote its changelog, so seed no second bullet.
@@ -211,15 +211,13 @@ jobs:
             # Keep the adopted version rather than bumping an unshipped one.
             node scripts/bump-version.ts --append \
               --bullets-file "$RUNNER_TEMP/bullets.json" >/dev/null
-            echo "next=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "next=$ADOPTED_VERSION" >> "$GITHUB_OUTPUT"
           else
             node scripts/bump-version.ts --type "$RELEASE_TYPE" \
               --bullets-file "$RUNNER_TEMP/bullets.json" >> "$GITHUB_OUTPUT"
           fi
           git add package.json CHANGELOG.md
-          version=$(node -p \
-            "require('./scripts/bump-version.ts').readVersion(\
-          require('fs').readFileSync('package.json', 'utf8'))")
+          version=$(node scripts/release-version.ts)
           if git diff --cached --quiet; then
             # Even an adopted version with no new bullets needs a pull request.
             git commit --allow-empty -m "Release v$version"
@@ -253,17 +251,8 @@ jobs:
           PRS: ${{ steps.bullets.outputs.prs }}
         run: |
           # Use main's helper even when the open release branch predates it.
-          ours=$(git show "origin/$RELEASE_BRANCH:package.json" | node -p \
-            "require('./scripts/bump-version.ts').readVersion(\
-          require('fs').readFileSync(0, 'utf8'))")
-          theirs=$(git show origin/main:package.json | node -p \
-            "require('./scripts/bump-version.ts').readVersion(\
-          require('fs').readFileSync(0, 'utf8'))")
-          # Read before merging: Node cannot load a conflicted package.json.
-          # Pass versions as data through the environment, not as JavaScript.
-          higher=$(OURS="$ours" THEIRS="$theirs" node -p \
-            "require('./scripts/bump-version.ts').higherVersion(\
-          process.env.OURS, process.env.THEIRS)")
+          higher=$(node scripts/release-version.ts \
+            "origin/$RELEASE_BRANCH" origin/main)
 
           git checkout -B "$RELEASE_BRANCH" "origin/$RELEASE_BRANCH"
           # Rebuild from main, preserving only seeded bullets main never had.
@@ -332,9 +321,7 @@ jobs:
           git push origin "HEAD:$RELEASE_BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-          next=$(node -p \
-            "require('./scripts/bump-version.ts').readVersion(\
-          require('fs').readFileSync('package.json', 'utf8'))")
+          next=$(node scripts/release-version.ts)
           gh pr edit "$PR" \
             --title "Release v$next - collects every merge until you merge it"
 
@@ -908,7 +895,8 @@ jobs:
             # --head also matches a fork's branch of the same name.
             number=$(gh pr list --head "$BRANCH" --state open \
               --json number,isCrossRepository \
-              --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
+              --jq '[.[] | select(.isCrossRepository | not)][0].number
+                // empty')
             if [ -n "$number" ]; then
               gh pr comment "$number" --body-file "$BODY"
               echo "::notice::$title -- reported on pull request #$number."

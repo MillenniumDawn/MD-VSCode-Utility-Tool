@@ -2,6 +2,13 @@
 "on":
   # No branch filter: a pull request into a branch with a "/" would run nothing.
   pull_request:
+  # Seed the cache on main so other PRs can restore it.
+  push:
+    branches: [main]
+    paths:
+      - compat/mods.json
+      - scripts/compat-checkout.ts
+      - .github/workflows/compat.yml
   workflow_dispatch:
 
 name: Compat
@@ -32,16 +39,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # v7.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .nvmrc
       - name: List mods
         id: list
         run: >-
-          node -e "const mods = require('./compat/mods.json');
-          console.log('matrix=' + JSON.stringify({
-          include: mods.map(m => ({ id: m.id })) }))"
+          jq -r '"matrix=" + ({include:map({id})} | tojson)' compat/mods.json
           >> "$GITHUB_OUTPUT"
 
   compat:
@@ -62,8 +63,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
-          cache: "npm"
+          cache: ${{ github.event_name != 'push' && 'npm' || '' }}
+          package-manager-cache: false
       - name: Install dependencies
+        if: github.event_name != 'push'
         run: npm ci
       # Keyed on all of mods.json, because a pinned parent moving changes the
       # checkout too. The script leaves a folder at its pinned commit alone.
@@ -72,7 +75,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: compat-mods
-          key: compat-mods-${{ matrix.id }}-${{ hashFiles('compat/mods.json') }}
+          key: >-
+            compat-mods-${{ matrix.id }}-${{
+            hashFiles('compat/mods.json', 'scripts/compat-checkout.ts') }}
       # One runner argument per line, so a path is never split by the shell.
       - name: Check out ${{ matrix.id }}
         env:
@@ -80,6 +85,7 @@ jobs:
         run: >-
           node scripts/compat-checkout.ts "$MOD" compat-mods > compat-args.txt
       - name: Run the previews
+        if: github.event_name != 'push'
         env:
           MOD: ${{ matrix.id }}
         run: |

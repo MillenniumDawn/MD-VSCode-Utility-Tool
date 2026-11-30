@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compareVersions, nextVersion, readVersion, versionHeadingPattern } from './bump-version.ts';
+import { versionAt } from './release-version.ts';
 import { warn, notice } from './lib/actions-log.ts';
 import { parseFlags } from './lib/flags.ts';
 import { git, tagExists } from './lib/git.ts';
@@ -54,10 +55,6 @@ function changedFiles(baseRef: string) {
 	return output ? output.split(/\r?\n/).filter(Boolean) : [];
 }
 
-function baseVersion(baseRef: string) {
-	return readVersion(git(['show', `${baseRef}:package.json`]));
-}
-
 // Every note ends the same way, because nothing here has to be fixed before merging.
 function fixHint(expected: string) {
 	return [
@@ -88,7 +85,7 @@ function evaluate(options: { baseRef?: string }): Result {
 		};
 	}
 
-	const base = baseVersion(baseRef);
+	const base = versionAt(baseRef);
 	const head = readVersion(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
 	const expected = nextVersion(base, 'patch');
 

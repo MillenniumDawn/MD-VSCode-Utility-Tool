@@ -330,8 +330,7 @@ describe('.github/workflows', function () {
             const refresh = runsIn(workflow, 'release-pull-request', 'git merge --no-edit origin/main');
             assert.ok(refresh, 'no catch-up merge step');
             const [beforeCheckout, afterCheckout] = (refresh.run ?? '').split('git checkout -B');
-            assert.match(beforeCheckout, /git show "origin\/\$RELEASE_BRANCH:package\.json"/);
-            assert.match(beforeCheckout, /higherVersion\(/);
+            assert.match(beforeCheckout, /higher=\$\(node scripts\/release-version\.ts "origin\/\$RELEASE_BRANCH" origin\/main\)/);
             assert.ok(afterCheckout && !afterCheckout.split('git merge --no-edit origin/main')[0].includes('require('));
             assert.doesNotMatch(refresh.run ?? '', /git checkout --ours -- \$conflicts/);
             assert.match(refresh.run ?? '', /git checkout --theirs -- "\$conflict"/);
