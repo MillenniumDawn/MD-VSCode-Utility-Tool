@@ -6,6 +6,7 @@ import { renderGridBox } from "./gridbox";
 import { ButtonType, ContainerWindowType, GridBoxType, IconType, InstantTextBoxType } from "../../hoiformat/gui";
 import { renderBackground, RenderNodeCommonOptions } from './nodecommon';
 import { renderButton } from "./button";
+import { escapeAttr } from "../escape";
 
 export interface RenderChildTypeMap {
     containerwindow: HOIPartial<ContainerWindowType>;
@@ -38,6 +39,7 @@ export async function renderContainerWindow(containerWindow: HOIPartial<Containe
 
     return `<div
     ${options.id ? `id="${options.id}"` : ''}
+    data-window-name="${escapeAttr(containerWindow.name ?? '')}"
     start="${containerWindow._token?.start}"
     end="${containerWindow._token?.end}"
     class="

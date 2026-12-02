@@ -3,6 +3,9 @@ Unreleased
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
 
+  Bugfixes:
+- [ GUI Previewer ] Hiding a child window no longer hides unrelated siblings with the same name or a shared prefix. Issue #823.
+
 v1.1.47
 
 v1.1.46

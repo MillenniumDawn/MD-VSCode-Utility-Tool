@@ -1,7 +1,6 @@
 import type * as vscode from 'vscode';
 import { ContainerWindowType } from '../../hoiformat/gui';
 import { HOIPartial } from '../../hoiformat/schema';
-import { arrayToMap, jsonForScript } from '../../util/common';
 import { debug } from '../../util/debug';
 import { escapeAttr, htmlEscape } from '../../util/escape';
 import { renderStandaloneWindow } from '../../util/hoi4gui/window';
@@ -36,9 +35,6 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
             baseContent,
             [
                 previewedFileUriScript(uri),
-                // jsonForScript, not JSON.stringify: the map is keyed by window names read from the
-                // workspace, and one containing `</script` would end the inline script.
-                { content: 'window.containerWindowToggles = ' + jsonForScript(makeToggleContainerWindowCheckboxes(containerWindows, styleTable)) + ';' },
                 'common.js',
                 'guipreview.js',
             ],
@@ -157,27 +153,4 @@ async function renderSingleContainerWindow(
     >
         ${html}
     </div>`;
-}
-
-function makeToggleContainerWindowCheckboxes(containerWindows: HOIPartial<ContainerWindowType>[], styleTable: StyleTable) {
-    return arrayToMap(containerWindows.map(cw => {
-        return { name: cw.name ?? '', content: makeToggleContainerWindowCheckboxesRecursively(cw, styleTable, '', 0) };
-    }), 'name');
-}
-
-function makeToggleContainerWindowCheckboxesRecursively(containerWindow: HOIPartial<ContainerWindowType>, styleTable: StyleTable, prefix: string, level: number): string {
-    const childWindows = [...containerWindow.containerwindowtype, ...containerWindow.windowtype];
-    childWindows.sort((a, b) => (a._index ?? 0) - (b._index ?? 0));
-    return childWindows.map(cw => {
-        const normalizedName = normalizeForStyle(cw.name ?? '');
-        return `<div class="${styleTable.oneTimeStyle('level-' + level, () => 'padding-left: ' + (level * 20) + 'px;')}">
-            <input
-                type="checkbox"
-                id="toggleContainerWindow_${prefix}${normalizedName}"
-                containerWindowName="${escapeAttr(cw.name ?? '')}"
-                checked="checked"
-                class="toggleContainerWindowCheckbox"
-            />
-        </div>` + makeToggleContainerWindowCheckboxesRecursively(cw, styleTable, prefix + normalizedName + '_', level + 1);
-    }).join('');
 }

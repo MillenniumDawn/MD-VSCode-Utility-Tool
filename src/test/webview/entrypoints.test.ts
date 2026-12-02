@@ -199,6 +199,12 @@ function countryOptions(): string[] {
 	return Array.from(select.options).map((o) => o.value);
 }
 
+function guiWindow(name: string): HTMLDivElement {
+	const win = element("div", undefined, "childcontainerwindow_" + name);
+	win.dataset.windowName = name;
+	return win;
+}
+
 function installGuiShell(): void {
 	document.body.replaceChildren();
 	const folders = element("select", "folderSelector");
@@ -212,8 +218,9 @@ function installGuiShell(): void {
 	const visibilityContent = element("div", "toggleVisibilityContent");
 	visibilityContent.append(element("div", "toggleVisibilityContentInner"));
 	const toggle = iconButton("containerWindows", "toggleVisibility", false);
-	const child = element("div", undefined, "childcontainerwindow_Child");
-	container.append(child);
+	const root = guiWindow("main");
+	root.append(guiWindow("Child"));
+	container.append(root);
 	document.body.append(
 		folders,
 		container,
@@ -221,12 +228,6 @@ function installGuiShell(): void {
 		visibilityContent,
 		toggle,
 	);
-	(window as any).containerWindowToggles = {
-		main: {
-			content:
-				'<input type="checkbox" class="toggleContainerWindowCheckbox" id="child" containerWindowName="Child">',
-		},
-	};
 }
 
 function installWorldMapShell(): void {
@@ -628,74 +629,51 @@ describe("webview entrypoints", () => {
 			"block",
 		);
 
-		const child = document.getElementById("child") as HTMLInputElement;
+		const child = document.querySelector<HTMLInputElement>("#toggleVisibilityContentInner input")!;
 		child.checked = false;
 		child.dispatchEvent(new Event("change"));
 		assert.strictEqual(
-			(document.querySelector(".childcontainerwindow_Child") as HTMLDivElement)
+			(document.querySelector('[data-window-name="Child"]') as HTMLDivElement)
 				.style.display,
 			"none",
 		);
-		assert.strictEqual(
-			vscode.getState().containerWindowVisibilities.child,
-			false,
-		);
+		assert.deepStrictEqual(Object.values(vscode.getState().containerWindowVisibilities), [false]);
+		withQuietScrolling(() => run(guipreview, "load", new Event("load")));
+		assert.strictEqual(document.querySelector<HTMLInputElement>("#toggleVisibilityContentInner input")?.checked, false);
 	});
 
-	it("keeps a GUI window apart from a sibling whose name is a prefix", () => {
+	it("toggles GUI descendants without changing prefix siblings or a second occurrence of the same name", () => {
 		installGuiShell();
 		const container = document.getElementById(
 			"containerwindow_main",
 		) as HTMLDivElement;
-		const battle = element("div", undefined, "childcontainerwindow_battle");
-		const map = element("div", undefined, "childcontainerwindow_map");
+		const battle = guiWindow("battle");
+		const map = guiWindow("map");
 		battle.append(map);
-		const battleplan = element(
-			"div",
-			undefined,
-			"childcontainerwindow_battleplan",
-		);
-		container.replaceChildren(battle, battleplan);
-		(window as any).containerWindowToggles = {
-			main: {
-				content: [
-					["toggleContainerWindow_battle", "battle"],
-					["toggleContainerWindow_battle_map", "map"],
-					["toggleContainerWindow_battleplan", "battleplan"],
-				]
-					.map(
-						([id, name]) =>
-							`<input type="checkbox" class="toggleContainerWindowCheckbox" id="${id}" containerWindowName="${name}">`,
-					)
-					.join(""),
-			},
-		};
+		const reserve = guiWindow("battle_reserve");
+		const sameName = guiWindow("battle");
+		const battleplan = guiWindow("battleplan");
+		container.firstElementChild!.replaceChildren(battle, reserve, sameName, battleplan);
 		withQuietScrolling(() => run(guipreview, "load", new Event("load")));
 
-		const box = (id: string) =>
-			document.getElementById(
-				"toggleContainerWindow_" + id,
-			) as HTMLInputElement;
-		const setChecked = (id: string, checked: boolean) => {
-			box(id).checked = checked;
-			box(id).dispatchEvent(new Event("change"));
+		const boxes = document.querySelectorAll<HTMLInputElement>("#toggleVisibilityContentInner input");
+		const windows = [battle, map, reserve, sameName, battleplan];
+		assert.strictEqual(boxes.length, windows.length);
+		const setChecked = (index: number, checked: boolean) => {
+			boxes[index]!.checked = checked;
+			boxes[index]!.dispatchEvent(new Event("change"));
 		};
-
-		setChecked("battleplan", false);
-		assert.strictEqual(battleplan.style.display, "none");
-		assert.strictEqual(box("battle").checked, true);
-		assert.strictEqual(battle.style.display, "block");
-
-		setChecked("battleplan", true);
-		setChecked("battle", false);
-		assert.strictEqual(box("battle_map").checked, false);
-		assert.strictEqual(box("battleplan").checked, true);
-		assert.strictEqual(battleplan.style.display, "block");
-
-		setChecked("battleplan", false);
-		setChecked("battleplan", true);
-		assert.strictEqual(box("battle").checked, false);
-		assert.strictEqual(battle.style.display, "none");
+		const check = (...visible: boolean[]) => {
+			assert.deepStrictEqual(Array.from(boxes, box => box.checked), visible);
+			assert.deepStrictEqual(windows.map(win => win.style.display), visible.map(v => v ? "block" : "none"));
+		};
+		setChecked(0, false);
+		check(false, false, true, true, true);
+		setChecked(3, false);
+		setChecked(1, true);
+		check(true, true, true, false, true);
+		setChecked(2, false);
+		check(true, true, false, false, true);
 	});
 
 	it("starts the world-map loader and hides supply-area controls when disabled", () => {
