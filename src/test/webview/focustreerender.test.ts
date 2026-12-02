@@ -165,9 +165,9 @@ describe('webview/focustree rendering', () => {
             };
             message.data.focusTrees[0].allowBranchOptions = ['branch_focus'];
             message.data.renderedFocus = {
-                ENG_navy: '<div></div>',
-                FRA_navy: '<div></div>',
-                branch_focus: '<div></div>',
+                ENG_navy: '<span class="focus-name">Home Fleet</span>',
+                FRA_navy: '<span class="focus-name">Atlantic Fleet</span>',
+                branch_focus: '<span>Fleet decoration</span>',
             };
             window.dispatchEvent(new (window as any).MessageEvent('message', { data: message }));
             await rendered(placeholder);
@@ -190,7 +190,7 @@ describe('webview/focustree rendering', () => {
                 element.scrollIntoView = () => scrolls.push(element.id);
             }
 
-            searchbox.value = 'navy';
+            searchbox.value = 'FLEET';
             searchbox.dispatchEvent(new (window as any).Event('input'));
             assert.strictEqual(count.textContent, '1/2');
             assert.strictEqual(placeholder.querySelectorAll('.focus.ev-hit').length, 2);
@@ -214,12 +214,12 @@ describe('webview/focustree rendering', () => {
             updated.data.focusTrees[0].focuses = { ENG_navy: focus('ENG_navy'), USA_navy: focus('USA_navy') };
             updated.data.focusTrees[0].focuses.USA_navy!.x = 1;
             updated.data.renderedFocus = {
-                ENG_navy: '<div></div>',
-                USA_navy: '<div></div>',
+                ENG_navy: '<span class="focus-name">Home Fleet</span>',
+                USA_navy: '<span class="focus-name">Pacific Fleet</span>',
             };
             window.dispatchEvent(new (window as any).MessageEvent('message', { data: updated }));
             await rendered(placeholder);
-            assert.strictEqual(searchbox.value, 'navy');
+            assert.strictEqual(searchbox.value.toLowerCase(), 'fleet');
             assert.strictEqual(count.textContent, '1/2');
             assert.strictEqual(placeholder.querySelectorAll('.focus.ev-hit').length, 2);
 
