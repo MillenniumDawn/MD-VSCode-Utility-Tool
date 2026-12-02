@@ -30,7 +30,7 @@ const catalog = {
 	icons: [
 		{ name: "GFX_focus_generic_industry_1", gfxFile: "interface/goals.gfx", texture: "gfx/interface/goals/industry.dds", source: "vanilla", shine: false },
 		{ name: "GFX_focus_generic_industry_1_shine", gfxFile: "interface/goals_shine.gfx", texture: "gfx/interface/goals/industry.dds", source: "vanilla", shine: true },
-		{ name: "GFX_MD_focus_ROM_army", gfxFile: "interface/MD_goals.gfx", texture: "gfx/interface/goals/ROM/army.dds", source: "mod", shine: false },
+		{ name: "GFX_MD_focus_ROM_army", gfxFile: "interface/MD_goals.gfx", texture: "gfx/interface/goals/ROM/infantry.dds", source: "mod", shine: false },
 	],
 	gfxFiles: [
 		{ path: "interface/MD_goals.gfx", source: "mod", count: 1 },
@@ -76,11 +76,18 @@ describe("webviewsrc/focusiconcatalog", () => {
 		assert.strictEqual(document.getElementById("catalog-count")!.textContent, "2 of 3 icons");
 	});
 
-	it("copies a clicked icon's name through the host", () => {
+	it("finds a tile by its texture path and copies the sprite name", () => {
+		const search = document.getElementById("catalog-search") as HTMLInputElement;
+		search.value = "GFX\\INTERFACE\\GOALS\\ROM\\INFANTRY.DDS";
+		search.dispatchEvent(new Event("input"));
+		assert.strictEqual(document.getElementById("catalog-count")!.textContent, "1 of 3 icons");
+		assert.strictEqual(tile("GFX_MD_focus_ROM_army").hidden, false);
 		takePostedMessages();
 		tile("GFX_MD_focus_ROM_army").dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		assert.deepStrictEqual(takePostedMessages(), [{ command: "copyName", name: "GFX_MD_focus_ROM_army" }]);
 		assert.ok(document.getElementById("catalog-toast")!.textContent!.includes("GFX_MD_focus_ROM_army"));
+		search.value = "";
+		search.dispatchEvent(new Event("input"));
 	});
 
 	it("opens the definition on ctrl+click instead of copying", () => {
