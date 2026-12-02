@@ -576,10 +576,10 @@ export class TopBar extends Subscriber {
 }
 
 function warningToString(warning: WorldMapWarning): string {
-	if (warning.source.length === 0) {
-		return warning.text;
-	}
-	return `[${warning.source.map((s) => `${s.type.charAt(0).toUpperCase()}${s.type.substr(1)} ${"id" in s ? s.id : s.name}`).join(", ")}] ${warning.text}`;
+	const sources = warning.source.map((s) => `${s.type.charAt(0).toUpperCase()}${s.type.slice(1)} ${"id" in s ? s.id : s.name}`);
+	const prefix = sources.length ? `[${sources.join(", ")}] ` : "";
+	const files = warning.relatedFiles.length ? ` (${warning.relatedFiles.join(", ")})` : "";
+	return `${prefix}${warning.text}${files}`;
 }
 
 export function warningsText(warnings: readonly WorldMapWarning[]): string {
