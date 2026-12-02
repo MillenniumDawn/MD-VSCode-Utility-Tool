@@ -76,12 +76,10 @@ holds either way.
 ### The Release workflow
 
 Everything above comes out of [.github/workflows/release.yml](.github/workflows/release.yml),
-in one run per push to `main`: the release pull request, the pre-release build, and the
-release itself. The `check` job asks `scripts/release-check.ts` what this push is, once, and
-every other job reads its outputs — a push that changed the extension opens or refreshes the
-release pull request and publishes a pre-release; the push that merged that pull request
-publishes the release and skips the pre-release; a documentation-only push builds a
-pre-release and nothing else. The same rule answers the **Run workflow** button: a version
+on pushes to `main` and a daily schedule. The `check` job runs `scripts/release-check.ts`.
+A push that changed the extension opens or refreshes the release pull request. Merging that
+pull request publishes the stable release. Only the schedule publishes pre-releases.
+The **Run workflow** button keeps its own rule: a version
 with no tag yet is published, a tagged one gets a release pull request with the bump size
 you pick. One workflow because a release that is a black box is a release nobody can debug.
 `verify` lints and tests the commit once; then a build job packages the `.vsix` and hands it
@@ -114,10 +112,10 @@ ships — anything outside `.github/` and documentation — bump `package.json` 
 `Unreleased` heading on the fix branch first, or the new build replaces `v<version>` on the
 targets that already have the old one. If the branch already has an open pull request,
 someone is on it, and the new run is reported as a comment rather than force-pushed over. Until
-that merge, every other push to `main` builds a pre-release and nothing else: the version has no
+that merge, other pushes to `main` do not retry the stable release: the version has no
 tag, but `release-check.ts` asks the commit that changed `"version"` where it came from, sees the
 release pull request, and neither publishes it again nor adopts it as a hand bump. A
-failed *pre-release* gets none of this — it runs on every push and the next one supersedes it.
+failed *pre-release* gets no fix pull request.
 
 **Both registry publishes retry.** A `Request timeout: /_apis/gallery` once failed a release
 whose build had nothing wrong with it, and a `503: Service Unavailable` from Open VSX did the
@@ -134,16 +132,16 @@ registry job going red is what starts the retry, not a release to fix. The retry
 dispatching another, because a dispatched run would sit in the same `publish` concurrency
 group while it waited; the cost is that a push to `main` in that half hour queues behind it.
 
-The pre-release half builds every push to `main` and publishes it to both registries on the
-**pre-release** channel, plus a GitHub prerelease with the `.vsix` attached. It is skipped on
-the push that is a release, which otherwise shipped the same code twice. It touches nothing in
+At 04:00 UTC each day, the workflow checks `main`. If the tip already has a version tag or
+is a stable release merge, nothing builds. Otherwise it tests that commit and publishes it
+to both registries on the **pre-release** channel and attaches the `.vsix` to a GitHub prerelease. It touches nothing in
 the repository: the version it packages is written into its own checkout and thrown away, and
 `CHANGELOG.md` is never part of it. Pre-release versions take the odd minor above the stable
 line with the run number as the patch — `1.3.57` while stable is `1.1.x` — which is why a
 minor bump steps `1.1 -> 1.2 -> 1.4`, over the pre-release line rather than onto it.
 
-One publish at a time, and never cancelled: a run that may be halfway through a registry
-waits for the one ahead of it rather than being dropped.
+The daily run has its own concurrency group so it cannot replace a pending stable release.
+Neither group cancels a publish in progress.
 
 The version check on a pull request is advisory and quiet: leaving the version alone
 passes without a comment. It only speaks up when a branch touched the version and got it

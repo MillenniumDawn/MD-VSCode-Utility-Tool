@@ -1171,6 +1171,26 @@ describe('scripts/release-check', function () {
             return git('rev-parse', 'HEAD');
         }
 
+        it('builds one daily pre-release for an unpublished tip, never for a stable release merge', function () {
+            const daily = () => {
+                const result = releaseCheck.evaluate({ cwd: dir, daily: true });
+                assert.strictEqual(result.release, false);
+                assert.strictEqual(result.bump, false);
+                return result.preRelease;
+            };
+            assert.strictEqual(daily(), false, 'stable tag');
+            feature('a');
+            feature('b');
+            assert.strictEqual(releaseCheck.evaluate({ cwd: dir }).preRelease, false, 'ordinary push');
+            assert.strictEqual(daily(), true, 'two changes, one build of the tip');
+            git('tag', '-a', 'v1.3.57-pre.1', '-m', 'published');
+            assert.strictEqual(daily(), false, 'unchanged since the daily build');
+            feature('c');
+            assert.strictEqual(daily(), true);
+            mergeReleaseBranch('1.1.31');
+            assert.strictEqual(daily(), false, 'untagged stable release');
+        });
+
         it('names the merge that brought the version in, not the push after it', function () {
             const merge = mergeReleaseBranch('1.1.31');
             const later = feature('a');

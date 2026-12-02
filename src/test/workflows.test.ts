@@ -288,7 +288,7 @@ describe('.github/workflows', function () {
         });
 
         it('never cancels a run that may already be halfway through publishing', function () {
-            assert.strictEqual(workflow.concurrency?.group, 'publish');
+            assert.strictEqual(workflow.concurrency?.group, "${{ github.event_name == 'schedule' && 'publish-daily' || 'publish' }}");
             assert.strictEqual(workflow.concurrency?.['cancel-in-progress'], false);
         });
 
@@ -349,10 +349,12 @@ describe('.github/workflows', function () {
             assert.strictEqual(run.match(/^\s*rebuild_changelog$/gm)?.length, 2, 'both merge outcomes rebuild the changelog');
         });
 
-        it('skips the pre-release on the push that is a release', function () {
-            // The release commit carries a version and a changelog and nothing else, so publishing it
-            // to the pre-release channel as well would ship the same code twice.
-            assert.match(jobs['build-pre-release']?.if ?? '', /needs\.check\.outputs\.release != 'true'/);
+        it('runs the daily pre-release decision only from the schedule and tests the selected build', function () {
+            assert.deepStrictEqual(triggers(workflow).schedule, [{ cron: '0 4 * * *' }]);
+            assert.match(runsIn(workflow, 'check', 'scripts/release-check.ts')?.run ?? '', /github\.event_name == 'schedule' && '--daily'/);
+            assert.strictEqual(jobs.check.outputs?.preRelease, '${{ steps.check.outputs.preRelease }}');
+            assert.strictEqual(jobs['build-pre-release']?.if, "${{ needs.check.outputs.preRelease == 'true' }}");
+            assert.strictEqual(jobs.verify.if, "${{ github.event_name != 'schedule' || needs.check.outputs.preRelease == 'true' }}");
             assert.match(jobs['build-release']?.if ?? '', /needs\.check\.outputs\.release == 'true'/);
         });
 

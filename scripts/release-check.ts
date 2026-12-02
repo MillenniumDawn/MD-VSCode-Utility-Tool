@@ -2,6 +2,7 @@
 //
 //   node scripts/release-check.ts            # from a push to main
 //   node scripts/release-check.ts --manual   # from a workflow_dispatch
+//   node scripts/release-check.ts --daily    # from the pre-release schedule
 //
 // GITHUB_REPOSITORY and GITHUB_SHA say which commit to look at; --repo and --sha override them.
 //
@@ -36,7 +37,7 @@
 //   release=false bump=false  only documentation and CI changed since the tag; nothing to ship.
 //                           Also an untagged version that an earlier push merged from
 //                           release/version-bump: its publish failed, the fix pull request is
-//                           what publishes it, and this push builds a pre-release and no more.
+//                           what publishes it.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -48,7 +49,7 @@ import { notice } from './lib/actions-log.ts';
 import { parseFlags } from './lib/flags.ts';
 import { git, tagExists } from './lib/git.ts';
 
-interface Options { sha?: string; repo?: string; manual?: boolean; cwd?: string }
+interface Options { sha?: string; repo?: string; manual?: boolean; daily?: boolean; cwd?: string }
 interface State {
 	tag: string; tagExists: boolean; manual: boolean; changedFiles: string[];
 	fromFixBranch: boolean; fromReleaseBranch: boolean; mergedReleaseBranch: boolean; bumpedEarlier: boolean;
@@ -165,8 +166,7 @@ function resolveCommit(ref: string) {
 // branch bumped package.json by hand the tag for that version does not exist yet, and the changelog
 // bullets still have to be collected from the release before it.
 // Pre-release tags are excluded on purpose. They look like release tags -- v1.3.57-pre.1 matches
-// v[0-9]* -- but one is written on every push to main, so taking one as the last release would cut
-// the changelog down to whatever landed since that push.
+// v[0-9]* -- but taking one as the last release would omit everything before the daily build.
 function lastReleaseTag() {
 	try {
 		return git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '--exclude', '*-pre.*']);
@@ -230,8 +230,7 @@ function decide(state: State) {
 				adopt: false,
 				notice:
 					`Tag ${tag} does not exist yet: ${version} was merged from ${releaseBranch} by an earlier push and ` +
-					'did not publish, so the fix pull request for it is what publishes it. This push builds a ' +
-					'pre-release and nothing else.',
+					'did not publish. Only its fix pull request retries the release.',
 			};
 		}
 
@@ -298,8 +297,17 @@ function evaluate(options: Options = {}) {
 		changedFiles: exists ? changedSince(tag) : [],
 	});
 
+	if (options.daily) {
+		const preRelease = !result.release && git(['tag', '--points-at', sha, '--list', 'v[0-9]*']) === '';
+		return {
+			tag, version, release: false, bump: false, adopt: false, lastTag: '', adoptedFrom: '', preRelease,
+			notice: preRelease ? `Build the daily pre-release for ${sha}.` : `Skip ${sha}: a release merge or an already tagged build.`,
+		};
+	}
+
 	return {
 		...result,
+		preRelease: false,
 		lastTag: exists ? tag : lastReleaseTag(),
 		// The pull request that wrote the bump being adopted. Its changelog bullets are already on
 		// main, so the release pull request must not seed a second one for it.
@@ -315,7 +323,7 @@ function report(result: ReturnType<typeof evaluate>) {
 		fs.appendFileSync(
 			outputPath,
 			`tag=${result.tag}\nlastTag=${result.lastTag ?? result.tag}\nversion=${result.version}\n` +
-			`release=${result.release}\nbump=${result.bump}\nadopt=${result.adopt}\n` +
+			`release=${result.release}\npreRelease=${result.preRelease}\nbump=${result.bump}\nadopt=${result.adopt}\n` +
 			`adoptedFrom=${result.adoptedFrom ?? ''}\n`);
 	}
 
@@ -328,6 +336,7 @@ function report(result: ReturnType<typeof evaluate>) {
 function parseArgs(argv: string[]) {
 	return parseFlags<Options>(argv, {
 		'--manual': { name: 'manual', value: true },
+		'--daily': { name: 'daily', value: true },
 		'--repo': 'repo',
 		'--sha': 'sha',
 	}, {

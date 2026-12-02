@@ -167,7 +167,8 @@ Status** in the command palette tells you what the indexes are doing.
 
 ## Pre-release builds
 
-Want the newest changes before they are released? Press **Switch to Pre-Release Version** on the
+Pre-release builds run daily at 04:00 UTC when `main` has a new commit that hasn't shipped.
+Press **Switch to Pre-Release Version** on the
 extension's page in VS Code; **Switch to Release Version** takes you back. Every build is also
 attached to a [GitHub release][releases] as a `.vsix`, for installing a specific one by hand with
 `Extensions: Install from VSIX...`.

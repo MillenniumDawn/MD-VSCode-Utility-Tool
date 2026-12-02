@@ -3,6 +3,8 @@
   push:
     branches:
       - "main"
+  schedule:
+    - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
       release_type:
@@ -25,10 +27,10 @@ env:
 # release itself. The check job decides what this push needs; every other job
 # reads its outputs. One run in Actions, with a job graph naming failures.
 #
-# Never cancel a publish or overlap two: they would race for the same tag,
-# marketplace version, or release branch. Each run waits for the one ahead.
+# A scheduled run must not replace a pending stable release. The two channels
+# publish different versions; only the stable queue writes the release branch.
 concurrency:
-  group: publish
+  group: ${{ github.event_name == 'schedule' && 'publish-daily' || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -46,6 +48,7 @@ jobs:
       lastTag: ${{ steps.check.outputs.lastTag }}
       version: ${{ steps.check.outputs.version }}
       release: ${{ steps.check.outputs.release }}
+      preRelease: ${{ steps.check.outputs.preRelease }}
       bump: ${{ steps.check.outputs.bump }}
       adopt: ${{ steps.check.outputs.adopt }}
       adoptedFrom: ${{ steps.check.outputs.adoptedFrom }}
@@ -61,9 +64,8 @@ jobs:
           node-version-file: .nvmrc
       # `release` means a release or failed-release fix merged. `bump`
       # means extension changes need a release pull request. A hand bump
-      # is adopted into that pull request, never shipped directly. Both false
-      # means documentation and CI only: a pre-release, with no release pull
-      # request. After a failed publish, only its fix pull request retries it.
+      # is adopted into that pull request, never shipped directly. The daily
+      # run can only request a pre-release, never a stable release or bump.
       - name: Check version
         id: check
         env:
@@ -71,10 +73,15 @@ jobs:
         run: >-
           node scripts/release-check.ts
           ${{ github.event_name == 'workflow_dispatch' && '--manual' || '' }}
+          ${{ github.event_name == 'schedule' && '--daily' || '' }}
 
   # Recheck what users install, once for both channels over the same commit.
   verify:
     name: Lint & test
+    needs: check
+    if: >-
+      ${{ github.event_name != 'schedule' ||
+      needs.check.outputs.preRelease == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -335,14 +342,14 @@ jobs:
           gh pr comment "$PR" --body "Caught up with \`main\`, now releasing \
           \`v$next\`. Included pull requests: $PRS"
 
-  # --- Pre-release: every push to main that is not itself a release. ---
+  # --- Pre-release: the daily run, only for an unpublished main commit. ---
 
   # Build beside verify, but publish only when both pass. A release push already
   # ships the same code, so it needs no pre-release.
   build-pre-release:
     name: "Pre-release: Build"
     needs: check
-    if: ${{ needs.check.outputs.release != 'true' }}
+    if: ${{ needs.check.outputs.preRelease == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -425,7 +432,7 @@ jobs:
           --vsix "$VSIX" --pre-release
 
   # ovsx reads the pre-release flag from the manifest. Only quick retries here:
-  # the next main push supersedes this build.
+  # the next daily build supersedes this one.
   pre-release-open-vsx:
     name: "Pre-release: Open VSX"
     needs: [build-pre-release, verify]
