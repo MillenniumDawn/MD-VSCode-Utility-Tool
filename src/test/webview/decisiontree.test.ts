@@ -232,13 +232,25 @@ describe("webview/decisiontree filteredGraph", () => {
 		assert.deepStrictEqual(graph.nodes, []);
 	});
 
-	it("selects the tab itself, not its buttons, for the custom GUI filter", () => {
-		const graph = decisiontree.filteredGraph(integrationPayload, ["scriptedgui"]);
-		const ids = graph.nodes.map((n) => n.id);
+	it("keeps only custom GUI tabs and their children unless another filter matches", () => {
+		const gui = integrationPayload.nodes.find((n) => n.kind === "category");
+		assert.ok(gui?.kind === "category");
+		const plain = { ...gui, id: "c:plain", categoryKey: "plain", scriptedGui: undefined };
+		const button = decision("gui_button", { category: gui.categoryKey });
+		const mission = decision("plain_mission", { category: plain.categoryKey, isMission: true });
+		const target = { kind: "unresolved" as const, id: "u:target", decisionId: "target", name: { key: "target", text: "target" } };
+		const source = {
+			...integrationPayload,
+			nodes: [gui, button, plain, mission, target],
+			edges: [structural(gui.id, button.id), structural(plain.id, mission.id), call(mission.id, target.id, "activate")],
+			roots: [gui.id, plain.id],
+		};
 
-		assert.ok(ids.includes("c:POL_state_controlled_economy_category"));
-		// The tab is kept with its decisions, or it would be drawn with nothing in it.
-		assert.ok(ids.includes("d:POL_start_sre"));
+		const guiOnly = decisiontree.filteredGraph(source, ["scriptedgui"]);
+		assert.deepStrictEqual(guiOnly.nodes.map((n) => n.id), [gui.id, button.id]);
+
+		const mixed = decisiontree.filteredGraph(source, ["scriptedgui", "missions"]);
+		assert.deepStrictEqual(mixed.nodes.map((n) => n.id), [gui.id, plain.id, mission.id, target.id]);
 	});
 
 	it("treats several selections as an OR", () => {

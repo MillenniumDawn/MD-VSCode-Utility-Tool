@@ -203,13 +203,7 @@ export function filteredGraph(
 		if (node.kind !== "decision") {
 			continue;
 		}
-		// With only `scriptedgui` selected, no decision filter is in force, so the decisions of a
-		// kept category all stay: the reader asked which tabs have a custom GUI, not which buttons.
-		const matches =
-			decisionFiltersOnly.length === 0
-				? wantsGui
-				: decisionFiltersOnly.some((f) => matchesFilter(node, f, linked));
-		if (matches) {
+		if (decisionFiltersOnly.some((f) => matchesFilter(node, f, linked))) {
 			keptDecisions.add(node.id);
 		}
 	}

@@ -5,6 +5,9 @@ v1.1.48
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
 
+  Bugfixes:
+- [ Decision Preview ] Selecting Custom GUI alone now shows only tabs with a custom GUI and their decisions. Issue #821.
+
 v1.1.47
 
 v1.1.46
