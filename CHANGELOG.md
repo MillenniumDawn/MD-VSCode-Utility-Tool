@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.48
+
   Functionality:
 - [ Pre-release Builds ] Pre-release updates now ship once a day when there are new changes, instead of after each merge.
 - [ Focus Tree Previewer ] Search for a focus by the translated name on its card or by its ID. Issue #826.
