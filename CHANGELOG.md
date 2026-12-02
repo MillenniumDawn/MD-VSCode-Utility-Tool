@@ -3,6 +3,7 @@ Unreleased
 v1.1.48
 
   Functionality:
+- [ Pre-release Builds ] Pre-release updates now ship once a day when there are new changes, instead of after each merge.
 - [ Focus Tree Previewer ] Search for a focus by the translated name on its card or by its ID. Issue #826.
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
 - [ World Map ] The warnings report now lists the files involved, including both definitions when two regions use the same ID. Issue #827.
