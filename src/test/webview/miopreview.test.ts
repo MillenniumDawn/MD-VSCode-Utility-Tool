@@ -211,6 +211,36 @@ describe('webview/miopreview rendering', () => {
         assert.strictEqual(placeholder().querySelectorAll('.trait').length, 3);
     });
 
+    it('keeps relative positions and grid bounds for hidden, missing and circular anchors', async () => {
+        const mio = pageMios[0];
+        const original = mio.traits;
+        const cards = (window as any).renderedTrait;
+        const originalCards = cards[mio.id];
+        try {
+            mio.traits = {
+                hidden: { ...trait('hidden', -4, 9), hasVisible: true, visible: false },
+                child: { ...trait('child', 5, -2), relativePositionId: 'hidden' },
+                lone: { ...trait('lone', 2, 1), relativePositionId: 'missing' },
+                a: { ...trait('a', 2, 0), relativePositionId: 'b' },
+                b: { ...trait('b', 0, 2), relativePositionId: 'a' },
+            };
+            cards[mio.id] = Object.fromEntries(Object.keys(mio.traits).map(id => [id, '{{position}}']));
+            pushUpdate();
+            await settled();
+            assert.strictEqual(document.getElementById('trait_hidden'), null);
+            assert.deepStrictEqual(['child', 'lone', 'a', 'b'].map(id => document.getElementById('trait_' + id)?.textContent?.trim()),
+                ['1, 7', '2, 1', '2, 2', '0, 2']);
+            const line = placeholder().querySelector('.st-mio-grid-line')!;
+            assert.strictEqual(window.getComputedStyle(line).height, '1170px');
+            assert.strictEqual(window.getComputedStyle(line.parentElement!).left, '398px');
+        } finally {
+            mio.traits = original;
+            cards[mio.id] = originalCards;
+            pushUpdate();
+            await settled();
+        }
+    });
+
     // Both ends of the warning are marked, and say why on hover.
     it('marks the traits a warning names, with the warning on their tooltip', () => {
         for (const id of ['alpha', 'beta']) {
