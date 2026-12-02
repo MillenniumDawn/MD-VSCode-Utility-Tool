@@ -1,8 +1,14 @@
 Unreleased
 
   Functionality:
+- [ Focus Tree Previewer ] Search for a focus by the translated name on its card or by its ID. Issue #826.
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
+- [ World Map ] The warnings report now lists the files involved, including both definitions when two regions use the same ID. Issue #827.
 - [ Focus Icon Catalog ] Find an icon by its texture filename or path as well as its sprite name. Issue #828.
+
+  Bugfixes:
+- [ Decision Preview ] Selecting Custom GUI alone now shows only tabs with a custom GUI and their decisions. Issue #821.
+- [ GUI Previewer ] Selecting a widget from an included GUI file now opens its definition in that file instead of jumping to the same position in the current file. Issue #822.
 
 v1.1.47
 

@@ -1,7 +1,7 @@
 import { ContainerWindowType } from "../../hoiformat/gui";
 import { HOIPartial, toStringAsSymbolIgnoreCase } from "../../hoiformat/schema";
 import { getSpriteByGfxName } from "../image/imagecache";
-import { htmlEscape } from "../escape";
+import { escapeAttr } from "../escape";
 import { StyleTable, normalizeForStyle } from "../styletable";
 import { ParentInfo, calculateBBox, getHeight, getWidth } from "./common";
 import { RenderContainerWindowOptions, renderContainerWindow } from "./containerwindow";
@@ -118,5 +118,6 @@ export async function renderStandaloneWindow(
 // Names `file` on every element of rendered .gui markup that carries offsets into it, so a click on
 // one opens that file rather than the one the preview shows.
 function withNavigatorFile(html: string, file: string): string {
-	return html.replace(/(\s)start="/g, `$1file="${htmlEscape(file)}" start="`);
+	const attribute = `file="${escapeAttr(file)}" start="`;
+	return html.replace(/(\s)start="/g, (_, space: string) => space + attribute);
 }

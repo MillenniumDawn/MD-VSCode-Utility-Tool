@@ -546,6 +546,15 @@ describe("webview/worldmap/topbar warningsText", function () {
 		assert.strictEqual(text, "World map warnings: \n\n[Province 12] no owner\n[State 3, River x] bad river");
 	});
 
+	it("includes the related paths in order even when no map item is named", function () {
+		const text = warningsText([
+			{ source: [{ type: "state", id: 3 }], text: "duplicate", relatedFiles: ["history/states/New State.txt", "history/states/Old State.txt"] },
+			{ source: [], text: "bad map", relatedFiles: ["map/default.map"] },
+			{ source: [], text: "gap", relatedFiles: [] },
+		]);
+		assert.strictEqual(text, "World map warnings: \n\n[State 3] duplicate (history/states/New State.txt, history/states/Old State.txt)\nbad map (map/default.map)\ngap");
+	});
+
 	it("says so when there are none", function () {
 		assert.strictEqual(warningsText([]), "No warnings.");
 	});

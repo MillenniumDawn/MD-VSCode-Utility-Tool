@@ -542,7 +542,12 @@ describe("webview/worldmap/Loader protocol", function () {
 			window.dispatchEvent(new window.MessageEvent("message", { data }));
 		};
 
+		let updates = 0;
+		const subscription = loader.worldMap$.subscribe(() => updates++);
 		try {
+			send({ command: "continents", data: '["ignored"]' });
+			assert.strictEqual(updates, 0);
+			assert.deepStrictEqual(recordedPosts(), []);
 			send({ command: "provincemapsummary", data: summary });
 			assert.deepStrictEqual(recordedPosts(), [
 				{ command: "requestcountries", start: 0, end: 1 },
@@ -570,6 +575,9 @@ describe("webview/worldmap/Loader protocol", function () {
 				...summary,
 				countries: [{ tag: "BBB", color: 2 }],
 				warnings: [{ text: "updated", source: [], relatedFiles: [] }],
+				continents: ["Europe"],
+				terrains: [{ name: "plains", color: 1, isNaval: false, file: "terrain.txt" }],
+				resources: [{ name: "steel", iconFrame: 1, imageUri: "", file: "resources.txt" }],
 			};
 			const messages = buildWorldMapChangeMessages(
 				{ ...summary, countries: [{ tag: "AAA", color: 1 }] },
@@ -577,15 +585,25 @@ describe("webview/worldmap/Loader protocol", function () {
 			);
 			assert.deepStrictEqual(
 				messages?.map((message) => message.command),
-				["warnings", "countries"],
+				["warnings", "continents", "terrains", "resources", "countries"],
 			);
 			for (const message of messages ?? []) {
 				send(message);
 			}
 
-			assert.strictEqual(loader.worldMap.warnings[0].text, "updated");
+			for (const key of ["warnings", "continents", "terrains", "resources"] as const) {
+				assert.deepStrictEqual(loader.worldMap[key], updated[key]);
+			}
 			assert.strictEqual(loader.worldMap.countries[0].tag, "BBB");
+
+			const before = updates;
+			send({ command: "continents", data: "[" });
+			assert.strictEqual(updates, before + 1);
+			assert.deepStrictEqual(loader.worldMap.continents, ["Europe"]);
+			send({ command: "continents", data: '["Asia"]' });
+			assert.deepStrictEqual(loader.worldMap.continents, ["Asia"]);
 		} finally {
+			subscription.unsubscribe();
 			loader.dispose();
 		}
 	});

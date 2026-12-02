@@ -228,39 +228,12 @@ export class Loader extends Subscriber {
 						this.receiveRequestedData(message);
 						break;
 					case "warnings":
-						if (this.loadingProvinceMap) {
-							try {
-								this.loadingProvinceMap.warnings = JSON.parse(message.data);
-							} catch (e) {
-								console.error(e);
-							}
-							this.loadNext();
-						}
-						break;
 					case "continents":
-						if (this.loadingProvinceMap) {
-							try {
-								this.loadingProvinceMap.continents = JSON.parse(message.data);
-							} catch (e) {
-								console.error(e);
-							}
-							this.loadNext();
-						}
-						break;
 					case "terrains":
-						if (this.loadingProvinceMap) {
-							try {
-								this.loadingProvinceMap.terrains = JSON.parse(message.data);
-							} catch (e) {
-								console.error(e);
-							}
-							this.loadNext();
-						}
-						break;
 					case "resources":
 						if (this.loadingProvinceMap) {
 							try {
-								this.loadingProvinceMap.resources = JSON.parse(message.data);
+								this.loadingProvinceMap[message.command] = JSON.parse(message.data);
 							} catch (e) {
 								console.error(e);
 							}
