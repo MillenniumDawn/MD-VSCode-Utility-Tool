@@ -116,8 +116,8 @@ describe("previewdef/focustree contentbuilder", () => {
 			}
 
 			it(`escapes the label taken from ${name} and leaves its spaces to wrap`, async () => {
-				assert.ok((await label("Two words")).includes("<br/>Two words"));
-				assert.ok((await label(hostile)).includes("<br/>&quot;quoted&quot; &lt;img src=x onerror=1&gt; &lt;/style&gt;"));
+				assert.ok((await label("Two words")).includes('<br/><span class="focus-name">Two words</span>'));
+				assert.ok((await label(hostile)).includes('<br/><span class="focus-name">&quot;quoted&quot; &lt;img src=x onerror=1&gt; &lt;/style&gt;</span>'));
 			});
 
 			it(`gains no element or attribute from a label taken from ${name}`, async () => {

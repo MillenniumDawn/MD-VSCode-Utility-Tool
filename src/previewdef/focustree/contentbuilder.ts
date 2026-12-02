@@ -934,17 +934,15 @@ async function renderFocus(
         await registerFocusIconAndLayerStyles(focus, styleTable, gfxFiles, overlayGfxFiles, titlebarStyles, resolveIcons);
 
     let textContent = htmlEscape(focus.id);
-    if (getFlags().localisationIndex){
-        let localizedText = await getLocalisedTextQuick(focus.id);
-        if (localizedText === focus.id || !localizedText){
-            if (focus.text){
-                localizedText = await getLocalisedTextQuick(focus.text);
-                if (localizedText !== focus.text && localizedText !== undefined){
-                    textContent += `<br/>${escapeAttr(localizedText)}`;
-                }
-            }
-        }else {
-            textContent += `<br/>${escapeAttr(localizedText)}`;
+    if (getFlags().localisationIndex) {
+        let key = focus.id;
+        let name = await getLocalisedTextQuick(key);
+        if ((!name || name === key) && focus.text) {
+            key = focus.text;
+            name = await getLocalisedTextQuick(key);
+        }
+        if (name && name !== key) {
+            textContent += `<br/><span class="focus-name">${escapeAttr(name)}</span>`;
         }
     }
 

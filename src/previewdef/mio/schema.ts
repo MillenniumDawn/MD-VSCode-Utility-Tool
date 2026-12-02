@@ -1,7 +1,8 @@
 import { ConditionComplexExpr, ConditionItem, extractConditionValue } from "../../hoiformat/condition";
 import { Node, Token } from "../../hoiformat/hoiparser";
 import { CustomMap, Enum, HOIPartial, Raw, SchemaDef, convertNodeToJson, emptyMap } from "../../hoiformat/schema";
-import { Warning, randomString } from "../../util/common";
+import { resolveTraitPosition } from "./traitposition";
+import { NumberPosition, Warning, randomString } from "../../util/common";
 import { localize } from "../../util/i18n";
 
 export interface Mio {
@@ -357,42 +358,6 @@ function validateRelativePositionId(traits: Record<string, MioTrait>, warnings: 
     }
 }
 
-// Resolves where a trait is drawn, following relative_position_id the way the preview does. A
-// circular chain is cut the way the preview cuts it: the trait reached a second time counts as 0,0
-// and is not cached, so the trait the chain started from keeps its own offset. The cycle itself is
-// validateRelativePositionId's to report.
-function resolveTraitPosition(
-    trait: MioTrait | undefined,
-    traits: Record<string, MioTrait>,
-    cache: Map<string, { x: number, y: number }>,
-    stack: Set<string> = new Set(),
-): { x: number, y: number } {
-    if (trait === undefined) {
-        return { x: 0, y: 0 };
-    }
-
-    const cached = cache.get(trait.id);
-    if (cached) {
-        return cached;
-    }
-
-    if (stack.has(trait.id)) {
-        return { x: 0, y: 0 };
-    }
-
-    const position = { x: trait.x, y: trait.y };
-    if (trait.relativePositionId !== undefined) {
-        stack.add(trait.id);
-        const relativePosition = resolveTraitPosition(traits[trait.relativePositionId], traits, cache, stack);
-        stack.delete(trait.id);
-        position.x += relativePosition.x;
-        position.y += relativePosition.y;
-    }
-
-    cache.set(trait.id, position);
-    return position;
-}
-
 // Whether this organization decides where a trait is drawn: it defines or overrides the trait, or
 // any trait its relative_position_id chain hangs from. An inherited trait anchored to an overridden
 // one moves with it, so its links are this organization's to check as much as its own traits' are.
@@ -419,9 +384,8 @@ function isRemoved(trait: MioTrait): boolean {
 // organization's to report, so a derived one only checks the links its own traits take part in and
 // the ones it moved by overriding an anchor.
 function validateTraitLinks(traits: Record<string, MioTrait>, mioId: string, warnings: MioWarning[]) {
-    // Resolved up front in the order the preview draws them, which decides where a circular chain
-    // is cut.
-    const positions = new Map<string, { x: number, y: number }>();
+    // Definition order determines where validation cuts a circular chain.
+    const positions: Record<string, NumberPosition> = emptyMap();
     for (const trait of Object.values(traits)) {
         resolveTraitPosition(trait, traits, positions);
     }

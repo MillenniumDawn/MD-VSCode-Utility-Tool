@@ -10,7 +10,8 @@ import { NumberPosition } from "../src/util/common";
 import { GridBoxType } from "../src/hoiformat/gui";
 import { emptyMap, toNumberLike } from "../src/hoiformat/schema";
 import { vscode } from "./util/vscode";
-import { Mio, MioTrait } from "../src/previewdef/mio/schema";
+import type { Mio, MioTrait } from "../src/previewdef/mio/schema";
+import { resolveTraitPosition } from "../src/previewdef/mio/traitposition";
 import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 import { applyExclusiveLinkStyle } from "../src/util/hoi4gui/exclusivelink";
 import { applyWarningMarkers, bindWarningPanelButton, renderWarningList, setWarningMarkersVisible } from "./util/warnings";
@@ -311,38 +312,6 @@ function updateSelectedMio(clearCondition: boolean) {
 
 }
 
-function getTraitPosition(
-    trait: MioTrait | undefined,
-    positionByFocusId: Record<string, NumberPosition>,
-    mio: Mio,
-    traitStack: MioTrait[] = []
-): NumberPosition {
-    if (trait === undefined) {
-        return { x: 0, y: 0 };
-    }
-
-    const cached = positionByFocusId[trait.id];
-    if (cached) {
-        return cached;
-    }
-
-    if (traitStack.includes(trait)) {
-        return { x: 0, y: 0 };
-    }
-
-    let position: NumberPosition = { x: trait.x, y: trait.y };
-    if (trait.relativePositionId !== undefined) {
-        traitStack.push(trait);
-        const relativeFocusPosition = getTraitPosition(mio.traits[trait.relativePositionId], positionByFocusId, mio, traitStack);
-        traitStack.pop();
-        position.x += relativeFocusPosition.x;
-        position.y += relativeFocusPosition.y;
-    }
-
-    positionByFocusId[trait.id] = position;
-    return position;
-}
-
 function traitToGridItem(
     trait: MioTrait,
     mio: Mio,
@@ -390,7 +359,7 @@ function traitToGridItem(
         });
     });
 
-    const position = getTraitPosition(trait, positionByTraitId, mio, []);
+    const position = resolveTraitPosition(trait, mio.traits, positionByTraitId);
 
     return {
         id: trait.id,
