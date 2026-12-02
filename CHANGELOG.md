@@ -3,6 +3,9 @@ Unreleased
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
 
+  Bugfixes:
+- [ GUI Previewer ] Selecting a widget from an included GUI file now opens its definition in that file instead of jumping to the same position in the current file. Issue #822.
+
 v1.1.47
 
 v1.1.46
