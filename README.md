@@ -23,7 +23,7 @@ uses them, focus inlay windows and dynamic focus icons. The preview reports layo
 would render wrong in game — overlapping focuses, misplaced shared focuses, broken relative
 positions — as a clickable list and as red markers on the tree itself. Shift+click a focus to
 isolate its prerequisite lines, tick focuses off as completed to see which branches open up, and
-search a tree by focus id.
+search a tree by focus ID or the translated name on its card.
 
 **Event chains.** An events file becomes a graph of which event fires which, with every arrow
 labelled by its condition, delay and `random_list` weight. `FROM` resolves to the event that

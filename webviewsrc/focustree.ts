@@ -86,7 +86,8 @@ const search = new SearchBox<HTMLDivElement>({
 });
 
 export function matchesFocusSearch(focus: HTMLDivElement, query: string): boolean {
-	return focus.id.toLowerCase().replace(/^focus_/, "").includes(query);
+	return focus.id.toLowerCase().replace(/^focus_/, "").includes(query)
+		|| (focus.querySelector(".focus-name")?.textContent?.toLowerCase().includes(query) ?? false);
 }
 
 // Shift+click a focus to isolate its prerequisite lines. Set up once the shell has loaded.
