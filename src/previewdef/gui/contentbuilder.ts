@@ -21,7 +21,8 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
         debug('Loader session gui', loadedLoaders);
 
         const guiFiles = loadResult.result.guiFiles;
-        const containerWindows = guiFiles.flatMap(g => g.data.guitypes).flatMap(gt => [...gt.containerwindowtype, ...gt.windowtype]);
+        const containerWindows = guiFiles.flatMap(({ file, data }) => data.guitypes.flatMap(gt =>
+            [...gt.containerwindowtype, ...gt.windowtype].map(window => ({ window, file: file === loader.file ? undefined : file }))));
         
         if (containerWindows.length === 0) {
             const baseContent = localize('guipreview.nocontainerwindows', 'No containerwindowtype in gui file.');
@@ -38,7 +39,7 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
                 previewedFileUriScript(uri),
                 // jsonForScript, not JSON.stringify: the map is keyed by window names read from the
                 // workspace, and one containing `</script` would end the inline script.
-                { content: 'window.containerWindowToggles = ' + jsonForScript(makeToggleContainerWindowCheckboxes(containerWindows, styleTable)) + ';' },
+                { content: 'window.containerWindowToggles = ' + jsonForScript(makeToggleContainerWindowCheckboxes(containerWindows.map(cw => cw.window), styleTable)) + ';' },
                 'common.js',
                 'guipreview.js',
             ],
@@ -54,12 +55,12 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
     }
 }
 
-async function renderGuiContainerWindows(containerWindows: HOIPartial<ContainerWindowType>[], styleTable: StyleTable, loadResult: GuiFileLoaderResult): Promise<string> {
+async function renderGuiContainerWindows(containerWindows: { window: HOIPartial<ContainerWindowType>; file?: string }[], styleTable: StyleTable, loadResult: GuiFileLoaderResult): Promise<string> {
     const gfxFiles = loadResult.gfxFiles;
-    const renderedWindows = (await Promise.all(containerWindows.map(cw => renderSingleContainerWindow(cw, styleTable, gfxFiles)))).join('');
+    const renderedWindows = (await Promise.all(containerWindows.map(({ window, file }) => renderSingleContainerWindow(window, styleTable, gfxFiles, file)))).join('');
 
     return `
-    ${renderTopBar(containerWindows.map(cw => cw.name).filter((name): name is string => name !== undefined), styleTable)}
+    ${renderTopBar(containerWindows.map(cw => cw.window.name).filter((name): name is string => name !== undefined), styleTable)}
     <div
     id="dragger"
     class="${styleTable.oneTimeStyle('dragger', () => `
@@ -143,10 +144,11 @@ async function renderSingleContainerWindow(
     containerWindow: HOIPartial<ContainerWindowType>,
     styleTable: StyleTable,
     gfxFiles: string[],
+    file: string | undefined,
 ): Promise<string> {
     // The drawing itself is shared with the decision preview, which renders the window a
     // `scripted_gui` category is replaced by; only the wrapper below is this preview's own.
-    const { html } = await renderStandaloneWindow(containerWindow, styleTable, gfxFiles);
+    const { html } = await renderStandaloneWindow(containerWindow, styleTable, gfxFiles, { file });
 
     return `<div
         id="containerwindow_${escapeAttr(containerWindow.name ?? '')}"
