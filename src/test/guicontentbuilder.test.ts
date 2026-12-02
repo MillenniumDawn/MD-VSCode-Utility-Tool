@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { JSDOM } from "jsdom";
 import * as vscode from "vscode";
 import { renderGuiFile } from "../previewdef/gui/contentbuilder";
 import { toNumberLike } from "../hoiformat/schema";
@@ -90,9 +91,7 @@ describe("previewdef/gui contentbuilder", () => {
 		assert.ok(html.includes('<option value="containerwindow_b">b</option>'));
 	});
 
-	it("escapes a window name that would otherwise end the inline script", async () => {
-		// The parser accepts quoted identifiers, so a window name is workspace text. The HTML parser
-		// ends the script at the first `</script`, whatever the JavaScript around it means.
+	it("preserves a literal window name without turning it into markup", async () => {
 		const hostileName = "win_</script><img src=x>";
 		const html = await renderGuiFile(
 			loaderWithWindows([minimalWindow(hostileName)]),
@@ -100,11 +99,9 @@ describe("previewdef/gui contentbuilder", () => {
 			webview,
 		);
 
-		const script = /window\.containerWindowToggles = (.*?);<\/script>/s.exec(html);
-		assert.ok(script, "expected the toggles payload script");
-		assert.ok(!script![1]!.includes("</script"), script![1]!);
-		const toggles = JSON.parse(script![1]!);
-		assert.strictEqual(toggles[hostileName].name, hostileName);
+		const page = JSDOM.fragment(html);
+		assert.strictEqual(page.querySelector("img"), null);
+		assert.strictEqual(page.querySelector("[data-window-name]")?.getAttribute("data-window-name"), hostileName);
 	});
 
 	it("escapes a window name carrying quotes and angle brackets in the selector and window id", async () => {
