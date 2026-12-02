@@ -1,5 +1,4 @@
 import { applyIconState } from "../src/previewdef/toolbaricons";
-import { normalizeForStyle } from "../src/util/styletable";
 import { Checkbox } from "./util/checkbox";
 import { feLocalize } from "./util/i18n";
 import {
@@ -29,12 +28,6 @@ function folderChange(folder: string) {
 	setupContainerWindowToggles(folder);
 }
 
-// Toggle ids nest by appending "_" + name, so a bare prefix test would take
-// sibling "battle" for an ancestor of "battleplan".
-function isSelfOrDescendant(id: string, ancestorId: string): boolean {
-	return id === ancestorId || id.startsWith(ancestorId + "_");
-}
-
 function setupContainerWindowToggles(folder: string) {
 	existingCheckboxes.forEach((checkbox) => checkbox.dispose());
 	existingCheckboxes.length = 0;
@@ -44,93 +37,55 @@ function setupContainerWindowToggles(folder: string) {
 	const toggleVisibilityContentInner = document.getElementById(
 		"toggleVisibilityContentInner",
 	) as HTMLDivElement;
-	const containerWindowName = folder.replace("containerwindow_", "");
-	toggleVisibilityContentInner.innerHTML =
-		(window as any).containerWindowToggles[containerWindowName]?.content ?? "";
-	const checkboxes = document.getElementsByClassName(
-		"toggleContainerWindowCheckbox",
-	);
+	toggleVisibilityContentInner.replaceChildren();
+	const root = document.getElementById(folder)?.firstElementChild;
+	const windows = Array.from(root?.querySelectorAll<HTMLElement>("[data-window-name]") ?? []);
 
 	const toggleVisibility = document.getElementById(
 		"toggleVisibility",
 	) as HTMLButtonElement;
-	toggleVisibility.disabled = toggleVisibilityContentInner.innerHTML === "";
+	toggleVisibility.disabled = windows.length === 0;
 	if (toggleVisibility.disabled) {
 		toggleVisibilityContentVisible = false;
 		refreshToggleVisibilityContent();
 		setState({ toggleVisibilityContentVisible });
 	}
 
-	const relatedContainerWindow: Record<string, HTMLElement | null> = {};
-	for (let i = 0; i < checkboxes.length; i++) {
-		const input = checkboxes.item(i) as HTMLInputElement;
-		let selector =
-			".containerwindow_" + normalizeForStyle(containerWindowName) + " ";
-		for (let j = 0; j <= i; j++) {
-			const anotherInput = checkboxes.item(j) as HTMLInputElement;
-			if (isSelfOrDescendant(input.id, anotherInput.id)) {
-				selector =
-					selector +
-					".childcontainerwindow_" +
-					normalizeForStyle(
-						anotherInput.attributes.getNamedItem("containerWindowName")
-							?.value ?? "",
-					) +
-					" ";
-			}
-		}
-		relatedContainerWindow[input.id] = document.querySelector(selector);
-	}
+	const controls = new Map<HTMLElement, { key: string; depth: number; checkbox: Checkbox }>();
+	const occurrences = new Map<string, number>();
+	for (const win of windows) {
+		const ancestor = win.parentElement?.closest<HTMLElement>("[data-window-name]");
+		const parent = ancestor ? controls.get(ancestor) : undefined;
+		const depth = parent ? parent.depth + 1 : 0;
+		const name = win.dataset.windowName ?? "";
+		// Only the saved state needs a key. Same-named siblings need separate occurrences.
+		const path = `${parent?.key ?? ""}/${encodeURIComponent(name)}`;
+		const occurrence = occurrences.get(path) ?? 0;
+		occurrences.set(path, occurrence + 1);
+		const key = `${path}:${occurrence}`;
 
-	for (let i = 0; i < checkboxes.length; i++) {
-		const input = checkboxes.item(i) as HTMLInputElement;
-		input.checked = containerWindowVisibilities[input.id] !== false;
-
-		const containerWindow = relatedContainerWindow[input.id];
-		if (containerWindow) {
-			containerWindow.style.display = input.checked ? "block" : "none";
-		}
-
-		const checkbox = new Checkbox(
-			input,
-			input.attributes.getNamedItem("containerWindowName")?.value ?? "",
-		);
+		const row = document.createElement("div");
+		row.style.paddingLeft = `${depth * 20}px`;
+		const input = document.createElement("input");
+		input.type = "checkbox";
+		input.checked = containerWindowVisibilities[key] !== false;
+		win.style.display = input.checked ? "block" : "none";
+		row.append(input);
+		toggleVisibilityContentInner.append(row);
+		const checkbox = new Checkbox(input, name);
 		existingCheckboxes.push(checkbox);
+		controls.set(win, { key, depth, checkbox });
 
 		input.addEventListener("change", () => {
-			containerWindowVisibilities[input.id] = input.checked;
-			if (input.checked) {
-				for (let i = 0; i < checkboxes.length; i++) {
-					const anotherInput = checkboxes.item(i) as HTMLInputElement;
-					if (
-						anotherInput !== input &&
-						(isSelfOrDescendant(anotherInput.id, input.id) ||
-							isSelfOrDescendant(input.id, anotherInput.id))
-					) {
-						anotherInput.checked = true;
-						containerWindowVisibilities[anotherInput.id] = true;
-					}
-				}
-			} else {
-				for (let i = 0; i < checkboxes.length; i++) {
-					const anotherInput = checkboxes.item(i) as HTMLInputElement;
-					if (
-						anotherInput !== input &&
-						isSelfOrDescendant(anotherInput.id, input.id)
-					) {
-						anotherInput.checked = false;
-						containerWindowVisibilities[anotherInput.id] = false;
-					}
+			for (const [other, control] of controls) {
+				if (win.contains(other) || (input.checked && other.contains(win))) {
+					control.checkbox.input.checked = input.checked;
+					control.checkbox.syncAriaChecked();
+					other.style.display = input.checked ? "block" : "none";
+					containerWindowVisibilities[control.key] = input.checked;
 				}
 			}
 			setState({ containerWindowVisibilities });
-			for (let i = 0; i < checkboxes.length; i++) {
-				const input = checkboxes.item(i) as HTMLInputElement;
-				const containerWindow = relatedContainerWindow[input.id];
-				if (containerWindow) {
-					containerWindow.style.display = input.checked ? "block" : "none";
-				}
-			}
 		});
 	}
 }

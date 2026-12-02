@@ -6,6 +6,7 @@ Unreleased
   Bugfixes:
 - [ Decision Preview ] Selecting Custom GUI alone now shows only tabs with a custom GUI and their decisions. Issue #821.
 - [ GUI Previewer ] Selecting a widget from an included GUI file now opens its definition in that file instead of jumping to the same position in the current file. Issue #822.
+- [ GUI Previewer ] Hiding a child window no longer hides unrelated siblings with the same name or a shared prefix. Issue #823.
 
 v1.1.47
 
