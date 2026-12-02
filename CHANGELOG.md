@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
+- [ Focus Icon Catalog ] Find an icon by its texture filename or path as well as its sprite name. Issue #828.
 
 v1.1.47
 

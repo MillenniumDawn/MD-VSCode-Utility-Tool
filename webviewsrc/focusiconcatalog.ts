@@ -89,7 +89,7 @@ export function matches(icon: CatalogIcon, filters: Filters): boolean {
 		return false;
 	}
 	const search = filters.search.trim().toLowerCase();
-	return search === "" || icon.name.toLowerCase().includes(search);
+	return search === "" || icon.name.toLowerCase().includes(search) || icon.texture.toLowerCase().includes(search.replace(/\\+/g, "/"));
 }
 
 function applyFilters(): void {
