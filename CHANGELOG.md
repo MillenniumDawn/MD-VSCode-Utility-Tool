@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ Mod Tools ] Removed the Run Mod Tool command and the Mod tools settings page. No mod ever shipped a tool, so the command never had anything to run. Issue #667.
+- [ World Map ] The warnings report now lists the files involved, including both definitions when two regions use the same ID. Issue #827.
 
 v1.1.47
 
