@@ -1,11 +1,107 @@
 import * as assert from "assert";
 
-const { changelogSince, decideAction } = require("../../../../../scripts/close-fixed-issues.ts");
+const {
+	changelogSince,
+	decideAction,
+	run,
+	outdatedVersionLabel,
+} = require("../../../../../scripts/close-fixed-issues.ts");
 
 function section(version: string, length: number) {
 	const heading = `v${version}`;
 	return `${heading}\n${"x".repeat(length - heading.length - 1)}`;
 }
+
+type TestIssue = {
+	number: number;
+	title: string;
+	body: string;
+	state: string;
+	comments: { body: string }[];
+	labels: { name: string }[];
+	stateEventCount: number;
+};
+
+function reportIssue(overrides: Partial<TestIssue> = {}): TestIssue {
+	return {
+		number: 817,
+		title: "Broken report",
+		body: "### Extension version\n1.1.0\n\nOriginal details",
+		state: "OPEN",
+		comments: [],
+		labels: [{ name: outdatedVersionLabel }],
+		stateEventCount: 2,
+		...overrides,
+	};
+}
+
+async function decideDuringRun(update: (issue: ReturnType<typeof reportIssue>) => ReturnType<typeof reportIssue> | undefined) {
+	const initial = reportIssue();
+	let finalIssue: ReturnType<typeof reportIssue> | undefined = initial;
+	let issueReads = 0;
+	let releaseJudge!: () => void;
+	let closeCalls = 0;
+	const previousKey = process.env.OPENROUTER_API_KEY;
+	const previousRepo = process.env.GITHUB_REPOSITORY;
+	process.env.OPENROUTER_API_KEY = "test-key";
+	process.env.GITHUB_REPOSITORY = "owner/repo";
+	try {
+		const running = run({ budgetMs: 10_000 }, {
+			listOpenIssueNumbers: () => [817],
+			issueDetails: () => ++issueReads === 1 ? initial : finalIssue,
+			judge: async () => {
+				await new Promise<void>((resolve) => { releaseJudge = resolve; });
+				return { verdict: "fixed", version: "1.1.1", reasoning: "Evidence matches." };
+			},
+			closeIssue: () => { closeCalls++; },
+			changelogText: "v1.1.1\n  Bugfixes:\n- Fixed the reported problem.",
+		});
+		finalIssue = update(initial);
+		releaseJudge();
+		await running;
+		return { closeCalls, issueReads };
+	} finally {
+		if (previousKey === undefined) {
+			delete process.env.OPENROUTER_API_KEY;
+		} else {
+			process.env.OPENROUTER_API_KEY = previousKey;
+		}
+		if (previousRepo === undefined) {
+			delete process.env.GITHUB_REPOSITORY;
+		} else {
+			process.env.GITHUB_REPOSITORY = previousRepo;
+		}
+	}
+}
+
+describe("close-fixed-issues revalidation", () => {
+	it("does not close when the report content changes while the judge is pending", async () => {
+		const result = await decideDuringRun((issue) => ({ ...issue, body: `${issue.body} edited` }));
+		assert.strictEqual(result.closeCalls, 0);
+		assert.strictEqual(result.issueReads, 2);
+	});
+
+	it("does not close when the outdated-version label is removed", async () => {
+		const result = await decideDuringRun((issue) => ({ ...issue, labels: [] }));
+		assert.strictEqual(result.closeCalls, 0);
+	});
+
+	it("detects a close and reopen during judging even when the final state is open", async () => {
+		const result = await decideDuringRun((issue) => ({ ...issue, stateEventCount: issue.stateEventCount + 2 }));
+		assert.strictEqual(result.closeCalls, 0);
+	});
+
+	it("closes unchanged eligible report once after a fresh read", async () => {
+		const result = await decideDuringRun((issue) => issue);
+		assert.strictEqual(result.closeCalls, 1);
+		assert.strictEqual(result.issueReads, 2);
+	});
+
+	it("fails closed when the fresh read fails", async () => {
+		const result = await decideDuringRun(() => undefined);
+		assert.strictEqual(result.closeCalls, 0);
+	});
+});
 
 describe("close-fixed-issues changelog evidence limit", () => {
 	it("includes complete sections below and exactly at the limit, counting separators", () => {

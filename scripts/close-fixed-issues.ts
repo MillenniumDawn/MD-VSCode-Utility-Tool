@@ -22,7 +22,22 @@ import { parseFlags } from './lib/flags.ts';
 import { gh } from './lib/github.ts';
 import { createBudget, messageContent, post, request, withRateLimitRetry } from './lib/openrouter.ts';
 
-interface Issue { number: number; title: string; body?: string; state: string; comments: { body: string }[]; labels: PullRequest['labels'] }
+interface Issue {
+	number: number;
+	title: string;
+	body?: string;
+	state: string;
+	comments: { body: string }[];
+	labels: PullRequest['labels'];
+	stateEventCount?: number;
+}
+type RunDependencies = {
+	listOpenIssueNumbers?: typeof listOpenIssueNumbers;
+	issueDetails?: typeof issueDetails;
+	judge?: typeof judge;
+	closeIssue?: typeof closeIssue;
+	changelogText?: string;
+};
 type Report = Pick<Issue, 'number' | 'title' | 'body'> & { reportedVersion: string; changesText: string };
 interface Verdict { verdict: string; reasoning: string; version: string }
 
@@ -198,12 +213,26 @@ function listOpenIssueNumbers(repo: string): number[] {
 
 function issueDetails(repo: string, number: number): Issue | undefined {
 	try {
-		return JSON.parse(gh([
+		const issue = JSON.parse(gh([
 			'issue', 'view', String(number), '--repo', repo,
 			'--json', 'number,title,body,comments,labels,state',
 		]));
+		const [owner, name] = repo.split('/');
+		if (!owner || !name) {
+			throw new Error('repository must be owner/name');
+		}
+		// Fetch at most one event while using the total count to detect any intervening state changes.
+		const timeline = JSON.parse(gh([
+			'api', 'graphql', '-f', 'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){timelineItems(first:1,itemTypes:[CLOSED_EVENT,REOPENED_EVENT]){totalCount}}}}',
+			'-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`,
+		]));
+		const stateEventCount = timeline?.data?.repository?.issue?.timelineItems?.totalCount;
+		if (!Number.isInteger(stateEventCount) || stateEventCount < 0) {
+			throw new Error('timeline state-event count was unavailable');
+		}
+		return { ...issue, stateEventCount };
 	} catch (error) {
-		warn(`Issue #${number}: could not read it (${error instanceof Error ? error.message : error}); skipping.`);
+		warn(`Issue #${number}: could not read it and its state history (${error instanceof Error ? error.message : error}); skipping.`);
 		return undefined;
 	}
 }
@@ -212,7 +241,23 @@ function closeIssue(repo: string, number: number, comment: string) {
 	gh(['issue', 'close', String(number), '--repo', repo, '--comment', comment]);
 }
 
-async function run(options: { budgetMs?: number; dryRun?: boolean }) {
+function stillEligible(initial: Issue, latest: Issue, reportedVersion: string) {
+	return Number.isInteger(initial.stateEventCount) && initial.stateEventCount === latest.stateEventCount
+		&& initial.number === latest.number
+		&& latest.state === 'OPEN'
+		&& initial.state === 'OPEN'
+		&& initial.title === latest.title
+		&& String(initial.body ?? '') === String(latest.body ?? '')
+		&& extractReportedVersion(latest.body) === reportedVersion
+		&& hasLabel(latest.labels, outdatedVersionLabel)
+		&& !alreadyHandled(latest.comments);
+}
+
+async function run(options: { budgetMs?: number; dryRun?: boolean }, dependencies: RunDependencies = {}) {
+	const getIssue = dependencies.issueDetails ?? issueDetails;
+	const listIssues = dependencies.listOpenIssueNumbers ?? listOpenIssueNumbers;
+	const judgeIssue = dependencies.judge ?? judge;
+	const close = dependencies.closeIssue ?? closeIssue;
 	const key = process.env.OPENROUTER_API_KEY?.trim() ?? '';
 	if (!key) {
 		notice('No OPENROUTER_API_KEY is set, so no outdated-version issue is checked.');
@@ -226,11 +271,12 @@ async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 	}
 
 	const changelogPath = path.join(process.cwd(), 'CHANGELOG.md');
-	const changelogText = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '';
+	const changelogText = dependencies.changelogText
+		?? (fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '');
 
 	const budget = createBudget(options.budgetMs);
 	let closed = 0;
-	for (const number of listOpenIssueNumbers(repo)) {
+	for (const number of listIssues(repo)) {
 		if (budget.signal.aborted || budget.remaining() <= 0) {
 			notice('The outdated-issue check used up its model budget; remaining issues stay open.');
 			break;
@@ -240,7 +286,7 @@ async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 			break;
 		}
 
-		const issue = issueDetails(repo, number);
+		const issue = getIssue(repo, number);
 		if (!issue || issue.state !== 'OPEN' || !hasLabel(issue.labels, outdatedVersionLabel)) {
 			continue;
 		}
@@ -262,7 +308,7 @@ async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 
 		let verdict;
 		try {
-			verdict = await judge(
+			verdict = await judgeIssue(
 				{ number, title: issue.title, body: issue.body, reportedVersion, changesText: changes.text }, key, budget);
 		} catch (error) {
 			warn(`Issue #${number}: could not reach the model (${error instanceof Error ? error.message : error}); leaving it open.`);
@@ -276,12 +322,19 @@ async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 			continue;
 		}
 
+		// Re-read immediately before closing; GitHub offers no atomic compare-and-close operation.
+		const latest = getIssue(repo, number);
+		if (!latest || !stillEligible(issue, latest, reportedVersion)) {
+			notice(`Issue #${number}: changed while being checked; leaving it open.`);
+			continue;
+		}
+
 		if (options.dryRun) {
 			notice(`Issue #${number}: would close as fixed by v${action.version} (--dry-run, not closing).`);
 			continue;
 		}
 
-		closeIssue(repo, number, commentFor(action.version));
+		close(repo, number, commentFor(action.version));
 		notice(`Issue #${number}: closed as fixed by v${action.version}.`);
 		closed++;
 	}
