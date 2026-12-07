@@ -2710,7 +2710,9 @@ describe('scripts/close-fixed-issues', function () {
             }
         });
 
-        function issues(commands: string[][]) {
+        function issues(commands: string[][], timelineResponse: unknown = {
+            data: { repository: { issue: { timelineItems: { totalCount: 2 } } } },
+        }) {
             mock.method(require('child_process'), 'execFileSync', (command: string, args: string[]) => {
                 assert.strictEqual(command, 'gh');
                 commands.push(args);
@@ -2720,6 +2722,14 @@ describe('scripts/close-fixed-issues', function () {
                 if (args[1] === 'view') {
                     return JSON.stringify({ number: Number(args[2]), title: 'A bug', body: '### Extension version\n\n1.1.23',
                         state: 'OPEN', labels: ['outdated version'], comments: [] });
+                }
+                if (args[1] === 'graphql') {
+                    assert.strictEqual(args[0], 'api');
+                    assert.strictEqual(args[2], '-f');
+                    assert.match(args[3], /timelineItems\(first:1,itemTypes:\[CLOSED_EVENT,REOPENED_EVENT\]\)\{totalCount\}/);
+                    assert.deepStrictEqual(args.slice(4, 9), ['-F', 'owner=a', '-F', 'name=b', '-F']);
+                    assert.match(args[9], /^number=[12]$/);
+                    return JSON.stringify(timelineResponse);
                 }
                 if (args[1] === 'close') {
                     return '';
@@ -2742,7 +2752,9 @@ describe('scripts/close-fixed-issues', function () {
             }) as unknown as typeof globalThis.fetch;
             await closeFixedIssues.run({ dryRun: false, budgetMs: 50 });
             assert.strictEqual(calls, 1);
-            assert.deepStrictEqual(commands.map((args) => args.slice(0, 3)), [['issue', 'list', '--repo'], ['issue', 'view', '1']]);
+            assert.deepStrictEqual(commands.map((args) => args.slice(0, 3)), [
+                ['issue', 'list', '--repo'], ['issue', 'view', '1'], ['api', 'graphql', '-f'],
+            ]);
         });
 
         it('leaves reports open after a deadline abort instead of guessing a verdict', async function () {
@@ -2754,7 +2766,23 @@ describe('scripts/close-fixed-issues', function () {
                 });
             }) as unknown as typeof globalThis.fetch;
             await closeFixedIssues.run({ dryRun: false, budgetMs: 50 });
-            assert.deepStrictEqual(commands.map((args) => args.slice(0, 3)), [['issue', 'list', '--repo'], ['issue', 'view', '1']]);
+            assert.deepStrictEqual(commands.map((args) => args.slice(0, 3)), [
+                ['issue', 'list', '--repo'], ['issue', 'view', '1'], ['api', 'graphql', '-f'],
+            ]);
+        });
+
+        it('fails closed when the bounded GraphQL state-history response is malformed', async function () {
+            const commands: string[][] = [];
+            issues(commands, { data: { repository: { issue: { timelineItems: {} } } } });
+            let calls = 0;
+            globalThis.fetch = (async () => {
+                calls++;
+                return { ok: true, json: async () => ({ choices: [] }) };
+            }) as unknown as typeof globalThis.fetch;
+            await closeFixedIssues.run({ dryRun: false });
+            assert.strictEqual(calls, 0);
+            assert.strictEqual(commands.filter((args) => args[1] === 'close').length, 0);
+            assert.strictEqual(commands.filter((args) => args[1] === 'graphql').length, 2);
         });
 
         it('keeps dry-run behavior and closes only a fixed verdict naming a shipped version', async function () {
