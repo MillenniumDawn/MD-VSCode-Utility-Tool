@@ -19,22 +19,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
+import { sharedWebviewChunk, webviewEntryFiles } from "./webview-entries.ts";
 
 const staticDir = path.resolve(import.meta.dirname, "..", "static");
-
-// The shared chunk every preview's html loads before its own script. Not an entry itself.
-const sharedChunk = "common.js";
 
 type EvaluationResult =
 	| { kind: "reference-error"; message: string }
 	| { kind: "other-error"; name: string };
-
-function entryBundles(directory = staticDir) {
-	return fs
-		.readdirSync(directory)
-		.filter((name) => name.endsWith(".js") && name !== sharedChunk)
-		.sort();
-}
 
 function evaluate(name: string, directory = staticDir): EvaluationResult | undefined {
 	const dom = new JSDOM("<!DOCTYPE html><body></body>", {
@@ -50,9 +41,11 @@ function evaluate(name: string, directory = staticDir): EvaluationResult | undef
 	});
 	window.__i18ntable = {};
 
+	const sharedScript = fs.readFileSync(path.join(directory, sharedWebviewChunk), "utf8");
+	const entryScript = fs.readFileSync(path.join(directory, name), "utf8");
 	try {
-		window.eval(fs.readFileSync(path.join(directory, sharedChunk), "utf8"));
-		window.eval(fs.readFileSync(path.join(directory, name), "utf8"));
+		window.eval(sharedScript);
+		window.eval(entryScript);
 		return undefined;
 	} catch (error) {
 		if (error instanceof window.ReferenceError) {
@@ -77,9 +70,20 @@ function main(directory = staticDir) {
 		return 1;
 	}
 
-	const bundles = entryBundles(directory);
-	if (bundles.length === 0) {
-		console.error(`No entry bundles in ${directory}. Run: npm run webpack`);
+	const bundles = [...webviewEntryFiles].sort();
+	const requiredFiles = [sharedWebviewChunk, ...bundles];
+	const invalidFiles = requiredFiles.filter((name) => {
+		try {
+			return !fs.statSync(path.join(directory, name)).isFile();
+		} catch {
+			return true;
+		}
+	});
+	if (invalidFiles.length > 0) {
+		console.error(
+			`Missing or invalid required webview file(s) in ${directory}: ${invalidFiles.join(", ")}. ` +
+				"Run: npm run webpack",
+		);
 		return 1;
 	}
 
