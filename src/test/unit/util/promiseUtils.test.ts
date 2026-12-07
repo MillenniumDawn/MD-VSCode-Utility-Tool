@@ -40,10 +40,15 @@ describe("util/promiseUtils", () => {
 			assert.deepStrictEqual(target, ["a.txt", "b.txt", "c.txt"]);
 		});
 
-		it("reports a listing that fails and keeps what is already there", async () => {
+		it("reports an actual listing failure exactly once and keeps what is already there", async () => {
 			const target = ["a.txt"];
 			const reported: string[] = [];
-			await appendEntriesWithErrorLogging(target, async () => Promise.reject(new Error("no such folder")), "Listing", (m) => reported.push(m));
+			let readAttempts = 0;
+			await appendEntriesWithErrorLogging(target, async () => {
+				readAttempts++;
+				throw new Error("no such folder");
+			}, "Listing", (m) => reported.push(m));
+			assert.strictEqual(readAttempts, 1);
 			assert.deepStrictEqual([target, reported], [["a.txt"], ["Listing: Error: no such folder"]]);
 		});
 	});

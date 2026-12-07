@@ -953,9 +953,12 @@ async function listFilesFromModOrHOI4Impl(
 				(message: string) => error(message),
 			),
 		dlcZip: async (zip, _zipUri, normalizedPath) => {
-			result.push(
-				...zip.listDir(normalizedPath, options?.recursively ?? false),
-			);
+			for (const entry of zip.listDir(
+				normalizedPath,
+				options?.recursively ?? false,
+			)) {
+				result.push(entry);
+			}
 		},
 	});
 
@@ -1005,7 +1008,9 @@ export async function listFileEntriesFromModOrHOI4(
 	await visitFileSources(relativePath, options, {
 		directory: async (dir, listFailureMessage) => {
 			try {
-				result.push(...(await listDirectoryEntries(dir, recursively, token)));
+				for (const entry of await listDirectoryEntries(dir, recursively, token)) {
+					result.push(entry);
+				}
 			} catch (cause) {
 				if (cause instanceof CancelledError) {
 					throw cause;
