@@ -24,7 +24,9 @@ export async function appendEntriesWithErrorLogging(
 	reportError: ErrorReporter,
 ): Promise<void> {
 	try {
-		target.push(...(await listEntries()));
+		for (const entry of await listEntries()) {
+			target.push(entry);
+		}
 	} catch (cause) {
 		reportError(formatLogMessage(context, cause));
 	}
