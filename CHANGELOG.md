@@ -2,6 +2,9 @@ Unreleased
 
 v1.1.49
 
+  Bugfixes:
+- [ World Map ] Railway warnings now point to the correct railway when a province is missing or disconnected. Issue #814.
+
 v1.1.48
 
   Functionality:

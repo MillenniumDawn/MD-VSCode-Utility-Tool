@@ -74,12 +74,12 @@ async function loadRailway(provinces: (Province | null | undefined)[], file: str
 }
 
 function validateRailways(provinces: (Province | null | undefined)[], file: string, railways: Railway[], warnings: WorldMapWarning[]): void {
-    railways.forEach(railway => {
+    railways.forEach((railway, railwayIndex) => {
         railway.provinces.forEach((provinceId, index) => {
             const province = provinces[provinceId];
             if (!province) {
                 warnings.push({
-                    source: [{ type: 'railway', id: index }, { type: 'province', id: provinceId, color: 0 }],
+                    source: [{ type: 'railway', id: railwayIndex }, { type: 'province', id: provinceId, color: 0 }],
                     text: localize('worldmap.warnings.provincenotexist', 'Province with id {0} doesn\'t exist.', provinceId),
                     relatedFiles: [file],
                 });
@@ -91,7 +91,7 @@ function validateRailways(provinces: (Province | null | undefined)[], file: stri
                 const hasEdge = province.edges.filter(e => e.to === lastProvinceId && e.type !== 'impassable').length > 0;
                 if (!hasEdge) {
                     warnings.push({
-                        source: [{ type: 'railway', id: index }, { type: 'province', id: provinceId, color: 0 }, { type: 'province', id: lastProvinceId, color: 0 }],
+                        source: [{ type: 'railway', id: railwayIndex }, { type: 'province', id: provinceId, color: 0 }, { type: 'province', id: lastProvinceId, color: 0 }],
                         text: localize('worldmap.warnings.provincenotadjacent', 'Province {0}, {1} are not adjacent.', provinceId, lastProvinceId),
                         relatedFiles: [file],
                     });
