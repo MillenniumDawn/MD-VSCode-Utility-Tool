@@ -54,12 +54,46 @@ function parseLcov(text: string, root = repoRoot) {
 
 // Map of repo-relative path -> Set of line numbers the diff added or rewrote, read from a
 // `--unified=0` diff. Removed lines have no line to cover; a deleted file has no `+++ b/` path.
+function decodeDiffPath(value: string) {
+	if (!value.startsWith('"')) {
+		return value;
+	}
+	const body = value.slice(1, -1);
+	const bytes: number[] = [];
+	for (let index = 0; index < body.length; index++) {
+		if (body[index] === '\\') {
+			const escape = /^(?:([0-7]{1,3})|(a|b|t|n|v|f|r|"|\\))/.exec(body.slice(index + 1));
+			if (escape !== null) {
+				if (escape[1] !== undefined) {
+					bytes.push(Number.parseInt(escape[1], 8));
+				} else {
+					const decoded = ({ a: '\x07', t: '\t', n: '\n', r: '\r', b: '\b', f: '\f', v: '\v', '"': '"', '\\': '\\' } as Record<string, string>)[escape[2]];
+					bytes.push(...Buffer.from(decoded, 'utf8'));
+				}
+				index += escape[0].length;
+				continue;
+			}
+		}
+		const codePoint = body.codePointAt(index)!;
+		const character = String.fromCodePoint(codePoint);
+		bytes.push(...Buffer.from(character, 'utf8'));
+		index += character.length - 1;
+	}
+	return Buffer.from(bytes).toString('utf8');
+}
+
 function changedLines(diffText: string) {
 	const changed = new Map<string, Set<number>>();
 	let current: Set<number> | null = null;
+	let inHunk = false;
 	for (const line of diffText.split(/\r?\n/)) {
-		if (line.startsWith('+++ ')) {
-			const target = line.slice(4).trim();
+		if (line.startsWith('diff --git ')) {
+			current = null;
+			inHunk = false;
+			continue;
+		}
+		if (!inHunk && line.startsWith('+++ ')) {
+			const target = decodeDiffPath(line.slice(4).replace(/\t.*$/, ''));
 			current = target.startsWith('b/') ? new Set() : null;
 			if (current !== null) {
 				changed.set(target.slice(2), current);
@@ -70,6 +104,7 @@ function changedLines(diffText: string) {
 		if (hunk === null || current === null) {
 			continue;
 		}
+		inHunk = true;
 		const start = Number(hunk[1]);
 		const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
 		for (let n = start; n < start + count; n++) {
@@ -124,6 +159,14 @@ function parseArgs(argv: string[]) {
 	return { ...defaults, ...flags };
 }
 
+function gitDiff(base: string, cwd: string, paths: string[]) {
+	return execFileSync(
+		'git',
+		['diff', '--unified=0', '--no-color', '--diff-filter=AMR', base, '--', ...paths],
+		{ cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+	);
+}
+
 function main(argv: string[]) {
 	const options = parseArgs(argv);
 	const lcovPath = path.resolve(repoRoot, options.lcov);
@@ -131,11 +174,7 @@ function main(argv: string[]) {
 		throw new Error(`No coverage report at ${lcovPath}; run \`npm run test:coverage\` first.`);
 	}
 	const coverage = parseLcov(fs.readFileSync(lcovPath, 'utf8'));
-	const diff = execFileSync(
-		'git',
-		['diff', '--unified=0', '--no-color', '--diff-filter=AM', options.base, '--', 'src', 'webviewsrc'],
-		{ cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-	);
+	const diff = gitDiff(options.base, repoRoot, ['src', 'webviewsrc']);
 	const result = evaluate(coverage, changedLines(diff), options.min);
 
 	for (const { file, line } of result.uncovered) {
@@ -152,7 +191,7 @@ function main(argv: string[]) {
 	return result.pass ? 0 : 1;
 }
 
-export { parseLcov, changedLines, evaluate, parseArgs };
+export { parseLcov, changedLines, evaluate, parseArgs, gitDiff };
 
 if (process.argv[1] === import.meta.filename) {
 	try {
