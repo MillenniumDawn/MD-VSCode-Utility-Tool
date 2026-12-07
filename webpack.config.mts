@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import CopyWebpackPlugin from 'copy-webpack-plugin';
 import TerserPlugin from 'terser-webpack-plugin';
 import webpack, { type Configuration } from 'webpack';
+import { webviewEntries } from './scripts/webview-entries.ts';
 
 const require = createRequire(import.meta.url);
 const __dirname = import.meta.dirname;
@@ -185,20 +186,7 @@ const mainWebConfig: Configuration = {
 const webviewJsConfig: Configuration = {
   target: "web",
 
-  entry: {
-    focustree: './webviewsrc/focustree.ts',
-    gfx: './webviewsrc/gfx.ts',
-    techtree: './webviewsrc/techtree.ts',
-    worldmap: './webviewsrc/worldmap/index.ts',
-    eventtree: './webviewsrc/eventtree.ts',
-    guipreview: './webviewsrc/guipreview.ts',
-    miopreview: './webviewsrc/miopreview.ts',
-    ideapreview: './webviewsrc/ideapreview.ts',
-    decisiontree: './webviewsrc/decisiontree.ts',
-    characterpreview: './webviewsrc/characterpreview.ts',
-    boppreview: './webviewsrc/boppreview.ts',
-    focusiconcatalog: './webviewsrc/focusiconcatalog.ts',
-  },
+  entry: webviewEntries,
   
   output: {
     path: path.resolve(__dirname, 'static'),
