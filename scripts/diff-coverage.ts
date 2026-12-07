@@ -39,11 +39,12 @@ function parseLcov(text: string, root = repoRoot) {
 	let current: Map<number, number> | null = null;
 	for (const line of text.split(/\r?\n/)) {
 		if (line.startsWith('SF:')) {
-			current = new Map();
-			coverage.set(repoRelative(line.slice(3).trim(), root), current);
+			const file = repoRelative(line.slice(3).trim(), root);
+			current = coverage.get(file) ?? new Map();
+			coverage.set(file, current);
 		} else if (line.startsWith('DA:') && current !== null) {
-			const [lineNumber, hits] = line.slice(3).split(',');
-			current.set(Number(lineNumber), Number(hits));
+			const [lineNumber, hits] = line.slice(3).split(',').map(Number);
+			current.set(lineNumber, Math.max(current.get(lineNumber) ?? 0, hits));
 		} else if (line === 'end_of_record') {
 			current = null;
 		}
