@@ -1,6 +1,7 @@
 Unreleased
 
   Bugfixes:
+- [ Localisation ] Invalid host locale configuration now safely falls back to English. Issue #846.
 - [ World Map ] Railway warnings now point to the correct railway when a province is missing or disconnected. Issue #814.
 - [ File Listings ] Large folders and DLC archives no longer omit files when listings contain many entries. Issue #815.
 
