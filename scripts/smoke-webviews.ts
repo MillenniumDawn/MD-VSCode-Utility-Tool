@@ -25,14 +25,18 @@ const staticDir = path.resolve(import.meta.dirname, "..", "static");
 // The shared chunk every preview's html loads before its own script. Not an entry itself.
 const sharedChunk = "common.js";
 
-function entryBundles() {
+type EvaluationResult =
+	| { kind: "reference-error"; message: string }
+	| { kind: "other-error"; name: string };
+
+function entryBundles(directory = staticDir) {
 	return fs
-		.readdirSync(staticDir)
+		.readdirSync(directory)
 		.filter((name) => name.endsWith(".js") && name !== sharedChunk)
 		.sort();
 }
 
-function evaluate(name: string) {
+function evaluate(name: string, directory = staticDir): EvaluationResult | undefined {
 	const dom = new JSDOM("<!DOCTYPE html><body></body>", {
 		url: "https://localhost",
 		pretendToBeVisual: true,
@@ -47,39 +51,47 @@ function evaluate(name: string) {
 	window.__i18ntable = {};
 
 	try {
-		window.eval(fs.readFileSync(path.join(staticDir, sharedChunk), "utf8"));
-		window.eval(fs.readFileSync(path.join(staticDir, name), "utf8"));
+		window.eval(fs.readFileSync(path.join(directory, sharedChunk), "utf8"));
+		window.eval(fs.readFileSync(path.join(directory, name), "utf8"));
 		return undefined;
-	} catch (e) {
-		return e;
+	} catch (error) {
+		if (error instanceof window.ReferenceError) {
+			return { kind: "reference-error", message: error.message };
+		}
+		return {
+			kind: "other-error",
+			name: typeof error === "object" && error !== null && "name" in error
+				? String(error.name)
+				: typeof error,
+		};
 	} finally {
 		window.close();
 	}
 }
 
-function main() {
-	if (!fs.existsSync(staticDir)) {
+function main(directory = staticDir) {
+	if (!fs.existsSync(directory)) {
 		console.error(
-			`No ${staticDir}. Build the webview bundles first: npm run webpack`,
+			`No ${directory}. Build the webview bundles first: npm run webpack`,
 		);
-		process.exit(1);
+		return 1;
 	}
 
-	const bundles = entryBundles();
+	const bundles = entryBundles(directory);
 	if (bundles.length === 0) {
-		console.error(`No entry bundles in ${staticDir}. Run: npm run webpack`);
-		process.exit(1);
+		console.error(`No entry bundles in ${directory}. Run: npm run webpack`);
+		return 1;
 	}
 
 	const failures = [];
 	for (const name of bundles) {
-		const thrown = evaluate(name);
-		if (thrown instanceof ReferenceError) {
+		const thrown = evaluate(name, directory);
+		if (thrown?.kind === "reference-error") {
 			failures.push([name, thrown]);
 			console.log(`FAIL ${name}: ${thrown.message}`);
 		} else if (thrown) {
 			// Not a failure: the module wanted its payload, which this harness does not provide.
-			console.log(`ok   ${name} (${typeof thrown === 'object' && 'name' in thrown ? thrown.name : undefined} after load, ignored)`);
+			console.log(`ok   ${name} (${thrown.kind === "other-error" ? thrown.name : "unknown"} after load, ignored)`);
 		} else {
 			console.log(`ok   ${name}`);
 		}
@@ -90,8 +102,16 @@ function main() {
 			`\n${failures.length} webview bundle(s) threw a ReferenceError while evaluating. ` +
 				`A preview built from one of these draws its toolbar and nothing else.`,
 		);
-		process.exit(1);
+		return 1;
 	}
+	return 0;
 }
 
-main();
+const directoryArgument = process.argv.indexOf("--static-dir");
+const selectedStaticDir = directoryArgument === -1 ? undefined : process.argv[directoryArgument + 1];
+if (directoryArgument !== -1 && (!selectedStaticDir || selectedStaticDir.startsWith("--"))) {
+	console.error("--static-dir requires a directory path");
+	process.exitCode = 1;
+} else {
+	process.exitCode = main(selectedStaticDir ? path.resolve(selectedStaticDir) : staticDir);
+}
