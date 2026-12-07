@@ -83,6 +83,97 @@ describe("workspace index precedence", () => {
 	});
 });
 
+describe("util/fileloader large listings", () => {
+	it("keeps 150,000 workspace paths ordered in both public listing APIs", async () => {
+		const names = Array.from(
+			{ length: 150_000 },
+			(_, index) => `file-${index}.txt`,
+		);
+		handOver({
+			Uri: {
+				file: (fsPath: string) => uri(fsPath),
+				parse: (value: string) => uri(value),
+				joinPath: (base: vscode.Uri, ...parts: string[]) =>
+					uri(path.join(base.fsPath, ...parts)),
+			},
+			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			workspace: {
+				workspaceFolders: [{ uri: uri("/workspace") }],
+				getConfiguration: () => ({ modFile: "" }),
+				fs: {
+					stat: async () => ({ type: 2, mtime: 0, ctime: 0, size: 0 }),
+					readDirectory: async () => names.map((name) => [name, 1]),
+				},
+			},
+		});
+		const fileloader = freshFileloader();
+		fileloader.invalidateFileDiscoveryCache();
+		const options = { hoi4: false, parent: false };
+
+		const fileNames = await fileloader.listFilesFromModOrHOI4("interface", options);
+		assert.deepStrictEqual(fileNames, names);
+
+		const entries = await fileloader.listFileEntriesFromModOrHOI4("interface", options);
+		assert.deepStrictEqual(
+			entries.map((entry) => entry.relativePath),
+			names,
+		);
+	});
+
+	it("reports a genuine directory read failure once", async () => {
+		let readAttempts = 0;
+		const diagnostics: unknown[][] = [];
+		const originalConsoleError = console.error;
+		console.error = (...args: unknown[]) => diagnostics.push(args);
+		handOver({
+			Uri: {
+				file: (fsPath: string) => uri(fsPath),
+				parse: (value: string) => uri(value),
+				joinPath: (base: vscode.Uri, ...parts: string[]) =>
+					uri(path.join(base.fsPath, ...parts)),
+			},
+			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			workspace: {
+				workspaceFolders: [{ uri: uri("/workspace") }],
+				getConfiguration: () => ({ modFile: "" }),
+				fs: {
+					stat: async () => ({ type: 2, mtime: 0, ctime: 0, size: 0 }),
+					readDirectory: async () => {
+						readAttempts++;
+						throw new Error("read failed");
+					},
+				},
+			},
+		});
+		try {
+			const fileloader = freshFileloader();
+			fileloader.invalidateFileDiscoveryCache();
+			assert.deepStrictEqual(
+				await fileloader.listFilesFromModOrHOI4("interface", {
+					hoi4: false,
+					parent: false,
+				}),
+				[],
+			);
+			assert.strictEqual(readAttempts, 1);
+			assert.strictEqual(diagnostics.length, 1);
+			assert.match(String(diagnostics[0]?.[0]), /read failed/);
+		} finally {
+			console.error = originalConsoleError;
+		}
+	});
+
+	it("honors cancellation before listing entries", async () => {
+		const fileloader = freshFileloader();
+		await assert.rejects(
+			fileloader.listFileEntriesFromModOrHOI4("interface", {
+				token: { isCancellationRequested: true } as vscode.CancellationToken,
+			}),
+			/cancel/i,
+		);
+	});
+});
+
 // The editor holds each path as an open document reading "OPENED"; every disk read of anything
 // else lands in diskReads and answers "DISK".
 function handOverFiles(openPaths: string[], diskReads: string[]): void {
@@ -314,6 +405,37 @@ describe("util/fileloader DLC zip directory listings", function () {
 			!names.includes("interface/"),
 			"the fixture must leave interface/ implied by its files",
 		);
+	});
+
+	it("lists 150,000 mocked DLC names and entries in archive order", async function () {
+		const names = Array.from(
+			{ length: 150_000 },
+			(_, index) => `file-${index}.txt`,
+		);
+		const largeEntries = names.map((relativePath) => ({
+			relativePath,
+			entryName: `interface/${relativePath}`,
+		}));
+		const originalListDir = fileloader.DlcZip.prototype.listDir;
+		const originalListEntries = fileloader.DlcZip.prototype.listEntries;
+		fileloader.DlcZip.prototype.listDir = () => names;
+		fileloader.DlcZip.prototype.listEntries = () => largeEntries;
+		try {
+			const expected = ["shared.txt", ...names];
+			assert.deepStrictEqual(
+				await fileloader.listFilesFromModOrHOI4("interface"),
+				expected,
+			);
+
+			const entries = await fileloader.listFileEntriesFromModOrHOI4("interface");
+			assert.deepStrictEqual(
+				entries.map((entry) => entry.relativePath),
+				expected,
+			);
+		} finally {
+			fileloader.DlcZip.prototype.listDir = originalListDir;
+			fileloader.DlcZip.prototype.listEntries = originalListEntries;
+		}
 	});
 
 	it("lists a folder the archive stores only as a trailing-slash entry", async function () {
