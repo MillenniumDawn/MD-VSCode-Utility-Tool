@@ -20,8 +20,93 @@ const defaultOut = path.join(repoRoot, 'compat', 'vanilla-manifest.json.gz');
 // The folders a preview or one of its indexes reads from the game.
 const manifestRoots = ['common', 'events', 'interface', 'gfx', 'map', 'history', 'localisation'];
 
-// Sprite declarations: `name = "GFX_x"` or `name = GFX_x`, inside any spriteType flavour.
-const spriteNamePattern = /\bname\s*=\s*"?(GFX_[A-Za-z0-9_.-]+)"?/g;
+// Vanilla declares these sprite families directly in `spriteTypes` blocks.
+const spriteTypeNames = new Set([
+	'spritetype',
+	'corneredtilespritetype',
+	'frameanimatedspritetype',
+	'textspritetype',
+	'progressbartype',
+	'circularprogressbartype',
+	'maskedshieldtype',
+	'piecharttype',
+	'linecharttype',
+	'arrowtype',
+]);
+const spriteNamePattern = /^GFX_[A-Za-z0-9_.-]+$/;
+
+type GfxToken = { value: string; quoted: boolean };
+
+function tokenizeGfx(content: string): GfxToken[] {
+	const tokens: GfxToken[] = [];
+	for (let i = 0; i < content.length;) {
+		const char = content[i];
+		if (/\s/.test(char)) {
+			i++;
+		} else if (char === '#') {
+			while (i < content.length && content[i] !== '\n' && content[i] !== '\r') {
+				i++;
+			}
+		} else if (char === '"') {
+			let end = i + 1;
+			while (end < content.length) {
+				if (content[end] === '\\') {
+					end += 2;
+				} else if (content[end++] === '"') {
+					break;
+				}
+			}
+			tokens.push({ value: content.slice(i + 1, Math.max(i + 1, end - 1)), quoted: true });
+			i = end;
+		} else if ('{}='.includes(char)) {
+			tokens.push({ value: char, quoted: false });
+			i++;
+		} else {
+			const start = i;
+			while (i < content.length && !/\s/.test(content[i]) && !'{}=#"'.includes(content[i])) {
+				i++;
+			}
+			tokens.push({ value: content.slice(start, i), quoted: false });
+		}
+	}
+	return tokens;
+}
+
+function spriteNames(content: string): Set<string> {
+	const tokens = tokenizeGfx(content);
+	const sprites = new Set<string>();
+	const blocks: ('other' | 'spriteTypes' | 'sprite')[] = [];
+	for (let i = 0; i < tokens.length;) {
+		const token = tokens[i];
+		if (!token.quoted && token.value === '}') {
+			blocks.pop();
+			i++;
+		} else if (!token.quoted && i + 2 < tokens.length
+			&& !tokens[i + 1].quoted && tokens[i + 1].value === '='
+			&& !tokens[i + 2].quoted && tokens[i + 2].value === '{') {
+			const parent = blocks[blocks.length - 1];
+			const key = token.value.toLowerCase();
+			const block = blocks.length === 0 && key === 'spritetypes'
+				? 'spriteTypes'
+				: parent === 'spriteTypes' && spriteTypeNames.has(key) ? 'sprite' : 'other';
+			blocks.push(block);
+			i += 3;
+		} else if (!token.quoted && token.value === '{') {
+			blocks.push('other');
+			i++;
+		} else if (!token.quoted && i + 2 < tokens.length
+			&& !tokens[i + 1].quoted && tokens[i + 1].value === '=') {
+			if (blocks[blocks.length - 1] === 'sprite' && token.value.toLowerCase() === 'name'
+				&& spriteNamePattern.test(tokens[i + 2].value)) {
+				sprites.add(tokens[i + 2].value);
+			}
+			i += 3;
+		} else {
+			i++;
+		}
+	}
+	return sprites;
+}
 
 function walk(root: string, relative: string, files: string[], dirs: string[]) {
 	let entries;
@@ -57,8 +142,8 @@ function spritesOf(installDir: string, files: string[]) {
 			continue;
 		}
 		const content = fs.readFileSync(path.join(installDir, file), 'latin1');
-		for (const match of content.matchAll(spriteNamePattern)) {
-			sprites.add(match[1]);
+		for (const name of spriteNames(content)) {
+			sprites.add(name);
 		}
 	}
 	return [...sprites].sort();
