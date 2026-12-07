@@ -8,6 +8,7 @@ import type { Configuration, RuleSetRule } from "webpack";
 
 const root = path.resolve(__dirname, "../../../..");
 const configure: (env: object, argv: { mode: string }) => Configuration[] = require("../../../../webpack.config.mts").default;
+const { webviewEntries } = require("../../../../scripts/webview-entries.ts") as { webviewEntries: Record<string, string> };
 const { nativeTscCommand }: { nativeTscCommand: () => { command: string; args: string[] } } = require("../../../../scripts/native-tsc.ts");
 const typecheck = "node scripts/native-tsc.ts --noEmit -p tsconfig.json";
 
@@ -29,6 +30,11 @@ function jobs(file: string): Record<string, Job> {
 }
 
 describe("webpack type-checking", function () {
+	it("uses the shared webview entry inventory for the webview build", function () {
+		const configs = configure({}, { mode: "development" });
+		assert.strictEqual(configs[3].entry, webviewEntries);
+	});
+
 	for (const mode of ["development", "production"]) {
 		it(`only transpiles TypeScript in every ${mode} bundle`, function () {
 			const configs = configure({}, { mode });
