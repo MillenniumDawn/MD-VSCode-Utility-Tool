@@ -79,8 +79,7 @@ function allSections(changelogText: string) {
 }
 
 // What shipped after the version an issue was filed against, oldest first so the model reads it as
-// the story of what changed since. Truncated defensively -- an issue filed many releases ago could
-// otherwise carry the whole changelog into the prompt.
+// the story of what changed since. Include only complete sections that fit in the evidence limit.
 function changelogSince(changelogText: string, sinceVersion: string) {
 	const since = /^\d+\.\d+\.\d+$/.test(String(sinceVersion ?? '').trim()) ? sinceVersion.trim() : undefined;
 	const matched = since
@@ -88,12 +87,18 @@ function changelogSince(changelogText: string, sinceVersion: string) {
 		: [];
 	matched.reverse();
 
-	let text = matched.map((section) => section.text).join('\n\n');
-	if (text.length > maxChangesLength) {
-		text = `${text.slice(0, maxChangesLength)}\n...(truncated)`;
+	const shown = [];
+	let text = '';
+	for (const section of matched) {
+		const nextText = text ? `${text}\n\n${section.text}` : section.text;
+		if (nextText.length > maxChangesLength) {
+			break;
+		}
+		shown.push(section);
+		text = nextText;
 	}
 
-	return { versions: matched.map((section) => section.version), text };
+	return { versions: shown.map((section) => section.version), text };
 }
 
 function describeIssue(entry: Report) {
@@ -251,7 +256,7 @@ async function run(options: { budgetMs?: number; dryRun?: boolean }) {
 
 		const changes = changelogSince(changelogText, reportedVersion);
 		if (changes.versions.length === 0) {
-			notice(`Issue #${number}: nothing has shipped since v${reportedVersion} yet.`);
+			notice(`Issue #${number}: no complete newer changelog evidence is available for v${reportedVersion}.`);
 			continue;
 		}
 
