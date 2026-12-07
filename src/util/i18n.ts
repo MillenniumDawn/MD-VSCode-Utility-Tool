@@ -4,17 +4,27 @@ import { __table } from "../../i18n/en";
 
 let table: Record<string, string> = {};
 
-export function loadI18n(locale?: string) {
-	const config = JSON.parse(process.env.VSCODE_NLS_CONFIG || "{}") as {
-		locale: string;
-	};
-	locale = locale ?? config.locale ?? "en";
+export function loadI18n(
+	locale?: string,
+	tableLoader = tryLoadTable,
+) {
+	if (locale === undefined) {
+		try {
+			const config: unknown = JSON.parse(process.env.VSCODE_NLS_CONFIG || "{}");
+			if (config && typeof config === "object" && "locale" in config && typeof config.locale === "string" && config.locale.trim() !== "") {
+				locale = config.locale;
+			}
+		} catch {
+			// The editor's locale is optional; malformed host configuration falls back to English.
+		}
+	}
+	locale = locale ?? "en";
 	const splitLocale = locale.split("-");
 
 	table =
-		tryLoadTable(locale) ??
+		tableLoader(locale) ??
 		(splitLocale.length > 1 && splitLocale[0] !== undefined
-			? tryLoadTable(splitLocale[0])
+			? tableLoader(splitLocale[0])
 			: undefined) ??
 		{};
 }
