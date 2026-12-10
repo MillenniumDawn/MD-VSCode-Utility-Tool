@@ -10,7 +10,7 @@
 // Run:   node scripts/vanilla-manifest.ts "<HOI4 install>" [--out compat/vanilla-manifest.json.gz]
 // Rerun after a game patch; compat/README.md says what to do with the diff.
 
-import fs from 'node:fs';
+import fs, { type Dirent } from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
@@ -108,18 +108,16 @@ function spriteNames(content: string): Set<string> {
 	return sprites;
 }
 
-function walk(root: string, relative: string, files: string[], dirs: string[]) {
-	let entries;
-	try {
-		entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-	} catch {
-		return;
-	}
+function walk(root: string, relative: string, entries: Dirent[], files: string[], dirs: string[]) {
 	for (const entry of entries) {
 		const child = relative + '/' + entry.name;
 		if (entry.isDirectory()) {
 			dirs.push(child);
-			walk(root, child, files, dirs);
+			// No try/catch here: a folder that cannot be read once it has been listed -- a
+			// permission error, or one that vanished in between -- must fail the manifest
+			// rather than drop its whole subtree and leave an incomplete listing.
+			const childEntries = fs.readdirSync(path.join(root, child), { withFileTypes: true });
+			walk(root, child, childEntries, files, dirs);
 		} else if (entry.isFile()) {
 			files.push(child);
 		}
@@ -153,10 +151,21 @@ function buildManifest(installDir: string) {
 	const files: string[] = [];
 	const dirs: string[] = [];
 	for (const root of manifestRoots) {
-		if (fs.existsSync(path.join(installDir, root))) {
-			dirs.push(root);
-			walk(installDir, root, files, dirs);
+		// The initial read of an optional root is the only one that may come up empty: a root
+		// the install does not ship is skipped. Every other failure -- an unreadable root above
+		// all, where an existence check would read a permission error as "missing" -- propagates
+		// with the path fs names in the error.
+		let entries: Dirent[];
+		try {
+			entries = fs.readdirSync(path.join(installDir, root), { withFileTypes: true });
+		} catch (error) {
+			if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+				continue;
+			}
+			throw error;
 		}
+		dirs.push(root);
+		walk(installDir, root, entries, files, dirs);
 	}
 	if (files.length === 0) {
 		throw new Error(`No game files found under ${installDir}; pass the HOI4 install folder.`);
