@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- Scan References and the focus tree audit now report an error instead of doing nothing when the editor fails to show their progress notification. Issue #870.
+
 v1.1.49
 
   Bugfixes:
