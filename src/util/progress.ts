@@ -45,9 +45,13 @@ export async function withCancellableProgress<T>(
 		token: vscode.CancellationToken;
 	};
 
+	// The host opens the notification, so `ready` is settled from two places and the first one wins:
+	// the callback hands over the report and token, and the host's own promise says it never will.
 	let markReady: (handle: Handle) => void = () => undefined;
-	const ready = new Promise<Handle>((resolve) => {
+	let markNotStarted: (error: unknown) => void = () => undefined;
+	const ready = new Promise<Handle>((resolve, reject) => {
 		markReady = resolve;
+		markNotStarted = reject;
 	});
 
 	// The notification stays up until this resolves, which is what the finally below does.
@@ -56,17 +60,27 @@ export async function withCancellableProgress<T>(
 		markFinished = resolve;
 	});
 
-	void host().window.withProgress(
-		{
-			location: host().ProgressLocation.Notification,
-			title,
-			cancellable: true,
-		},
-		(report, token) => {
-			markReady({ report, token });
-			return finished;
-		},
-	);
+	void host()
+		.window.withProgress(
+			{
+				location: host().ProgressLocation.Notification,
+				title,
+				cancellable: true,
+			},
+			(report, token) => {
+				markReady({ report, token });
+				return finished;
+			},
+		)
+		.then(
+			// Finished without ever calling the callback, so there is no notification to work under.
+			() =>
+				markNotStarted(
+					new Error("The editor did not start the progress notification."),
+				),
+			// Before the callback this rejection is the wrapper's; afterwards the work's result stands.
+			markNotStarted,
+		);
 
 	const handle = await ready;
 	let lastRenderAt = 0;
