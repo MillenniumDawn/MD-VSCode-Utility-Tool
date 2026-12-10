@@ -7,8 +7,7 @@ on:
 
 name: Version
 
-# A rerun on the same pull request replaces the previous one; a red check from an outdated commit is
-# only noise.
+# A new commit replaces the outdated version check on the same PR.
 concurrency:
   group: version-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -27,33 +26,40 @@ jobs:
           # The base branch and the release tags both have to be readable.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # actions/setup-node v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
       - name: Check version bump
         id: check
-        # Advisory only: a branch does not have to bump anything, because a release pull request is
-        # opened after the merge. The note is posted on the pull request and the job stays green.
+        # The release PR owns the version bump. This check is advisory.
         continue-on-error: true
         env:
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/check-version.ts --base-ref "origin/$BASE_REF"
-      # A pull request from a fork gets a read-only token, so the comment is skipped there and the
-      # step summary carries the message instead.
+      # Forks get the advice in the step summary rather than a comment.
       - name: Comment on the pull request
-        if: ${{ steps.check.outputs.failed == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: >-
+          steps.check.outputs.failed == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
+          # Users can quote the marker. Only update the bot's own advisory.
+          SELECT_COMMENT: >-
+            JSON.parse(require('fs').readFileSync(0, 'utf8')).flat().find(
+            c => c.user?.login === 'github-actions[bot]'
+            && c.body?.includes('<!-- version-check -->'))?.id ?? ''
         run: |
           body=$(cat version-check-message.md)
           marker="<!-- version-check -->"
           comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
-          existing=$(gh api "$comments" --paginate --jq \
-            ".[] | select(.body | contains(\"$marker\")) | .id" | head -1)
+          existing=$(gh api "$comments" --paginate --slurp \
+            | node -p "$SELECT_COMMENT")
           printf '%s\n\n%s\n' "$marker" "$body" > comment.md
           if [ -n "$existing" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@comment.md
+            endpoint="repos/$GITHUB_REPOSITORY/issues/comments/$existing"
+            gh api -X PATCH "$endpoint" -F body=@comment.md
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md
+            gh api -X POST "$comments" -F body=@comment.md
           fi
