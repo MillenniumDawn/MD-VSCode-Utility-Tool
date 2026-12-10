@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.49
+
   Bugfixes:
 - [ Localisation ] Invalid host locale configuration now safely falls back to English. Issue #846.
 - [ World Map ] Railway warnings now point to the correct railway when a province is missing or disconnected. Issue #814.
