@@ -8,7 +8,9 @@
 // add a few thousand untested lines before they say a word. This is the rule that actually keeps
 // coverage from sliding: of the changed lines c8 instrumented, at least --min percent must have run
 // under a test. Lines c8 did not instrument -- tests, documentation, blank lines, deleted files --
-// are not measured at all, and a branch with nothing measurable passes.
+// are not measured at all, and a branch with nothing measurable passes. A changed source file that
+// c8's include and exclude say it should have instrumented, but that has no record in the report,
+// is named on its own line; it does not change the verdict.
 //
 // --base is handed to `git diff` verbatim. Locally that is `origin/main...HEAD`, the branch's own
 // changes. In CI the checkout is the pull request's merge commit, so `HEAD^1` is the base branch
@@ -140,6 +142,47 @@ function evaluate(coverage: ReturnType<typeof parseLcov>, changed: ReturnType<ty
 	return { measured, covered, percent, uncovered, pass: measured === 0 || percent >= minimum };
 }
 
+// c8 instruments the compiled test build, so its include and exclude globs name `out-test` files.
+function compiledPath(file: string) {
+	if (!file.endsWith('.ts') || file.endsWith('.d.ts')) {
+		return null;
+	}
+	const js = file.replace(/\.ts$/, '.js');
+	if (file.startsWith('src/')) {
+		return `out-test/${js}`;
+	}
+	return file.startsWith('webviewsrc/') ? `out-test-webview/${js}` : null;
+}
+
+// Changed files c8 was told to instrument that are missing from the report, each with the first
+// line the diff changed so the annotation lands in the file. Hunks arrive in file order.
+function unmeasuredFiles(coverage: ReturnType<typeof parseLcov>, changed: ReturnType<typeof changedLines>, c8: { include: string[]; exclude: string[] }) {
+	const missing = [];
+	for (const [file, lines] of changed) {
+		const compiled = compiledPath(file);
+		if (lines.size === 0 || coverage.has(file) || compiled === null) {
+			continue;
+		}
+		const matches = (pattern: string) => path.posix.matchesGlob(compiled, pattern);
+		if (c8.include.some(matches) && !c8.exclude.some(matches)) {
+			const [line] = lines;
+			missing.push({ file, line });
+		}
+	}
+	return missing;
+}
+
+function summarize(result: ReturnType<typeof evaluate>, missing: ReturnType<typeof unmeasuredFiles>, minimum: number) {
+	const verdict =
+		result.measured !== 0
+			? `${result.covered}/${result.measured} (${result.percent.toFixed(1)}%), minimum ${minimum}%: ${result.pass ? 'pass' : 'FAIL'}`
+			: missing.length === 0 ? 'nothing measurable changed' : 'nothing measured';
+	const summary = `Coverage on changed lines: ${verdict}.`;
+	return missing.length === 0
+		? summary
+		: `${summary}\nChanged source with no coverage record, not measured: ${missing.map(({ file }) => file).join(', ')}.`;
+}
+
 function parseArgs(argv: string[]) {
 	const defaults = { base: 'origin/main...HEAD', lcov: path.join('coverage', 'lcov.info'), min: 80 };
 	const flags = parseFlags<typeof defaults>(argv, {
@@ -174,16 +217,18 @@ function main(argv: string[]) {
 		throw new Error(`No coverage report at ${lcovPath}; run \`npm run test:coverage\` first.`);
 	}
 	const coverage = parseLcov(fs.readFileSync(lcovPath, 'utf8'));
-	const diff = gitDiff(options.base, repoRoot, ['src', 'webviewsrc']);
-	const result = evaluate(coverage, changedLines(diff), options.min);
+	const changed = changedLines(gitDiff(options.base, repoRoot, ['src', 'webviewsrc']));
+	const result = evaluate(coverage, changed, options.min);
+	const { c8 } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+	const missing = unmeasuredFiles(coverage, changed, c8);
 
 	for (const { file, line } of result.uncovered) {
 		warn('Changed line is not covered by a test', { file, line });
 	}
-	const summary =
-		result.measured === 0
-			? 'Coverage on changed lines: nothing measurable changed.'
-			: `Coverage on changed lines: ${result.covered}/${result.measured} (${result.percent.toFixed(1)}%), minimum ${options.min}%: ${result.pass ? 'pass' : 'FAIL'}.`;
+	for (const { file, line } of missing) {
+		warn('Changed source file has no coverage record, so its lines were not measured', { file, line });
+	}
+	const summary = summarize(result, missing, options.min);
 	console.log(summary);
 	if (process.env.GITHUB_STEP_SUMMARY) {
 		fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
@@ -191,7 +236,7 @@ function main(argv: string[]) {
 	return result.pass ? 0 : 1;
 }
 
-export { parseLcov, changedLines, evaluate, parseArgs, gitDiff };
+export { parseLcov, changedLines, evaluate, unmeasuredFiles, summarize, parseArgs, gitDiff };
 
 if (process.argv[1] === import.meta.filename) {
 	try {
