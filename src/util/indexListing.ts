@@ -91,10 +91,10 @@ export async function listIndexFiles(
 	}
 
 	if (undated.length > 0) {
-		// The slow path, and on a desktop install it does not run at all: resolve and stat each of
-		// these the way every build used to do for every file it listed.
-		// All four source switches, not just mod/hoi4: a parent-only listing that resolved through
-		// the default options would date the workspace's copy of a file it never listed.
+		// The slow path, and on a desktop install it does not run at all: stat each of these where the
+		// listing found it, and resolve only an entry that came back without a URI. The stat is still
+		// needed -- a failed one leaves the file absent rather than zero -- and the fallback keeps all
+		// four source switches, so a parent-only listing never dates the workspace's copy.
 		const resolveOptions = {
 			mod: options.mod,
 			hoi4: options.hoi4,
@@ -102,8 +102,11 @@ export async function listIndexFiles(
 			parent: options.parent,
 			parentModUris: options.parentModUris,
 		};
-		const resolved = await getFileMtimes(undated, (relativePath) =>
-			getFilePathFromModOrHOI4(relativePath, resolveOptions),
+		const resolved = await getFileMtimes(
+			undated,
+			async (filePath) =>
+				uris.get(filePath) ??
+				await getFilePathFromModOrHOI4(filePath, resolveOptions),
 		);
 		for (const [filePath, mtime] of resolved) {
 			mtimes.set(filePath, mtime);
