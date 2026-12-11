@@ -6,6 +6,9 @@ import * as yaml from "js-yaml";
 interface Step {
 	run?: string;
 	if?: string;
+	uses?: string;
+	"continue-on-error"?: boolean;
+	with?: Record<string, unknown>;
 }
 
 interface Workflow {
@@ -75,5 +78,30 @@ describe("the Windows-only unit job keeps Ubuntu coverage", () => {
 			step.run?.includes("scripts/diff-coverage.ts"));
 		assert.ok(gate, "the changed-lines coverage gate is not in the test job");
 		assert.strictEqual(gate.if, "github.event_name == 'pull_request'");
+	});
+});
+
+describe("the coverage report uploads when the changed-lines gate fails", () => {
+	const steps = workflow.jobs.test?.steps ?? [];
+	const gate = steps.find(step => step.run?.includes("scripts/diff-coverage.ts"));
+	const upload = steps.find(
+		step => step.uses?.startsWith("actions/upload-artifact@")
+			&& step.with?.path === "coverage/lcov.info",
+	);
+
+	it("guards the upload with not-cancelled, leaving the gate's failure in place", () => {
+		// The upload had no condition, so a failed gate skipped it -- dropping the lcov report
+		// exactly when it was needed. The gate still fails the job; only the upload runs anyway.
+		assert.ok(gate, "the changed-lines coverage gate is not in the test job");
+		assert.ok(upload, "the coverage upload step is not in the test job");
+		assert.strictEqual(gate.if, "github.event_name == 'pull_request'");
+		assert.strictEqual(gate["continue-on-error"], undefined, "the gate must still fail the job");
+		assert.strictEqual(upload.if, "${{ !cancelled() }}");
+	});
+
+	it("keeps the artifact settings, so no report still means no artifact", () => {
+		assert.strictEqual(upload?.with?.name, "coverage-lcov");
+		assert.strictEqual(upload?.with?.path, "coverage/lcov.info");
+		assert.strictEqual(upload?.with?.["if-no-files-found"], "ignore");
 	});
 });
