@@ -63,7 +63,9 @@ jobs:
       - name: Coverage on changed lines
         if: github.event_name == 'pull_request'
         run: node scripts/diff-coverage.ts --base HEAD^1 --min 80
+      # Run even after the coverage gate failed: that is when it is read.
       - name: Upload coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: coverage-lcov
