@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.50
+
 v1.1.49
 
   Bugfixes:
