@@ -1,10 +1,16 @@
-export type ItemHasher = (item: unknown) => string;
+/**
+ * What the identity cache can key on. A world map item list holds objects, and null or undefined
+ * where the loader wrote nothing; a primitive has no identity to cache, so it never reaches here.
+ */
+export type MapItem = object | null | undefined;
+
+export type ItemHasher = (item: MapItem) => string;
 
 import { fnv1a32 } from "../../util/hash";
 
-export function createItemHasher(serialize: (item: unknown) => string = JSON.stringify): ItemHasher {
+export function createItemHasher(serialize: (item: MapItem) => string = JSON.stringify): ItemHasher {
     const cache = new WeakMap<object, string>();
-    return (item: unknown): string => {
+    return (item: MapItem): string => {
         if (item === undefined) {
             return 'u';
         }
@@ -12,8 +18,7 @@ export function createItemHasher(serialize: (item: unknown) => string = JSON.str
             return 'n';
         }
 
-        const key = item as object;
-        const cached = cache.get(key);
+        const cached = cache.get(item);
         if (cached !== undefined) {
             return cached;
         }
@@ -21,7 +26,7 @@ export function createItemHasher(serialize: (item: unknown) => string = JSON.str
         const serialized = serialize(item);
         // Combine two independent 32-bit FNV-1a hashes so a collision can't silently drop a real change.
         const hash = fnv1a32(serialized) + ':' + fnv1a32(serialized, 2654435761);
-        cache.set(key, hash);
+        cache.set(item, hash);
         return hash;
     };
 }
@@ -34,8 +39,8 @@ export interface ItemRange {
 }
 
 export function diffItemList(
-    list: readonly unknown[],
-    cachedList: readonly unknown[],
+    list: readonly MapItem[],
+    cachedList: readonly MapItem[],
     listStart: number,
     listEnd: number,
     hashItem: ItemHasher = defaultHashItem,

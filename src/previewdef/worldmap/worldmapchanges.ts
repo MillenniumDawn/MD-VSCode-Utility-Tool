@@ -1,12 +1,12 @@
 import isEqual from "lodash/isEqual";
 import { slice } from "../../util/common";
 import { MapItemMessage, WorldMapData, WorldMapMessage } from "./definitions";
-import { defaultHashItem, diffItemList } from "./worldmapdiff";
+import { defaultHashItem, diffItemList, type MapItem } from "./worldmapdiff";
 
 type MapItemChange = {
 	command: MapItemMessage["command"];
-	list: unknown[];
-	cachedList: unknown[];
+	list: MapItem[];
+	cachedList: MapItem[];
 	start: number;
 	end: number;
 };

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import isEqual from 'lodash/isEqual';
-import { createItemHasher, diffItemList, defaultHashItem } from '../../../../previewdef/worldmap/worldmapdiff';
+import { createItemHasher, diffItemList, defaultHashItem, type MapItem } from '../../../../previewdef/worldmap/worldmapdiff';
 
 function buildProvince(id: number, pathPoints: number): any {
     return {
@@ -115,7 +115,7 @@ describe('previewdef/worldmap/worldmapdiff', () => {
         it('does not diff at all when list and cachedList are the same reference', () => {
             const list = [buildProvince(1, 3)];
             let calls = 0;
-            const countingHash = (item: unknown) => {
+            const countingHash = (item: MapItem) => {
                 calls++;
                 return defaultHashItem(item);
             };
@@ -261,6 +261,31 @@ describe('previewdef/worldmap/worldmapdiff', () => {
                 [{ start: 0, end: 2 }, { start: 2, end: 4 }, { start: 4, end: 5 }],
             );
             assert.strictEqual(diffItemList(list, cachedList, 0, 5, defaultHashItem, 1, 2), undefined);
+        });
+    });
+
+    describe('map item contract', () => {
+        it('accepts an object, null and undefined entry', () => {
+            const list: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
+            const cachedList: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
+
+            assert.deepStrictEqual(diffItemList(list, cachedList, 0, list.length), []);
+        });
+
+        it('rejects a primitive at the type level', () => {
+            // A primitive has no identity for the WeakMap to key on, so it is not a map item. Nothing
+            // here runs: the calls exist so the compiled test project fails with an unused
+            // `@ts-expect-error` if the hasher and the diff ever widen back to `unknown`.
+            const primitiveCalls = () => {
+                // @ts-expect-error a number has no identity for the hasher's cache
+                defaultHashItem(7);
+                // @ts-expect-error a string has no identity for the hasher's cache
+                createItemHasher()('province');
+                // @ts-expect-error a string list is not a list of map items
+                diffItemList(['province'], ['province'], 0, 1);
+            };
+
+            assert.strictEqual(typeof primitiveCalls, 'function');
         });
     });
 });
