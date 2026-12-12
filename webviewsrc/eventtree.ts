@@ -168,13 +168,16 @@ function ownersOfOptions(edges: EventGraphEdge[]): Map<string, string[]> {
 // event calls it. The link is two hops -- event --structural--> option --call--> event -- so the
 // option hop is collapsed onto its owning event before the ends are counted. A call from the event's
 // own `immediate` or `after` block is the same link with no option in between, and counts the same.
-export function chainedIds(nodes: EventGraphNode[], edges: EventGraphEdge[]): Set<string> {
+export function chainedIds(
+	nodes: EventGraphNode[],
+	edges: EventGraphEdge[],
+	owners = ownersOfOptions(edges),
+): Set<string> {
 	const byId = new Map(nodes.map((n) => [n.id, n]));
 	// Anything that is not an option is an end of a chain: an event, or an unresolved call to an
 	// event no loaded file defines -- which exists only because an option called it, and is exactly
 	// the cross-file link a chain view is for.
 	const isChainEnd = (id: string): boolean => byId.get(id)?.kind !== "option";
-	const owners = ownersOfOptions(edges);
 
 	const linked = new Set<string>();
 	for (const edge of edges) {
@@ -233,8 +236,9 @@ export function filteredGraph(
 		return { nodes: source.nodes, edges: source.edges, roots: source.roots };
 	}
 
+	const owners = ownersOfOptions(source.edges);
 	const linked = filters.includes("chains")
-		? chainedIds(source.nodes, source.edges)
+		? chainedIds(source.nodes, source.edges, owners)
 		: undefined;
 
 	// An unresolved node is a call to an event no loaded file defines: it has no properties of its
@@ -261,7 +265,6 @@ export function filteredGraph(
 
 	// Where an event's calls land, with the option hop collapsed away, so the walk below moves one
 	// event at a time rather than alternating between the two kinds of node.
-	const owners = ownersOfOptions(source.edges);
 	const callsOf = new Map<string, EventGraphEdge[]>();
 	for (const edge of source.edges) {
 		if (edge.structural) {
@@ -286,18 +289,23 @@ export function filteredGraph(
 		callsOf,
 	);
 
-	const hasParent = new Set(edges.map((e) => e.to));
 	// A surviving declared root keeps its place first: that is what keeps a group which is nothing
 	// but a cycle -- no parentless member at all -- reachable. Anything left without a parent because
 	// its only caller was dropped is appended, or the vertical pack never visits it.
 	const roots = source.roots.filter((r) => kept.has(r));
-	for (const node of source.nodes) {
-		if (kept.has(node.id) && !hasParent.has(node.id) && !roots.includes(node.id)) {
+	const covered = new Set(roots);
+	for (const edge of edges) {
+		covered.add(edge.to);
+	}
+	const nodes = source.nodes.filter((n) => kept.has(n.id));
+	for (const node of nodes) {
+		if (!covered.has(node.id)) {
 			roots.push(node.id);
+			covered.add(node.id);
 		}
 	}
 
-	return { nodes: source.nodes.filter((n) => kept.has(n.id)), edges, roots };
+	return { nodes, edges, roots };
 }
 
 // Case-insensitive substring over what identifies an event: its id, and its title in both forms.
