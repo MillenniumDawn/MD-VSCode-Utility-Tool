@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.50
+
   Functionality:
 - [ Previews ] Filtering large event and decision trees and collapsing decision tabs now take less time.
 - [ Focus Tree Previewer ] Checking the layout of trees with long `relative_position_id` chains or many shared branches now takes less time.
