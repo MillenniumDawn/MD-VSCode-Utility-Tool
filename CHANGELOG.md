@@ -5,6 +5,9 @@ v1.1.50
   Functionality:
 - [ Previews ] Filtering large event and decision trees and collapsing decision tabs now take less time.
 
+  Bugfixes:
+- [ Previews ] Idea, decision and character previews no longer warn twice about the same missing modifier format file or empty folder.
+
 v1.1.49
 
   Bugfixes:
