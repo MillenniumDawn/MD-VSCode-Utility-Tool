@@ -3,6 +3,26 @@ Unreleased
   Bugfixes:
 - Scan References and the focus tree audit now report an error instead of doing nothing when the editor fails to show their progress notification. Issue #870.
 
+v1.1.51
+
+  Functionality:
+- [ Events Previewer ] The preview builds long chains of event calls faster.
+- [ Technology Previewer ] Trees with many technology grids take less time to build.
+- [ World Map ] Checking whether the states in a large supply area are connected takes less time.
+- [ Ideas Previewer ] Following swaps takes less time when one idea can turn into many others.
+
+  Bugfixes:
+- [ Previews ] An unreadable DLC archive no longer hides the base game's focus icons or files from other DLCs.
+
+v1.1.50
+
+  Functionality:
+- [ Previews ] Filtering large event and decision trees and collapsing decision tabs now take less time.
+- [ Focus Tree Previewer ] Checking the layout of trees with long `relative_position_id` chains or many shared branches now takes less time.
+
+  Bugfixes:
+- [ Previews ] Idea, decision and character previews no longer warn twice about the same missing modifier format file or empty folder.
+
 v1.1.49
 
   Bugfixes:

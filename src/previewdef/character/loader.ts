@@ -9,11 +9,7 @@ import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import { getGfxContainerFiles } from "../../util/gfxindex";
 import { LanguageAwareContentLoader } from "../languageloader";
-import {
-	ModifierDefinitions,
-	listModifierDefinitionFiles,
-	loadModifierDefinitions,
-} from "../../util/modifiers";
+import { ModifierDefinitions, loadModifierDefinitions } from "../../util/modifiers";
 import {
 	CharacterTrait,
 	CharacterTraits,
@@ -73,9 +69,8 @@ export class CharactersLoader extends LanguageAwareContentLoader<CharactersLoade
 			this.file,
 		);
 
-		const [modifierDefinitions, definitionFiles, traits] = await Promise.all([
+		const [modifiers, traits] = await Promise.all([
 			loadModifierDefinitions(),
-			listModifierDefinitionFiles(),
 			loadCharacterTraits(),
 		]);
 
@@ -112,7 +107,7 @@ export class CharactersLoader extends LanguageAwareContentLoader<CharactersLoade
 			result: {
 				characters,
 				gfxFiles,
-				modifierDefinitions,
+				modifierDefinitions: modifiers.definitions,
 				traits: traits.traits,
 			},
 			// The trait and modifier-definition files are where everything a card says about what a
@@ -120,7 +115,7 @@ export class CharactersLoader extends LanguageAwareContentLoader<CharactersLoade
 			// Reporting them here is what subscribes this preview to them; renderCharacterFile then
 			// forces the session on a dependency change, since the character file's own hash has not
 			// moved and the loader would otherwise hand back its cached traits.
-			dependencies: uniq([this.file, ...traits.files, ...definitionFiles, ...gfxFiles]),
+			dependencies: uniq([this.file, ...traits.files, ...modifiers.files, ...gfxFiles]),
 		};
 	}
 

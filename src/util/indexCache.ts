@@ -457,14 +457,13 @@ export class IndexTimer {
 
 export function computeStaleFiles(manifest: CacheManifest, currentMtimes: Map<string, number>): StalenessResult {
     const cachedPaths = new Set(manifest.entries.map(e => e.filePath));
-    const currentPaths = new Set(currentMtimes.keys());
 
     const stale: string[] = [];
     const removed: string[] = [];
     const added: string[] = [];
 
     for (const entry of manifest.entries) {
-        if (!currentPaths.has(entry.filePath)) {
+        if (!currentMtimes.has(entry.filePath)) {
             removed.push(entry.filePath);
         } else {
             const currentMtime = currentMtimes.get(entry.filePath)!;
@@ -474,7 +473,7 @@ export function computeStaleFiles(manifest: CacheManifest, currentMtimes: Map<st
         }
     }
 
-    for (const filePath of currentPaths) {
+    for (const filePath of currentMtimes.keys()) {
         if (!cachedPaths.has(filePath)) {
             added.push(filePath);
         }

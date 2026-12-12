@@ -8,6 +8,23 @@ interface BridgeEdge extends BridgeStep {
 	structural?: boolean;
 }
 
+interface ParentHop {
+	from: string;
+	skipped: readonly string[];
+}
+
+function skippedOnPath(target: string, parent: ReadonlyMap<string, ParentHop | undefined>): string[] {
+	const skipped: string[] = [];
+	// Walk both the path and each hop's earlier skips backwards, then reverse just once.
+	for (let hop = parent.get(target); hop; hop = parent.get(hop.from)) {
+		for (let i = hop.skipped.length - 1; i >= 0; i--) {
+			skipped.push(hop.skipped[i]!);
+		}
+		skipped.push(hop.from);
+	}
+	return skipped.reverse();
+}
+
 export function bridgeOverRemoved<E extends BridgeEdge>(
 	edges: readonly E[],
 	isRemoved: (id: string) => boolean,
@@ -20,7 +37,7 @@ export function bridgeOverRemoved<E extends BridgeEdge>(
 			return cached;
 		}
 		const bridges: { to: string; skipped: string[] }[] = [];
-		const parent = new Map<string, { from: string; skipped: readonly string[] } | undefined>([[start, undefined]]);
+		const parent = new Map<string, ParentHop | undefined>([[start, undefined]]);
 		const queue = [start];
 		for (let i = 0; i < queue.length; i++) {
 			const current = queue[i]!;
@@ -32,14 +49,7 @@ export function bridgeOverRemoved<E extends BridgeEdge>(
 				if (isRemoved(next.to)) {
 					queue.push(next.to);
 				} else {
-					const skipped = [...(next.skipped ?? [])];
-					for (let at: string | undefined = current; at !== undefined;) {
-						skipped.unshift(at);
-						const previous = parent.get(at);
-						skipped.unshift(...(previous?.skipped ?? []));
-						at = previous?.from;
-					}
-					bridges.push({ to: next.to, skipped });
+					bridges.push({ to: next.to, skipped: skippedOnPath(next.to, parent) });
 				}
 			}
 		}
@@ -55,20 +65,18 @@ export function skippedBySource(
 	edges: readonly BridgeEdge[],
 	owners: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Map<string, string[]> {
-	const result = new Map<string, string[]>();
+	const bySource = new Map<string, Set<string>>();
 	for (const edge of edges) {
 		if (!edge.skipped?.length) {
 			continue;
 		}
 		for (const from of owners.get(edge.from) ?? [edge.from]) {
-			const list = result.get(from) ?? [];
+			const ids = bySource.get(from) ?? new Set<string>();
 			for (const id of edge.skipped) {
-				if (!list.includes(id)) {
-					list.push(id);
-				}
+				ids.add(id);
 			}
-			result.set(from, list);
+			bySource.set(from, ids);
 		}
 	}
-	return result;
+	return new Map([...bySource].map(([from, ids]) => [from, [...ids]]));
 }

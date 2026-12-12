@@ -251,8 +251,8 @@ const focusSchema: SchemaDef<FocusDef> = {
 		},
 		_type: "array",
 	},
-	// Refers back to this schema, which is assigned below the literal.
 	focus: {
+		// SAFETY: The assignment below closes the recursive schema before any conversion can read it.
 		_innerType: undefined as unknown as SchemaDef<FocusDef>,
 		_type: "array",
 	},
@@ -401,7 +401,7 @@ export function getFocusTreeWithFocusFile(
 		focusTrees.push(jointFocusTree);
 		ownPseudoTrees.push(jointFocusTree);
 	}
-	sharedFocusTrees = [...ownPseudoTrees, ...sharedFocusTrees];
+	const poolFor = sharedFocusPools([...ownPseudoTrees, ...sharedFocusTrees]);
 
 	for (const focusTree of file.focus_tree) {
 		const conditionExprs: ConditionItem[] = [];
@@ -416,14 +416,7 @@ export function getFocusTreeWithFocusFile(
 
 		if (useConditionInFocus) {
 			for (const sharedFocus of extractOrListIds(focusTree.shared_focus)) {
-				addSharedFocus(
-					focuses,
-					filePath,
-					sharedFocusTrees,
-					sharedFocus,
-					conditionExprs,
-					warnings,
-				);
+				addSharedFocus(focuses, poolFor(sharedFocus), sharedFocus, conditionExprs, warnings);
 			}
 		}
 
@@ -623,42 +616,13 @@ function getFocuses(
 	}
 
 	// Propagate inAllowBranch from prerequisites to dependents via BFS
-	// Build reverse map: prerequisite -> focuses that depend on it
-	const allowBranchDependents = new Map<string, string[]>();
-	for (const key in focuses) {
-		const focus = focuses[key];
-		if (!focus) {
-			continue;
-		}
-		const prereqs = flatten(focus.prerequisite).filter((p) => p in focuses);
-		for (const p of prereqs) {
-			if (!allowBranchDependents.has(p)) {
-				allowBranchDependents.set(p, []);
-			}
-			allowBranchDependents.get(p)!.push(key);
-		}
+	const abQueue = Object.values(focuses).filter(focus => focus.hasAllowBranch);
+	if (abQueue.length === 0) {
+		return focuses;
 	}
-
-	// Seed queue with focuses that have allowBranch
-	const abQueue: string[] = [];
-	for (const key in focuses) {
-		if (focuses[key]?.hasAllowBranch) {
-			abQueue.push(key);
-		}
-	}
-
-	while (abQueue.length > 0) {
-		const sourceKey = abQueue.shift()!;
-		const source = focuses[sourceKey];
-		const deps = allowBranchDependents.get(sourceKey);
-		if (!source || !deps) {
-			continue;
-		}
-		for (const depKey of deps) {
-			const dep = focuses[depKey];
-			if (!dep) {
-				continue;
-			}
+	const dependents = focusDependents(focuses);
+	for (const source of abQueue) {
+		for (const dep of dependents.get(source.id) ?? []) {
 			let changed = false;
 			for (const ab of source.inAllowBranch) {
 				if (!dep.inAllowBranch.includes(ab)) {
@@ -667,7 +631,7 @@ function getFocuses(
 				}
 			}
 			if (changed) {
-				abQueue.push(depKey);
+				abQueue.push(dep);
 			}
 		}
 	}
@@ -758,140 +722,113 @@ function getFocus(
 	};
 }
 
+function focusDependents(focuses: Record<string, Focus>): Map<string, Focus[]> {
+	const dependents = new Map<string, Focus[]>();
+	for (const focus of Object.values(focuses)) {
+		for (const group of focus.prerequisite) {
+			for (const id of group) {
+				const list = dependents.get(id);
+				if (list) {
+					list.push(focus);
+				} else {
+					dependents.set(id, [focus]);
+				}
+			}
+		}
+	}
+	return dependents;
+}
+
+interface SharedFocusPool {
+	file: string;
+	focuses: Record<string, Focus>;
+	dependents: Map<string, Focus[]>;
+	warnings: FocusWarning[];
+}
+
+function sharedFocusPools(trees: FocusTree[]) {
+	const pools = new Map<FocusTree, SharedFocusPool>();
+	return (id: string): SharedFocusPool | undefined => {
+		const tree = trees.find(t => id in t.focuses);
+		const requested = tree?.focuses[id];
+		if (!tree || !requested) {
+			return undefined;
+		}
+		const cached = pools.get(tree);
+		if (cached && cached.file === requested.file) {
+			return cached;
+		}
+
+		// Shared and joint focuses from one file travel together. The requested tree wins duplicate ids.
+		const donors = uniq(trees.filter(t =>
+			t === tree || (t.isSharedFocues && Object.values(t.focuses).some(f => f.file === requested.file)),
+		));
+		const focuses: Record<string, Focus> = donors.length === 1
+			? tree.focuses
+			: Object.assign({}, ...donors.map(t => t.focuses), tree.focuses);
+		const pool = {
+			file: requested.file,
+			focuses,
+			dependents: focusDependents(focuses),
+			warnings: donors.flatMap(t => t.warnings).filter(w => !w.layout),
+		};
+		pools.set(tree, pool);
+		return pool;
+	};
+}
+
 function addSharedFocus(
 	focuses: Record<string, Focus>,
-	filePath: string,
-	sharedFocusTrees: FocusTree[],
+	pool: SharedFocusPool | undefined,
 	sharedFocusId: string,
 	conditionExprs: ConditionItem[],
 	warnings: FocusWarning[],
 ) {
-	const sharedFocusTree = sharedFocusTrees.find(
-		(sft) => sharedFocusId in sft.focuses,
-	);
-	const requested = sharedFocusTree?.focuses[sharedFocusId];
-	if (!sharedFocusTree || !requested) {
+	const root = pool?.focuses[sharedFocusId];
+	if (!pool || !root) {
+		return;
+	}
+	if (sharedFocusId in focuses) {
+		// Replacing an existing root satisfies no new prerequisites.
+		focuses[sharedFocusId] = root;
+		updateConditionExprsByFocus(root, conditionExprs);
 		return;
 	}
 
-	// The game pulls in shared and joint focuses alike, so a file's two pseudo-trees form one
-	// donor pool: a shared focus whose prerequisite is a joint focus comes along with it.
-	const donorTrees = uniq(
-		sharedFocusTrees.filter(
-			(sft) =>
-				sft === sharedFocusTree ||
-				(sft.isSharedFocues &&
-					Object.values(sft.focuses).some((f) => f.file === requested.file)),
-		),
-	);
-	const merged = new Set<string>(sharedFocusId in focuses ? [] : [sharedFocusId]);
-	const sharedFocuses: Record<string, Focus> = Object.assign(
-		{},
-		...donorTrees.map((sft) => sft.focuses),
-		sharedFocusTree.focuses,
-	);
-
-	// Build reverse dependency map: focus -> focuses that depend on it
-	const dependents = new Map<string, string[]>();
-	// Track how many unresolved prerequisites each candidate has
-	const unresolvedCount = new Map<string, number>();
-
-	for (const key in sharedFocuses) {
-		if (key in focuses) {
-			continue;
-		}
-		const focus = sharedFocuses[key];
-		if (!focus) {
-			continue;
-		}
-		const prereqs = flatten(focus.prerequisite).filter(
-			(p) => p in sharedFocuses,
-		);
-		if (prereqs.length === 0) {
-			continue;
-		}
-		let unresolved = 0;
-		for (const p of prereqs) {
-			if (!(p in focuses)) {
-				unresolved++;
-				if (!dependents.has(p)) {
-					dependents.set(p, []);
-				}
-				dependents.get(p)!.push(key);
-			}
-		}
-		unresolvedCount.set(key, unresolved);
+	const merged = sharedBranch(root, pool, focuses);
+	for (const [id, focus] of merged) {
+		focuses[id] = focus;
+		updateConditionExprsByFocus(focus, conditionExprs);
 	}
 
-	// BFS: start from the requested shared focus, propagate to dependents
-	const queue: string[] = [sharedFocusId];
-	const sharedFocus = sharedFocuses[sharedFocusId];
-	if (!sharedFocus) {
-		return;
-	}
-	focuses[sharedFocusId] = sharedFocus;
-	updateConditionExprsByFocus(sharedFocus, conditionExprs);
-
-	while (queue.length > 0) {
-		const added = queue.shift()!;
-		const deps = dependents.get(added);
-		if (!deps) {
-			continue;
-		}
-		for (const dep of deps) {
-			const count = (unresolvedCount.get(dep) ?? 1) - 1;
-			unresolvedCount.set(dep, count);
-			if (count <= 0 && !(dep in focuses)) {
-				const focus = sharedFocuses[dep];
-				if (!focus) {
-					continue;
-				}
-				if (focus.id in focuses) {
-					const otherFocus = focuses[focus.id];
-					if (!otherFocus) {
-						continue;
-					}
-					warnings.push({
-						text: localize(
-							"focustree.warnings.focusidconflict2",
-							"There're more than one focuses with ID {0} in files: {1}, {2}.",
-							focus.id,
-							filePath,
-							focus.file,
-						),
-						source: focus.id,
-						navigations: [
-							{
-								file: focus.file,
-								start: focus.token?.start ?? 0,
-								end: focus.token?.end ?? 0,
-							},
-							{
-								file: filePath,
-								start: otherFocus.token?.start ?? 0,
-								end: otherFocus.token?.end ?? 0,
-							},
-						],
-					});
-				}
-				focuses[dep] = focus;
-				merged.add(dep);
-				updateConditionExprsByFocus(focus, conditionExprs);
-				queue.push(dep);
-			}
-		}
-	}
-
-	// Warnings about a focus itself (a missing id, an id defined twice) follow it into this tree,
-	// but layout warnings describe the donor's grid. This tree runs validateFocusLayout over the
-	// focuses it actually merged, on its own grid, so replaying the donor's would duplicate a line
-	// or name a focus that never came across.
-	// Only for the focuses this import brought in: an earlier import already replayed its own.
-	for (const warning of donorTrees.flatMap((sft) => sft.warnings)) {
-		if (!warning.layout && merged.has(warning.source)) {
+	// Only replay warnings about the newly imported focuses. Layout is checked on the host grid.
+	for (const warning of pool.warnings) {
+		if (merged.has(warning.source)) {
 			warnings.push(warning);
 		}
 	}
+}
+
+function sharedBranch(root: Focus, pool: SharedFocusPool, host: Record<string, Focus>) {
+	// Keep the host unchanged during the breadth-first walk so each count starts from the same set.
+	const merged = new Map([[root.id, root]]);
+	const remaining = new Map<Focus, number>();
+	for (const id of merged.keys()) {
+		for (const dep of pool.dependents.get(id) ?? []) {
+			if (dep.id in host || merged.has(dep.id)) {
+				continue;
+			}
+			const needed = remaining.get(dep) ?? flatten(dep.prerequisite).filter(
+				p => p in pool.focuses && !(p in host),
+			).length;
+			if (needed === 1) {
+				merged.set(dep.id, dep);
+			} else {
+				remaining.set(dep, needed - 1);
+			}
+		}
+	}
+	return merged;
 }
 
 function updateConditionExprsByFocus(
@@ -921,36 +858,70 @@ function getAllowBranchOptions(focuses: Record<string, Focus>): string[] {
 	);
 }
 
-function resolveFocusPosition(
-	focus: Focus,
-	focuses: Record<string, Focus>,
-	context: LayoutContext,
-): { x: number; y: number } {
-	// Mirrors the webview's getFocusPosition: the focus's own x/y plus the resolved position of the
-	// relative_position_id chain, each link adding the offsets it would apply. Only offsets that
-	// depend on has_focus_tree alone are known here; every other offset is condition-dependent and
-	// ignored. Cycles are cut (validateRelativePositionId reports them).
-	let x = 0;
-	let y = 0;
-	const seen = new Set<string>();
-	let current: Focus | undefined = focus;
-	while (current !== undefined && !seen.has(current.id)) {
-		x += current.x;
-		y += current.y;
-		for (const offset of current.offset) {
-			if (isFocusTreeOffsetApplied(offset, context.treeId)) {
-				x += offset.x;
-				y += offset.y;
-			}
+interface FocusPosition {
+	x: number;
+	y: number;
+	// The absolute sum bounds every intermediate sum, even when deltas cancel.
+	distance: number;
+}
+
+function addFocusPosition(sum: FocusPosition, focus: Focus, treeId: string | undefined) {
+	const add = ({ x, y }: { x: number; y: number }) => {
+		sum.x += x;
+		sum.y += y;
+		sum.distance += Number.isInteger(x) && Number.isInteger(y) ? Math.abs(x) + Math.abs(y) : Infinity;
+	};
+	add(focus);
+	for (const offset of focus.offset) {
+		if (isFocusTreeOffsetApplied(offset, treeId)) {
+			add(offset);
 		}
-		seen.add(current.id);
-		current =
-			current.relativePositionId !== undefined
-				? (focuses[current.relativePositionId] ??
-					context.anchorFocuses?.[current.relativePositionId])
-				: undefined;
 	}
-	return { x, y };
+}
+
+function resolveFocusPositions(focuses: Record<string, Focus>, context: LayoutContext) {
+	const positions = new Map<string, FocusPosition>();
+	const path = new Map<string, FocusPosition>();
+	for (const focus of Object.values(focuses)) {
+		if (positions.has(focus.id)) {
+			continue;
+		}
+		path.clear();
+		const sum = { x: 0, y: 0, distance: 0 };
+		let current: Focus | undefined = focus;
+		while (current && !path.has(current.id)) {
+			const anchor = positions.get(current.id);
+			if (anchor && Number.isSafeInteger(sum.distance + anchor.distance)) {
+				sum.x += anchor.x;
+				sum.y += anchor.y;
+				sum.distance += anchor.distance;
+				break;
+			}
+			path.set(current.id, { ...sum });
+			addFocusPosition(sum, current, context.treeId);
+			const id: string | undefined = current.relativePositionId;
+			current = id === undefined ? undefined : focuses[id] ?? context.anchorFocuses?.[id];
+		}
+		// Regrouping fractional or overflowing sums can move a focus off an exact row match.
+		if (!Number.isSafeInteger(sum.distance)) {
+			positions.set(focus.id, sum);
+			continue;
+		}
+		// Subtract the path before each focus. Every member of a cycle takes one full lap.
+		let cycle: FocusPosition | undefined;
+		for (const [id, prefix] of path) {
+			const position = cycle ?? {
+				x: sum.x - prefix.x,
+				y: sum.y - prefix.y,
+				distance: sum.distance - prefix.distance,
+			};
+			if (id === current?.id) {
+				cycle = position;
+			}
+			positions.set(id, position);
+		}
+	}
+	return positions;
 }
 
 /**
@@ -1086,10 +1057,12 @@ function validateFocusLayout(
 	warnings: FocusWarning[],
 	context: LayoutContext,
 ) {
+	// A shared focus can be anchored to a focus in the importing file.
+	const positions = resolveFocusPositions(focuses, context);
 	for (const [filePath, fileFocuses] of Object.entries(
 		groupBy(Object.values(focuses), "file"),
 	)) {
-		validateFocusLayoutOfFile(focuses, warnings, filePath, fileFocuses, context);
+		validateFocusLayoutOfFile(focuses, warnings, filePath, fileFocuses, context, positions);
 	}
 }
 
@@ -1099,16 +1072,9 @@ function validateFocusLayoutOfFile(
 	filePath: string,
 	fileFocuses: Focus[],
 	context: LayoutContext,
+	positions: Map<string, FocusPosition>,
 ) {
-	// Resolved against the whole tree, so a shared focus anchored to one of the host tree's own
-	// focuses lands where the preview draws it.
-	const entries = fileFocuses.map((focus) => ({
-		focus,
-		position: resolveFocusPosition(focus, focuses, context),
-	}));
-	const positions = new Map(
-		entries.map((entry) => [entry.focus.id, entry.position] as const),
-	);
+	const entries = fileFocuses.map((focus) => ({ focus, position: positions.get(focus.id)! }));
 
 	// A focus is part of a side-by-side alternative row when one of its mutually exclusive partners
 	// resolves to the same row it does. Millennium Dawn chains further picks along such a row (the
@@ -1497,9 +1463,8 @@ function validateRelativePositionId(
 	warnings: FocusWarning[],
 	reportMissingTarget: boolean,
 ) {
-	const relativePositionId: Record<string, Focus | undefined> = {};
-	const relativePositionIdChain: string[] = [];
-	const circularReported: Record<string, boolean> = {};
+	// Add links in file order so a cycle is reported at the focus that closes it.
+	const ends = new Map<string, string>();
 
 	for (const focus of Object.values(focuses)) {
 		if (focus.relativePositionId === undefined) {
@@ -1521,31 +1486,36 @@ function validateRelativePositionId(
 			continue;
 		}
 
-		relativePositionIdChain.length = 0;
-		relativePositionId[focus.id] = focuses[focus.relativePositionId];
-		let currentFocus: Focus | undefined = focus;
-		while (currentFocus) {
-			if (circularReported[currentFocus.id]) {
-				break;
-			}
-
-			relativePositionIdChain.push(currentFocus.id);
-			const nextFocus: Focus | undefined = relativePositionId[currentFocus.id];
-			if (nextFocus && relativePositionIdChain.includes(nextFocus.id)) {
-				relativePositionIdChain.forEach((r) => (circularReported[r] = true));
-				relativePositionIdChain.push(nextFocus.id);
-				warnings.push({
-					text: localize(
-						"focustree.warnings.relativepositioncircularref",
-						"There're circular reference in relative position ID of these focuses: {0}.",
-						relativePositionIdChain.join(" -> "),
-					),
-					source: focus.id,
-				});
-				break;
-			}
-			currentFocus = nextFocus;
+		// Shorten each path as we follow it. A later focus may extend its current end.
+		let end = focus.relativePositionId;
+		let next = ends.get(end);
+		while (next !== undefined) {
+			const shortcut = ends.get(next) ?? next;
+			ends.set(end, shortcut);
+			end = shortcut;
+			next = ends.get(end);
 		}
+		if (end !== focus.id) {
+			ends.set(focus.id, end);
+			continue;
+		}
+
+		// Leave the closing link out of the shortcuts. Only the warning needs the original path.
+		const cycle = [focus.id];
+		let id: string | undefined = focus.relativePositionId;
+		while (id !== undefined && id !== focus.id) {
+			cycle.push(id);
+			id = focuses[id]?.relativePositionId;
+		}
+		cycle.push(focus.id);
+		warnings.push({
+			text: localize(
+				"focustree.warnings.relativepositioncircularref",
+				"There're circular reference in relative position ID of these focuses: {0}.",
+				cycle.join(" -> "),
+			),
+			source: focus.id,
+		});
 	}
 }
 
