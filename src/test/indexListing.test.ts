@@ -195,25 +195,19 @@ describe("util/indexListing listIndexFiles", function () {
 		assert.strictEqual(resolveCalls, 0);
 	});
 
-	it("falls back to resolving and stat'ing the entries a listing could not date", async function () {
-		const resolved: string[] = [];
-		(
-			fileloader as typeof fileloader & {
-				getFilePathFromModOrHOI4: FileloaderModule["getFilePathFromModOrHOI4"];
-			}
-		).getFilePathFromModOrHOI4 = async (relativePath) => {
-			resolved.push(relativePath);
-			return relativePath === "common/gone.txt"
-				? undefined
-				: ({ toString: () => relativePath } as unknown);
-		};
+	it("stats the entries a listing could not date where it listed them", async function () {
 		stubVscode({
-			stat: async () => ({
-				type: vscode.FileType.File,
-				mtime: 4242,
-				ctime: 0,
-				size: 0,
-			}),
+			stat: async (uri: vscode.Uri) => {
+				if (uri.toString() === "file:///gone.txt") {
+					throw new Error("gone between the listing and its stat");
+				}
+				return {
+					type: vscode.FileType.File,
+					mtime: 4242,
+					ctime: 0,
+					size: 0,
+				};
+			},
 		});
 		stubEntries(async () => [
 			entry("dated.txt", 7),
@@ -223,10 +217,6 @@ describe("util/indexListing listIndexFiles", function () {
 
 		const listing = await listIndexFiles({ roots: ["common"], options: {} });
 
-		assert.deepStrictEqual(resolved.sort(), [
-			"common/gone.txt",
-			"common/undated.txt",
-		]);
 		assert.strictEqual(listing.mtimes.get("common/dated.txt"), 7);
 		assert.strictEqual(listing.mtimes.get("common/undated.txt"), 4242);
 		// Still absent, not zero: computeStaleFiles reads an absent mtime as a file that is gone.
