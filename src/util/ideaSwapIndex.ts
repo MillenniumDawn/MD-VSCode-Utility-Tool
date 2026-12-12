@@ -248,27 +248,25 @@ export async function getIdeaSwaps(ideaIds: string[]): Promise<IdeaSwap[]> {
 	});
 
 	const byIdea = buildLookup();
-	const seen = new Set<string>();
 	const found = new Map<string, IdeaSwap>();
-	const queue = [...ideaIds];
-
-	// Bounded so a mod that swaps an idea back and forth across hundreds of files cannot turn one
-	// preview into an unbounded walk. Chains in practice are a handful of steps.
-	let budget = 1000;
-	while (queue.length > 0 && budget-- > 0) {
-		const id = queue.shift();
-		if (id === undefined || seen.has(id)) {
-			continue;
-		}
-		seen.add(id);
-
+	// The limit counts queue positions, including duplicates. Visit each ID once in insertion order.
+	const limit = 1000;
+	const queue = new Set(ideaIds.slice(0, limit));
+	let slots = limit - ideaIds.length;
+	for (const id of queue) {
 		for (const swap of byIdea.get(id) ?? []) {
 			const key = `${swap.from}\u0000${swap.to}\u0000${swap.file}\u0000${swap.start}`;
 			if (found.has(key)) {
 				continue;
 			}
 			found.set(key, swap);
-			queue.push(swap.from, swap.to);
+			if (slots > 0) {
+				queue.add(swap.from);
+				if (slots > 1) {
+					queue.add(swap.to);
+				}
+				slots -= 2;
+			}
 		}
 	}
 

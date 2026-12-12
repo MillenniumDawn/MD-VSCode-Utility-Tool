@@ -4,6 +4,7 @@ Unreleased
 - [ Events Previewer ] The preview builds long chains of event calls faster.
 - [ Technology Previewer ] Trees with many technology grids take less time to build.
 - [ World Map ] Checking whether the states in a large supply area are connected takes less time.
+- [ Ideas Previewer ] Following swaps takes less time when one idea can turn into many others.
 
   Bugfixes:
 - [ Previews ] An unreadable DLC archive no longer hides the base game's focus icons or files from other DLCs.
