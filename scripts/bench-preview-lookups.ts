@@ -1,6 +1,6 @@
 // Run npm run compile-ts on the base, then npm run pretest on the change.
 // node scripts/bench-preview-lookups.ts [path/to/Millennium-Dawn]
-// Compare event payloads and technology page updates, without parsing, assets or the webview.
+// Compare event payloads, technology updates and warm idea-swap lookups without parsing, assets or the webview.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -16,10 +16,18 @@ const { getEvents } = require("../out-test/src/previewdef/event/schema");
 const { eventsToGraph } = require("../out-test/src/previewdef/event/graph");
 const { StyleTable } = require("../out-test/src/util/styletable");
 
+// Stand in for the disk index only. Both builds still construct their own reverse lookup.
+const records: Record<string, unknown> = {};
 const builds = ["out", "out-test"].map(dir => {
 	const src = createRequire(new URL(`../${dir}/src/extension.js`, import.meta.url));
-	src("./util/host").handOverHost({ workspace: { getConfiguration: () => ({}) } });
+	src("./util/host").handOverHost({ workspace: { getConfiguration: () => ({ ideaSwapIndex: true }) } });
+	const factory = src("./util/indexFactory");
+	const original = factory.createThreeHalfIndex;
+	factory.createThreeHalfIndex = () => ({ ensureBuilt: async () => undefined, inPrecedence: () => [records] });
+	const { getIdeaSwaps } = src("./util/ideaSwapIndex");
+	factory.createThreeHalfIndex = original;
 	return {
+		getIdeaSwaps,
 		events: src("./previewdef/event/graph").buildEventGraphPayload,
 		technology: src("./previewdef/technology/contentbuilder").renderTechnologyFile,
 	};
@@ -100,4 +108,33 @@ if (mod) {
 	for (const name of ["infantry", "engineering", "industry"]) {
 		await technologies(name, read(`common/technologies/${name}.txt`), files);
 	}
+}
+
+// Feed both builds the same parsed swaps. The first lookup builds the reverse index before timing.
+const { getIdeasFromFile } = require("../out-test/src/previewdef/idea/schema");
+const { extractIdeaSwaps } = require("../out-test/src/util/ideaSwapIndex");
+const queries = new Map<string, string[]>();
+for (const [label, prefix, size] of [["chain", "chain", 600], ["fan-out", "hub", 20000]] as const) {
+	const blocks = Array.from({ length: size }, (_, i) =>
+		`swap_ideas = { remove_idea = ${prefix}${label === "chain" ? i : 0} add_idea = ${prefix}${i + 1} }`);
+	records[`${label}.txt`] = extractIdeaSwaps(parseHoi4File(blocks.join("\n")));
+	queries.set(`${size} swaps, ${label}`, [`${prefix}0`]);
+}
+if (mod) {
+	for (const [focus, idea] of [["00_generic", "generic_ideas"], ["05_russia", "Russian"], ["05_usa", "united_states"]]) {
+		const file = `common/national_focus/${focus}.txt`;
+		records[file] = extractIdeaSwaps(parseHoi4File(readFileSync(join(mod, file), "utf8"), file));
+		const path = `common/ideas/${idea}.txt`;
+		const { categories } = getIdeasFromFile(parseHoi4File(readFileSync(join(mod, path), "utf8")), path);
+		queries.set(idea, categories.flatMap((category: { ideas: { id: string }[] }) => category.ideas.map(item => item.id)));
+	}
+}
+for (const [label, ids] of queries) {
+	await compare(label, async build => {
+		const result = await build.getIdeaSwaps(ids);
+		if (!result.length) {
+			throw new Error(`${label}: no swaps`);
+		}
+		return result;
+	});
 }
