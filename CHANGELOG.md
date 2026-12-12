@@ -1,5 +1,8 @@
 Unreleased
 
+  Functionality:
+- [ Previews ] Filtering large event and decision trees and collapsing decision tabs now take less time.
+
 v1.1.49
 
   Bugfixes:
