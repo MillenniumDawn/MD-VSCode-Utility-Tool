@@ -3,6 +3,7 @@ Unreleased
   Functionality:
 - [ Events Previewer ] The preview builds long chains of event calls faster.
 - [ Technology Previewer ] Trees with many technology grids take less time to build.
+- [ World Map ] Checking whether the states in a large supply area are connected takes less time.
 
 v1.1.50
 

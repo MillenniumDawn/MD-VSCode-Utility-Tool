@@ -316,57 +316,49 @@ function validateStatesInSupplyAreas(
 	}
 }
 
-function checkStatesContiguous(
-	states: State[],
-	provinces: (Province | undefined | null)[],
-): [number, number] | undefined {
-	if (states.length === 0) {
-		return undefined;
-	}
+type AreaState = Pick<State, "id" | "provinces">;
+type AreaProvince = Pick<Province, "edges">;
 
-	const accessedStates: Record<number, boolean> = {};
-	const firstState = states[0];
-	if (!firstState) {
-		return undefined;
-	}
-	const stack: State[] = [firstState];
-	accessedStates[firstState.id] = true;
-
-	while (stack.length) {
-		const currentState = stack.pop();
-		if (!currentState) {
-			continue;
-		}
-
-		for (const state of states) {
-			if (accessedStates[state.id]) {
-				continue;
-			}
-
-			if (statesAreAdjacent(state, currentState, provinces)) {
-				stack.push(state);
-				accessedStates[state.id] = true;
+// A candidate needs a passable edge into a reached state, not the other way around.
+function incomingStates(states: AreaState[], provinces: (AreaProvince | undefined | null)[]) {
+	const incoming: Record<number, AreaState[]> = {};
+	for (const state of states) {
+		for (const id of state.provinces) {
+			for (const edge of provinces[id]?.edges ?? []) {
+				if (edge.type === "impassable" || !provinces[edge.to]) {
+					continue;
+				}
+				(incoming[edge.to] ??= []).push(state);
 			}
 		}
 	}
-
-	const inAccessedState = states.find((state) => !accessedStates[state.id]);
-	return inAccessedState === undefined
-		? undefined
-		: [inAccessedState.id, parseInt(Object.keys(accessedStates)[0] ?? "0", 10)];
+	return incoming;
 }
 
-function statesAreAdjacent(
-	stateA: State,
-	stateB: State,
-	provinces: (Province | undefined | null)[],
-): boolean {
-	return stateA.provinces.some(
-		(p) =>
-			provinces[p]?.edges.some(
-				(e) =>
-					e.type !== "impassable" &&
-					stateB.provinces.some((p2) => provinces[p2] && e.to === p2),
-			) ?? false,
-	);
+export function checkStatesContiguous(
+	states: AreaState[],
+	provinces: (AreaProvince | undefined | null)[],
+): [number, number] | undefined {
+	const first = states[0];
+	if (!first || states.length === 1) {
+		return undefined;
+	}
+
+	const incoming = incomingStates(states.slice(1), provinces);
+	const reached: Record<number, boolean> = { [first.id]: true };
+	const queue = [first];
+	for (const current of queue) {
+		for (const id of current.provinces) {
+			for (const state of incoming[id] ?? []) {
+				if (!reached[state.id]) {
+					reached[state.id] = true;
+					queue.push(state);
+				}
+			}
+			delete incoming[id];
+		}
+	}
+
+	const missing = states.find((state) => !reached[state.id]);
+	return missing && [missing.id, parseInt(Object.keys(reached)[0] ?? "0", 10)];
 }
