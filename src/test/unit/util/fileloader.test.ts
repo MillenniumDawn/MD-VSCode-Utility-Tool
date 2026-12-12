@@ -1,10 +1,14 @@
 import * as assert from "assert";
 import * as fs from "fs/promises";
+import { mock } from "node:test";
 import * as os from "os";
 import * as path from "path";
 import type * as vscode from "vscode";
 import { fresh, handOver } from "../host";
 import { clearDlcZipCache } from "../../../util/fileloader";
+import { refreshFeatureFlags } from "../../../util/featureflags";
+import { __resetGfxIndexForTests, getGfxContainerFile, getIndexedGfxNames } from "../../../util/gfxindex";
+import { Logger } from "../../../util/logger";
 import { listIndexFiles } from "../../../util/indexListing";
 import { clearInstallPathCache } from "../../../util/installpath";
 import { openZipIndex } from "../../../util/nativezip";
@@ -133,6 +137,7 @@ describe("util/fileloader large listings", () => {
 					uri(path.join(base.fsPath, ...parts)),
 			},
 			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }) },
 			workspace: {
 				workspaceFolders: [{ uri: uri("/workspace") }],
 				getConfiguration: () => ({ modFile: "" }),
@@ -269,6 +274,7 @@ describe("util/fileloader DLC zip directory listings", function () {
 	const zipMtime = 4242;
 	let tempRoot = "";
 	let zipPath = "";
+	let brokenDlc: "corrupt" | "missing" | undefined;
 	let fileloader: typeof import("../../../util/fileloader");
 
 	function makeUri(scheme: string, uriPath: string, fragment = ""): vscode.Uri {
@@ -309,10 +315,11 @@ describe("util/fileloader DLC zip directory listings", function () {
 	// else -- including files that exist only in the archive -- does not stat.
 	function stat(target: vscode.Uri): Promise<vscode.FileStat> {
 		const key = target.path;
-		if (key === "/interface" || key === "/dlc" || key === "/dlc/dlc001") {
+		if (key === "/interface" || key === "/dlc" || key === "/dlc/dlc001" || key === "/dlc/dlc000") {
 			return Promise.resolve({ type: 2, mtime: 1, ctime: 0, size: 0 });
 		}
-		if (key === "/interface/shared.txt") {
+		if (key === "/interface/shared.txt" || key === "/interface/goals.gfx" ||
+			(key === "/dlc/dlc000/broken.zip" && brokenDlc === "corrupt")) {
 			return Promise.resolve({ type: 1, mtime: 1, ctime: 0, size: 0 });
 		}
 		if (key === "/dlc/dlc001/dlc001.zip") {
@@ -331,9 +338,11 @@ describe("util/fileloader DLC zip directory listings", function () {
 	): Promise<[string, vscode.FileType][]> {
 		switch (target.path) {
 			case "/interface":
-				return Promise.resolve([["shared.txt", 1]]);
+				return Promise.resolve(brokenDlc ? [["shared.txt", 1], ["goals.gfx", 1]] : [["shared.txt", 1]]);
 			case "/dlc":
-				return Promise.resolve([["dlc001", 2]]);
+				return Promise.resolve(brokenDlc ? [["dlc000", 2], ["dlc001", 2]] : [["dlc001", 2]]);
+			case "/dlc/dlc000":
+				return Promise.resolve([["broken.zip", 1]]);
 			case "/dlc/dlc001":
 				return Promise.resolve([["dlc001.zip", 1]]);
 			default:
@@ -370,14 +379,24 @@ describe("util/fileloader DLC zip directory listings", function () {
 					makeUri(base.scheme, path.posix.join(base.path, ...parts)),
 			},
 			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			ProgressLocation: { Notification: 15 },
+			window: {
+				createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }),
+				withProgress: (_options: unknown, task: (report: unknown, token: unknown) => unknown) =>
+					task({ report: () => undefined }, { isCancellationRequested: false }),
+			},
 			workspace: {
 				textDocuments: [],
 				getConfiguration: () => ({
 					modFile: "",
 					installPath: tempRoot,
 					loadDlcContents: true,
+					gfxIndex: !!brokenDlc,
 				}),
-				fs: { stat, readDirectory },
+				fs: {
+					stat, readDirectory,
+					readFile: (target: vscode.Uri) => fs.readFile(target.scheme === "file" ? target.fsPath : path.join(tempRoot, target.path)),
+				},
 			},
 		});
 		clearInstallPathCache();
@@ -392,6 +411,41 @@ describe("util/fileloader DLC zip directory listings", function () {
 		clearParentModCache();
 		await fs.rm(tempRoot, { recursive: true, force: true });
 	});
+
+	for (const failure of ["corrupt", "missing"] as const) {
+		it(`indexes the resolved vanilla goals file and keeps the next DLC when a ZIP is ${failure}`, async () => {
+			const file = "interface/goals.gfx";
+			const sprite = "GFX_focus_generic_industrialists";
+			await fs.writeFile(path.join(tempRoot, file), `spriteTypes = {
+				SpriteType = { name = "${sprite}" texturefile = "gfx/interface/goals/test.dds" }
+			}`);
+			if (failure === "corrupt") {
+				await fs.mkdir(path.join(tempRoot, "dlc", "dlc000"));
+				await fs.writeFile(path.join(tempRoot, "dlc", "dlc000", "broken.zip"), "bad zip");
+			}
+			const warnings: string[] = [];
+			const warn = mock.method(Logger, "warn", (message: string) => warnings.push(message));
+			brokenDlc = failure;
+			refreshFeatureFlags();
+			__resetGfxIndexForTests();
+			try {
+				const resolved = await fileloader.getFilePathFromModOrHOI4(file);
+				assert.strictEqual(resolved?.scheme, "hoi4installpath");
+				assert.strictEqual(resolved.path, "/interface/goals.gfx");
+				assert.ok((await getIndexedGfxNames()).includes(sprite));
+				assert.strictEqual(await getGfxContainerFile(sprite), file);
+				assert.ok(warnings.some(message => message.includes("broken.zip")));
+				assert.deepStrictEqual(await fileloader.listFilesFromModOrHOI4("interface"), ["shared.txt", "goals.gfx", "zip_only.gfx"]);
+				const entry = await fileloader.getFilePathFromModOrHOI4("interface/zip_only.gfx");
+				assert.strictEqual(entry?.path, "/dlc/dlc001/dlc001.zip");
+			} finally {
+				warn.mock.restore();
+				brokenDlc = undefined;
+				refreshFeatureFlags();
+				__resetGfxIndexForTests();
+			}
+		});
+	}
 
 	it("reads events/ as an explicit folder entry and interface/ as only implied by its files", async function () {
 		const names = (await openZipIndex(zipPath)).entries.map(

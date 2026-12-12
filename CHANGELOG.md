@@ -5,6 +5,9 @@ Unreleased
 - [ Technology Previewer ] Trees with many technology grids take less time to build.
 - [ World Map ] Checking whether the states in a large supply area are connected takes less time.
 
+  Bugfixes:
+- [ Previews ] An unreadable DLC archive no longer hides the base game's focus icons or files from other DLCs.
+
 v1.1.50
 
   Functionality:
