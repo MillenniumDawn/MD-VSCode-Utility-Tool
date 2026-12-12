@@ -19,8 +19,7 @@ describe("previewdef/character/loader gfx dependencies", () => {
 			requested.push(names.filter((name): name is string => name !== undefined));
 			return names.includes("GFX_tst_portrait") ? [spriteFile] : [];
 		});
-		mock.method(modifiers, "loadModifierDefinitions", async () => ({}));
-		mock.method(modifiers, "listModifierDefinitionFiles", async () => []);
+		mock.method(modifiers, "loadModifierDefinitions", async () => ({ definitions: {}, files: [] }));
 		mock.method(characterTraits, "loadCharacterTraits", async () => ({ traits: {}, files: [] }));
 	});
 

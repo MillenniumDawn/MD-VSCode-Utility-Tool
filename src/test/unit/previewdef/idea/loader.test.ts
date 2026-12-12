@@ -21,8 +21,7 @@ describe("previewdef/idea/loader gfx dependencies", () => {
 			requested.push(names.filter((name): name is string => name !== undefined));
 			return names.includes("GFX_idea_tst_pic") ? [spriteFile] : [];
 		});
-		mock.method(modifiers, "loadModifierDefinitions", async () => ({}));
-		mock.method(modifiers, "listModifierDefinitionFiles", async () => []);
+		mock.method(modifiers, "loadModifierDefinitions", async () => ({ definitions: {}, files: [] }));
 		mock.method(fileloader, "getDescriptorIdeaPlaceholderIcon", async () => []);
 		mock.method(fileloader, "getFilePathFromModOrHOI4", async () => undefined);
 	});
