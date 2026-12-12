@@ -228,22 +228,6 @@ const lowerIsBetterKeys = new Set([
 
 const modifierFormatFilesSetting = "mdHoi4Utilities.modifierFormatFiles";
 
-/**
- * Definition files, format files, and configured folders with a wildcard for new files.
- * Preview dependencies use the wildcard to refresh when a folder gains a format file.
- */
-export async function listModifierDefinitionFiles(): Promise<string[]> {
-	const [definitions, formats, entries] = await Promise.all([
-		listDefinitionDirectoryFiles(), listModifierFormatFiles(), modifierFormatEntries(),
-	]);
-	const folders = entries
-		.filter(({ entry }) => typeof entry === "string")
-		.map(({ entry }) => entry.trim().replace(/\\+/g, "/").replace(/\/+$/, ""))
-		.filter((entry) => entry !== "" && !entry.toLowerCase().endsWith(".txt"))
-		.map((entry) => `${entry}/*`);
-	return uniq([...definitions, ...formats, ...folders]);
-}
-
 async function listDefinitionDirectoryFiles(): Promise<string[]> {
 	try {
 		return (await listFilesFromModOrHOI4(modifierDefinitionsDir))
@@ -263,16 +247,13 @@ async function listDefinitionDirectoryFiles(): Promise<string[]> {
  * not a .txt file is a folder scanned for them. An entry that names nothing is reported, naming
  * where it was configured, and skipped.
  */
-async function modifierFormatEntries(): Promise<{ entry: string; source: string }[]> {
-	return [
+async function listModifierFormatFiles() {
+	const configured = [
 		...(getConfiguration().modifierFormatFiles ?? []).map((entry) => ({ entry, source: modifierFormatFilesSetting })),
 		...(await getDescriptorModifierFormatFiles()).map((entry) => ({ entry, source: "modifier_format_files in the .mod file" })),
 	];
-}
-
-async function listModifierFormatFiles(): Promise<string[]> {
-	const configured = await modifierFormatEntries();
 	const files: string[] = [];
+	const folders: string[] = [];
 	for (const { entry, source } of configured) {
 		if (typeof entry !== "string" || entry.trim() === "") {
 			continue;
@@ -287,6 +268,10 @@ async function listModifierFormatFiles(): Promise<string[]> {
 			continue;
 		}
 
+		// Even an empty folder must refresh the preview when its first format file appears.
+		if (path) {
+			folders.push(`${path}/*`);
+		}
 		let found: string[] = [];
 		try {
 			found = (await listFilesFromModOrHOI4(path))
@@ -300,7 +285,7 @@ async function listModifierFormatFiles(): Promise<string[]> {
 		}
 		files.push(...found);
 	}
-	return uniq(files);
+	return { files: uniq(files), folders };
 }
 
 /**
@@ -309,9 +294,9 @@ async function listModifierFormatFiles(): Promise<string[]> {
  * listFilesFromModOrHOI4 lists the mod's copy and the later assignment overwrites. A format file
  * entry changes only the fields it writes, over whatever the modifier would otherwise resolve to.
  */
-export async function loadModifierDefinitions(): Promise<ModifierDefinitions> {
-	const result: ModifierDefinitions = {};
-	const [definitionFiles, formatFiles] = await Promise.all([
+export async function loadModifierDefinitions(): Promise<{ definitions: ModifierDefinitions; files: string[] }> {
+	const definitions: ModifierDefinitions = {};
+	const [definitionFiles, formats] = await Promise.all([
 		listDefinitionDirectoryFiles(),
 		listModifierFormatFiles(),
 	]);
@@ -319,25 +304,26 @@ export async function loadModifierDefinitions(): Promise<ModifierDefinitions> {
 	for (const path of definitionFiles) {
 		try {
 			const node = await parseHoi4FileCached(path);
-			Object.assign(result, readModifierDefinitions(node));
+			Object.assign(definitions, readModifierDefinitions(node));
 		} catch (e) {
 			// One unparseable file must not cost the preview every other definition.
 			debug(`Failed to read modifier definitions from ${path}`, e);
 		}
 	}
 
-	for (const path of formatFiles) {
+	for (const path of formats.files) {
 		try {
 			const node = await parseHoi4FileCached(path);
 			for (const [key, format] of Object.entries(readModifierFormats(node))) {
-				result[key] = { ...resolveDefinition(key, result), ...format };
+				definitions[key] = { ...resolveDefinition(key, definitions), ...format };
 			}
 		} catch (e) {
 			debug(`Failed to read modifier formats from ${path}`, e);
 		}
 	}
 
-	return result;
+	// Keep failed parses in the dependencies so fixing the file triggers a reload.
+	return { definitions, files: uniq([...definitionFiles, ...formats.files, ...formats.folders]) };
 }
 
 export function readModifierDefinitions(node: Node): ModifierDefinitions {

@@ -40,6 +40,7 @@ const { countryScope } = require('../out-test/src/hoiformat/scope.js');
 const { htmlEscape } = require('../out-test/src/util/html.js');
 const { StyleTable } = require('../out-test/src/util/styletable.js');
 const { fillEdges, getProvincesByPosition } = require('../out-test/src/previewdef/worldmap/loader/provincebmp.js');
+const { checkStatesContiguous } = require('../out-test/src/previewdef/worldmap/loader/supplyarea.js');
 const { parseBmp } = require('../out-test/src/util/image/bmp/bmpparser.js');
 const { DDS } = require('../out-test/src/util/image/dds/dds.js');
 
@@ -270,6 +271,21 @@ function main() {
 	bench('fillEdges (full map)', provinceBmp.label, 3, () => {
 		fillEdges(fullGrid.provinces, fullGrid.colorByPosition, provinceBmp.image.width, provinceBmp.image.height);
 	}, { gc: true });
+
+	// A chain of states where only the border between consecutive states is passable.
+	for (const count of [10, 200]) {
+		const states = Array.from({ length: count }, (_, id) => ({
+			id, provinces: Array.from({ length: 12 }, (_, i) => id * 12 + i),
+		}));
+		const provinces = states.flatMap(state => state.provinces.map(id => ({
+			edges: [{ to: id - 1, type: '' }, { to: id + 1, type: '' }],
+		})));
+		bench('Supply area contiguity', `${count} states, ${provinces.length} provinces`, 15, () => {
+			if (checkStatesContiguous(states, provinces)) {
+				throw new Error('Expected a connected supply area');
+			}
+		});
+	}
 
 	// 5. Texture decoding, the cost behind every icon a preview shows. DXT5 is what the game's
 	//    icons are saved as; A8R8G8B8 is the uncompressed format beside it.

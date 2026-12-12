@@ -27,11 +27,7 @@ import {
 	scriptedGuisFolder,
 } from "./scriptedgui";
 import { ResolvedGuiWindow, findContainerWindows } from "../../util/guiwindowindex";
-import {
-	ModifierDefinitions,
-	listModifierDefinitionFiles,
-	loadModifierDefinitions,
-} from "../../util/modifiers";
+import { ModifierDefinitions, loadModifierDefinitions } from "../../util/modifiers";
 
 export interface DecisionsLoaderResult {
 	decisions: HOIDecisionFile;
@@ -143,10 +139,9 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 				.map((g) => g.windowName)
 				.filter((n): n is string => n !== undefined),
 		);
-		const [guiWindows, modifierDefinitions, definitionFiles, decisionGfxFiles] = await Promise.all([
+		const [guiWindows, modifiers, decisionGfxFiles] = await Promise.all([
 			findContainerWindows(windowNames),
 			loadModifierDefinitions(),
-			listModifierDefinitionFiles(),
 			getDecisionGfxFiles(),
 		]);
 
@@ -174,7 +169,7 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 				categories,
 				scriptedGuis,
 				guiWindows,
-				modifierDefinitions,
+				modifierDefinitions: modifiers.definitions,
 				gfxFiles,
 			},
 			dependencies: uniq([
@@ -185,7 +180,7 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 				`${scriptedGuisFolder}/*`,
 				...gfxFiles,
 				// How every modifier line reads; renderDecisionFile forces the session on an edit.
-				...definitionFiles,
+				...modifiers.files,
 			]),
 		};
 	}

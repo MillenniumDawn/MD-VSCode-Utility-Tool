@@ -88,7 +88,7 @@ function validateRailways(provinces: (Province | null | undefined)[], file: stri
                 if (lastProvinceId === undefined) {
                     return;
                 }
-                const hasEdge = province.edges.filter(e => e.to === lastProvinceId && e.type !== 'impassable').length > 0;
+                const hasEdge = province.edges.some(e => e.to === lastProvinceId && e.type !== 'impassable');
                 if (!hasEdge) {
                     warnings.push({
                         source: [{ type: 'railway', id: railwayIndex }, { type: 'province', id: provinceId, color: 0 }, { type: 'province', id: lastProvinceId, color: 0 }],

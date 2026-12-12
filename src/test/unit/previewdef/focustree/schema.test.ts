@@ -830,6 +830,63 @@ focus_tree = {
 		);
 	});
 
+	it("reports cycles at the closing link, in order with missing anchors, without including tails", () => {
+		const warnings = warningsOf(treeWithFocuses(
+			focusBlock("tail", 4, 0, "relative_position_id = b"),
+			focusBlock("a", 0, 1, "relative_position_id = b"),
+			focusBlock("c", 0, 2, "relative_position_id = a"),
+			focusBlock("missing", 0, 10, "relative_position_id = other"),
+			focusBlock("self", 0, 20, "relative_position_id = self"),
+			focusBlock("b", 0, 3, "relative_position_id = c"),
+			focusBlock("late", 4, 0, "relative_position_id = a"),
+		));
+		assert.deepStrictEqual(warnings.map(({ source, text }) => [source, text]), [
+			["missing", "Relative position ID of focus missing not exist: other."],
+			["self", "There're circular reference in relative position ID of these focuses: self -> self."],
+			["b", "There're circular reference in relative position ID of these focuses: b -> c -> a -> b."],
+			["tail", "Focuses tail, late share the same position, so their icons overlap."],
+			["a", "Focuses a, c, b share the same position, so their icons overlap."],
+		]);
+	});
+
+	it("adds fractional coordinates from the focus out to its anchors without regrouping them", () => {
+		const content = treeWithFocuses(
+			focusBlock("root", 0, 0.3),
+			focusBlock("middle", 0, 0.2, "relative_position_id = root"),
+			focusBlock("leaf", 0, 0.1, "relative_position_id = middle"),
+			focusBlock("same", 0, 0.1 + 0.2 + 0.3),
+		);
+		assert.deepStrictEqual(warningTexts(content), [
+			"Focuses leaf, same share the same position, so their icons overlap.",
+		]);
+	});
+
+	it("keeps the original order when a large intermediate sum loses a unit", () => {
+		const content = treeWithFocuses(
+			focusBlock("root", 0, -Number.MAX_SAFE_INTEGER),
+			focusBlock("middle", 4, Number.MAX_SAFE_INTEGER, "relative_position_id = root"),
+			focusBlock("leaf", 0, 2, "relative_position_id = middle"),
+			focusBlock("same", 4, 1),
+		);
+		assert.deepStrictEqual(warningTexts(content), [
+			"Focuses leaf, same share the same position, so their icons overlap.",
+		]);
+	});
+
+	it("resolves forward references and their offsets separately for each importing tree", () => {
+		const trees = treesWithSharedFocuses(`
+			shared_focus = { id = leaf y = 1 relative_position_id = middle prerequisite = { focus = root } }
+			shared_focus = { id = middle y = 1 relative_position_id = root prerequisite = { focus = root } }
+			shared_focus = { id = root y = 1 offset = { y = 3 trigger = { has_focus_tree = first } } }
+			shared_focus = { id = marker y = 6 }
+			focus_tree = { id = first shared_focus = { root marker } }
+			focus_tree = { id = second shared_focus = { root marker } }
+		`);
+		assert.deepStrictEqual(trees.map(tree => tree.warnings.map(w => w.text)), [
+			[], ["Focuses leaf, marker share the same position, so their icons overlap."], [],
+		]);
+	});
+
 	it("reports layout warnings for shared_focus blocks", () => {
 		const content = `shared_focus = {
     id = SH_a
@@ -916,6 +973,76 @@ focus_tree = {
 				.length,
 			1,
 		);
+	});
+
+	it("imports in breadth-first order even when a second root unlocks several branches", () => {
+		const { host } = mergeSharedFocuses(`
+			shared_focus = { id = left y = 0 }
+			shared_focus = { id = right y = 1 }
+			shared_focus = { id = a y = 2 prerequisite = { focus = left } }
+			shared_focus = { id = b y = 3 prerequisite = { focus = left } }
+			shared_focus = { id = both y = 4 prerequisite = { focus = a focus = b } }
+			shared_focus = { id = after_a y = 5 prerequisite = { focus = a focus = outside } }
+			shared_focus = { id = join y = 6 prerequisite = { focus = both focus = right focus = right } }
+			joint_focus = { id = last y = 7 prerequisite = { focus = join } }
+		`, ["left", "right", "left", "unknown"]);
+		assert.deepStrictEqual(Object.keys(host.focuses), ["left", "a", "b", "after_a", "both", "right", "join", "last"]);
+		assert.deepStrictEqual(host.warnings, []);
+	});
+
+	it("indexes an unused donor branch once and resolves a common anchor once per tree", () => {
+		const donors = treesOf(`
+			shared_focus = { id = root offset = { y = 1 trigger = { has_focus_tree = test_tree } } }
+			shared_focus = { id = left y = 1 relative_position_id = root }
+			shared_focus = { id = right y = 2 relative_position_id = root }
+			shared_focus = { id = unused y = 10 }
+		`);
+		const { root, unused } = donors[0].focuses;
+		const offsets = root.offset;
+		let anchorReads = 0;
+		let unusedReads = 0;
+		Object.defineProperty(root, "offset", { get() { anchorReads++; return offsets; } });
+		Object.defineProperty(unused, "prerequisite", { get() { unusedReads++; return []; } });
+		const file = convertFocusFileNodeToJson(parseHoi4File(treeWithFocuses("shared_focus = { left right root }")), {});
+		const [tree] = getFocusTreeWithFocusFile(file, donors, "host.txt", {}, true);
+		assert.deepStrictEqual(Object.keys(tree.focuses), ["left", "right", "root"]);
+		assert.strictEqual(unusedReads, 1);
+		assert.strictEqual(anchorReads, 2, "once to import the conditions and once for layout");
+	});
+
+	it("uses the requested root's file when a dependency contains focuses from two files", () => {
+		const { host, donor } = mergeSharedFocuses(`
+			shared_focus = { id = shared y = 1 }
+			shared_focus = { id = gate y = 2 }
+			shared_focus = { id = child y = 3 prerequisite = { focus = shared focus = gate } }
+		`, ["shared"], focusBlock("local", 0, 0));
+		assert.deepStrictEqual(Object.keys(host.focuses), ["local", "shared"]);
+		const content = treeWithFocuses("shared_focus = { local shared }", focusBlock("gate", 0, 2));
+		const file = convertFocusFileNodeToJson(parseHoi4File(content), {});
+		const [tree] = getFocusTreeWithFocusFile(file, [host, donor], "other.txt", {}, true);
+		assert.deepStrictEqual(Object.keys(tree.focuses), ["gate", "local", "shared", "child"]);
+	});
+
+	it("keeps local dependents when a shared branch uses the same id", () => {
+		const { host } = mergeSharedFocuses(`
+			shared_focus = { id = root y = 0 }
+			shared_focus = { id = child y = 1 prerequisite = { focus = root } }
+			shared_focus = { id = grandchild y = 2 prerequisite = { focus = child } }
+		`, ["root"], focusBlock("child", 9, 0));
+		assert.deepStrictEqual(Object.keys(host.focuses), ["child", "root"]);
+		assert.strictEqual(host.focuses.child.x, 9);
+		assert.deepStrictEqual(host.warnings, []);
+	});
+
+	it("replaces a local root without treating it as a newly satisfied prerequisite", () => {
+		const { host } = mergeSharedFocuses(`
+			shared_focus = { id = root x = 5 }
+			shared_focus = { id = child y = 1 prerequisite = { focus = root } }
+			shared_focus = { id = second x = 10 }
+			shared_focus = { id = both y = 2 prerequisite = { focus = root focus = second } }
+		`, ["root", "second"], focusBlock("root", 0, 0));
+		assert.strictEqual(host.focuses.root.x, 5);
+		assert.deepStrictEqual(Object.keys(host.focuses), ["root", "second", "both"]);
 	});
 
 	it("reports layout warnings for joint_focus blocks", () => {

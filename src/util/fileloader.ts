@@ -232,7 +232,7 @@ if (!IS_WEB_EXT) {
 
 	dlcZipCache = new PromiseCache({
 		factory: getDlcZip,
-		expireWhenChange: (key) => getLastModifiedAsync(host().Uri.parse(key)),
+		expireWhenChange: (key) => lastModifiedOrUndefined(host().Uri.parse(key)),
 		life: 10 * 60 * 1000,
 		// The default of 200ms re-stats every archive on nearly every lookup, and a stat through
 		// hoi4installpath: is two round trips. A DLC archive changes when the game updates, not
@@ -530,8 +530,7 @@ async function getFilePathFromModOrHOI4Impl(
 		if (dlcs !== null && dlcZipCache !== null) {
 			const dlcZips = await openDlcZips(dlcs);
 			for (let i = 0; i < dlcs.length; i++) {
-				const entry = dlcZips[i]!.getEntry(relativePath);
-				if (entry !== null) {
+				if (dlcZips[i]?.getEntry(relativePath)) {
 					return dlcs[i]!.with({ fragment: relativePath });
 				}
 			}
@@ -556,9 +555,13 @@ async function getFilePathFromModOrHOI4Impl(
  * waiting happen together. Each archive is opened at most once per session either way, so a scan
  * that used to stop at the first hit opens nothing it would not have opened on the next lookup.
  */
-function openDlcZips(dlcs: vscode.Uri[]): Promise<DlcZip[]> {
+function openDlcZips(dlcs: vscode.Uri[]): Promise<(DlcZip | undefined)[]> {
 	const cache = dlcZipCache!;
-	return Promise.all(dlcs.map((dlc) => cache.get(dlc.toString())));
+	// Keep each archive in its own slot so a failed open cannot drop vanilla or shift the next URI.
+	return Promise.all(dlcs.map((dlc) => cache.get(dlc.toString()).catch((cause: unknown) => {
+		Logger.warn(`Cannot open DLC archive ${dlc}: ${cause}`);
+		return undefined;
+	})));
 }
 
 /**
@@ -1239,8 +1242,8 @@ async function visitFileSources(
 		if (dlcs !== null && dlcZipCache !== null) {
 			const dlcZips = await openDlcZips(dlcs);
 			for (let i = 0; i < dlcs.length; i++) {
-				const dlcZip = dlcZips[i]!;
-				if (dlcZip.hasDirectory(relativePath)) {
+				const dlcZip = dlcZips[i];
+				if (dlcZip?.hasDirectory(relativePath)) {
 					await visitor.dlcZip(dlcZip, dlcs[i]!, relativePath);
 				}
 			}

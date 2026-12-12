@@ -14,11 +14,7 @@ import { getConfiguration } from "../../util/vsccommon";
 import { LanguageAwareContentLoader } from "../languageloader";
 import { getDescriptorIdeaPlaceholderIcon, getFilePathFromModOrHOI4 } from "../../util/fileloader";
 import { Logger } from "../../util/logger";
-import {
-	ModifierDefinitions,
-	listModifierDefinitionFiles,
-	loadModifierDefinitions,
-} from "../../util/modifiers";
+import { ModifierDefinitions, loadModifierDefinitions } from "../../util/modifiers";
 import { IdeaSwap, getIdeaSwaps } from "../../util/ideaSwapIndex";
 import { getFlags } from "../../util/featureflags";
 
@@ -116,9 +112,8 @@ export class IdeasLoader extends LanguageAwareContentLoader<IdeasLoaderResult> {
 		const gfxFiles = uniq([...gfxDependencies, ideasGFX]);
 		const ideaIds = merged.categories.flatMap((c) => c.ideas.map((i) => i.id));
 
-		const [modifierDefinitions, definitionFiles, swaps, placeholderIcon] = await Promise.all([
+		const [modifiers, swaps, placeholderIcon] = await Promise.all([
 			loadModifierDefinitions(),
-			listModifierDefinitionFiles(),
 			getIdeaSwaps(ideaIds),
 			getIdeaPlaceholderIcon(),
 		]);
@@ -127,7 +122,7 @@ export class IdeasLoader extends LanguageAwareContentLoader<IdeasLoaderResult> {
 			result: {
 				ideas: merged,
 				gfxFiles,
-				modifierDefinitions,
+				modifierDefinitions: modifiers.definitions,
 				swaps,
 				swapsUnavailable: !getFlags().ideaSwapIndex,
 				placeholderIcon,
@@ -139,7 +134,7 @@ export class IdeasLoader extends LanguageAwareContentLoader<IdeasLoaderResult> {
 				...ideaDependencies,
 				...mergeInLoadResult(ideaDepFiles, "dependencies"),
 				...gfxFiles,
-				...definitionFiles,
+				...modifiers.files,
 			]),
 		};
 	}

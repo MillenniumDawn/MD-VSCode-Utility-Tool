@@ -150,8 +150,8 @@ export function chainedIds(edges: readonly DecisionGraphEdge[]): Set<string> {
 
 function matchesFilter(
 	node: DecisionGraphDecisionNode,
-	filter: DecisionFilter,
-	linked: Set<string>,
+	filter: Exclude<DecisionFilter, "scriptedgui">,
+	linked: Set<string> | undefined,
 ): boolean {
 	switch (filter) {
 		case "missions":
@@ -159,7 +159,7 @@ function matchesFilter(
 		case "decisions":
 			return !node.isMission;
 		case "chains":
-			return linked.has(node.id);
+			return linked?.has(node.id) ?? false;
 		case "effects":
 			return node.effects.length > 0;
 		case "modifiers":
@@ -174,10 +174,6 @@ function matchesFilter(
 				node.hasTargetTrigger ||
 				node.hasTargetRootTrigger
 			);
-		case "scriptedgui":
-			// A decision is never itself a custom GUI; the filter is about the tab it sits in, and
-			// that is answered by keeping the category, below.
-			return false;
 	}
 }
 
@@ -194,80 +190,53 @@ export function filteredGraph(
 		return { nodes: source.nodes, edges: source.edges, roots: source.roots };
 	}
 
-	const linked = chainedIds(source.edges);
+	const linked = selected.includes("chains") ? chainedIds(source.edges) : undefined;
 	const wantsGui = selected.includes("scriptedgui");
 	const decisionFiltersOnly = selected.filter((f) => f !== "scriptedgui");
-
-	const keptDecisions = new Set<string>();
+	const guiOnly = decisionFiltersOnly.length === 0;
+	const kept = new Set<string>();
 	for (const node of source.nodes) {
-		if (node.kind !== "decision") {
-			continue;
-		}
-		if (decisionFiltersOnly.some((f) => matchesFilter(node, f, linked))) {
-			keptDecisions.add(node.id);
+		if (node.kind === "decision" && decisionFiltersOnly.some((f) => matchesFilter(node, f, linked))) {
+			kept.add(node.id);
+		} else if (node.kind === "category" && wantsGui && node.scriptedGui !== undefined) {
+			kept.add(node.id);
 		}
 	}
 
-	const categoriesWithKept = new Set<string>();
+	// Custom GUI alone takes the whole tab. Otherwise decisions keep their tab, not their siblings.
 	for (const edge of source.edges) {
-		if (edge.structural && keptDecisions.has(edge.to)) {
-			categoriesWithKept.add(edge.from);
+		if (edge.structural && kept.has(guiOnly ? edge.from : edge.to)) {
+			kept.add(guiOnly ? edge.to : edge.from);
 		}
 	}
 
-	const kept = new Set<string>(keptDecisions);
-	for (const node of source.nodes) {
-		if (node.kind === "category") {
-			const hasGui = wantsGui && node.scriptedGui !== undefined;
-			// A category kept only for its GUI keeps its decisions with it, or the tab would be drawn
-			// with nothing in it.
-			if (hasGui || categoriesWithKept.has(node.id)) {
-				kept.add(node.id);
-				if (hasGui && decisionFiltersOnly.length === 0) {
-					for (const edge of source.edges) {
-						if (edge.structural && edge.from === node.id) {
-							kept.add(edge.to);
-						}
-					}
-				}
-			}
-		} else if (node.kind === "unresolved") {
-			// A placeholder is only worth drawing while something still points at it.
-			continue;
-		}
-	}
-
-	// Bridge the calls that ran through a decision the filter removed, so a chain keeps its arrow
-	// rather than falling into two halves.
 	const removed = new Set<string>();
 	for (const node of source.nodes) {
 		if (node.kind === "decision" && !kept.has(node.id)) {
 			removed.add(node.id);
 		}
 	}
-	const bridged = bridgeEdges(source.edges, removed);
-
-	for (const edge of bridged) {
-		if (kept.has(edge.from)) {
-			const target = source.nodes.find((n) => n.id === edge.to);
-			if (target?.kind === "unresolved") {
-				kept.add(edge.to);
-			}
-		}
-	}
-
-	return visibleGraphOf(source.nodes, bridged, kept);
+	return visibleGraphOf(source, kept, removed);
 }
 
 // The graph made of the kept nodes and the edges between them, with a fresh root list: a decision
 // whose category is gone is a root now, and a category that lost its decisions still is one.
-function visibleGraphOf(
-	allNodes: readonly DecisionGraphNode[],
-	allEdges: readonly DecisionGraphEdge[],
-	kept: Set<string>,
-): VisibleGraph {
-	const nodes = allNodes.filter((n) => kept.has(n.id));
-	const edges = allEdges.filter((e) => kept.has(e.from) && kept.has(e.to));
+function visibleGraphOf(graph: VisibleGraph, kept: Set<string>, removed: Set<string>): VisibleGraph {
+	const bridged = bridgeEdges(graph.edges, removed);
+	const unresolved = new Set<string>();
+	for (const node of graph.nodes) {
+		if (node.kind === "unresolved") {
+			unresolved.add(node.id);
+		}
+	}
+	// A placeholder survives only if a visible caller reaches it, possibly through a hidden step.
+	for (const edge of bridged) {
+		if (kept.has(edge.from) && unresolved.has(edge.to)) {
+			kept.add(edge.to);
+		}
+	}
+	const nodes = graph.nodes.filter((node) => kept.has(node.id));
+	const edges = bridged.filter((e) => kept.has(e.from) && kept.has(e.to));
 	const withParent = new Set(edges.filter((e) => e.structural).map((e) => e.to));
 	const roots = nodes.filter((n) => !withParent.has(n.id)).map((n) => n.id);
 	return { nodes, edges, roots };
@@ -283,8 +252,10 @@ export function collapseCategories(
 	isCollapsed: (categoryId: string) => boolean,
 ): { graph: VisibleGraph; hidden: Map<string, string[]> } {
 	const hidden = new Map<string, string[]>();
+	const removed = new Set<string>();
 	for (const edge of graph.edges) {
 		if (edge.structural && isCollapsed(edge.from)) {
+			removed.add(edge.to);
 			const list = hidden.get(edge.from);
 			if (list) {
 				list.push(edge.to);
@@ -297,31 +268,13 @@ export function collapseCategories(
 		return { graph, hidden };
 	}
 
-	const removed = new Set<string>();
-	for (const ids of hidden.values()) {
-		for (const id of ids) {
-			removed.add(id);
-		}
-	}
-
 	const kept = new Set<string>();
 	for (const node of graph.nodes) {
 		if (node.kind !== "unresolved" && !removed.has(node.id)) {
 			kept.add(node.id);
 		}
 	}
-
-	const bridged = bridgeEdges(graph.edges, removed);
-	for (const edge of bridged) {
-		if (kept.has(edge.from)) {
-			const target = graph.nodes.find((n) => n.id === edge.to);
-			if (target?.kind === "unresolved") {
-				kept.add(edge.to);
-			}
-		}
-	}
-
-	return { graph: visibleGraphOf(graph.nodes, bridged, kept), hidden };
+	return { graph: visibleGraphOf(graph, kept, removed), hidden };
 }
 
 // Every call edge, with the ones that end on a removed decision redirected to whatever that
@@ -331,9 +284,18 @@ export function collapseCategories(
 function bridgeEdges(
 	edges: readonly DecisionGraphEdge[],
 	removed: Set<string>,
-): DecisionGraphEdge[] {
+): readonly DecisionGraphEdge[] {
+	if (removed.size === 0) {
+		return edges;
+	}
+	// A hidden caller can be a step along a path, but never starts a visible arrow.
+	const starts: DecisionGraphEdge[] = [];
 	const outgoing = new Map<string, DecisionGraphEdge[]>();
 	for (const edge of edges) {
+		if (!removed.has(edge.from)) {
+			starts.push(edge);
+			continue;
+		}
 		if (edge.structural) {
 			continue;
 		}
@@ -345,7 +307,7 @@ function bridgeEdges(
 		}
 	}
 
-	return bridgeOverRemoved(edges, id => removed.has(id), outgoing);
+	return bridgeOverRemoved(starts, id => removed.has(id), outgoing);
 }
 
 export function matchesQuery(node: DecisionGraphNode, query: string): boolean {
@@ -708,11 +670,6 @@ function decisionCountByCategoryOf(graph: VisibleGraph): Map<string, number> {
 	return result;
 }
 
-function categoryKeyOf(graph: VisibleGraph, id: string): string {
-	const node = graph.nodes.find((n) => n.id === id);
-	return node?.kind === "category" ? node.categoryKey : id;
-}
-
 function buildContent(): void {
 	const content = document.getElementById("decisiontreecontent") as HTMLDivElement | null;
 	if (!content) {
@@ -726,9 +683,13 @@ function buildContent(): void {
 
 	const filtered = filteredGraph(payload, filters);
 	decisionCountByCategory = decisionCountByCategoryOf(filtered);
-	const { graph, hidden } = collapseCategories(filtered, (id) =>
-		isCategoryCollapsed(categoryKeyOf(filtered, id)),
-	);
+	const collapsed = new Set<string>();
+	for (const node of filtered.nodes) {
+		if (node.kind === "category" && isCategoryCollapsed(node.categoryKey)) {
+			collapsed.add(node.id);
+		}
+	}
+	const { graph, hidden } = collapseCategories(filtered, (id) => collapsed.has(id));
 	hiddenByCategory = hidden;
 	skippedByDecision = skippedBySource(graph.edges);
 

@@ -22,8 +22,7 @@ describe("previewdef/decision/loader gfx dependencies", () => {
 			requested.push(names.filter((name): name is string => name !== undefined));
 			return names.includes("GFX_decision_tst_icon") ? [spriteFile] : [];
 		});
-		mock.method(modifiers, "loadModifierDefinitions", async () => ({}));
-		mock.method(modifiers, "listModifierDefinitionFiles", async () => []);
+		mock.method(modifiers, "loadModifierDefinitions", async () => ({ definitions: {}, files: [] }));
 		mock.method(guiwindowindex, "findContainerWindows", async () => ({}));
 		mock.method(fileloader, "getDescriptorDecisionGfx", async () => []);
 		mock.method(fileloader, "getFilePathFromModOrHOI4", async (path: string) =>

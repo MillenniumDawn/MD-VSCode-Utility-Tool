@@ -18,25 +18,21 @@ const editor = {
 // The real pipeline, from an events file to the payload the webview lays out. The immediate block
 // is where a random/while call most often sits, and without an option card it is the only place
 // those calls surface.
-async function payloadOf(immediateBlock: string): Promise<EventGraphPayload> {
+function payloadOf(immediateBlock: string): Promise<EventGraphPayload> {
+	return eventPayload(`
+		country_event = {
+			id = test.1
+			title = test.1.t
+			is_triggered_only = yes
+			immediate = { ${immediateBlock} }
+		}
+		country_event = { id = test.2 title = test.2.t is_triggered_only = yes }
+	`);
+}
+
+function eventPayload(source: string): Promise<EventGraphPayload> {
 	handOver(editor);
-	const events = getEvents(
-		parse(`
-			add_namespace = test
-			country_event = {
-				id = test.1
-				title = test.1.t
-				is_triggered_only = yes
-				immediate = { ${immediateBlock} }
-			}
-			country_event = {
-				id = test.2
-				title = test.2.t
-				is_triggered_only = yes
-			}
-		`),
-		"test.txt",
-	);
+	const events = getEvents(parse(`add_namespace = test\n${source}`), "test.txt");
 	const eventIdToEvent = arrayToMap(
 		flatten(Object.values(events.eventItemsByNamespace)),
 		"id",
@@ -50,6 +46,41 @@ async function payloadOf(immediateBlock: string): Promise<EventGraphPayload> {
 }
 
 describe("previewdef/event/graph payload", () => {
+	it("keeps callers distinct until they pass the deepest FROM, including through option cards", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1 immediate = {
+				USA = { country_event = test.2 }
+				GER = { country_event = test.2 }
+			} }
+			country_event = { id = test.2 immediate = { FRA = { country_event = test.3 } } }
+			country_event = { id = test.3 immediate = { ENG = { country_event = test.4 } } }
+			country_event = { id = test.4 option = {
+				name = test.pick
+				From.FROM = { country_event = test.back }
+				ITA = { country_event = test.5 }
+			} }
+			country_event = { id = test.5 after = { FROM.FROM = { country_event = test.end } } }
+		`);
+		const scopes = (id: string) => payload.nodes.flatMap(n => n.kind !== "option" && n.eventId === id ? [n.scope] : []);
+		assert.deepStrictEqual(scopes("test.4"), ["ENG", "ENG"]);
+		assert.deepStrictEqual(scopes("test.back"), ["USA", "GER"]);
+		assert.deepStrictEqual(scopes("test.5"), ["ITA"]);
+		assert.deepStrictEqual(scopes("test.end"), ["FRA"]);
+	});
+
+	it("extends the original scope when a FROM chain reaches past the root", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1 immediate = {
+				FROM.FROM.FROM = { country_event = test.missing }
+				USA = { country_event = test.2 }
+			} }
+			country_event = { id = test.2 immediate = { FROM.FROM.FROM = { country_event = test.missing } } }
+		`);
+		assert.deepStrictEqual(payload.nodes.flatMap(n => n.kind === "unresolved" ? [n.scope] : []), [
+			"EVENT_TARGET.FROM.FROM.FROM", "EVENT_TARGET.FROM.FROM",
+		]);
+	});
+
 	it("carries the chance of an immediate random onto the call and its effects", async () => {
 		const payload = await payloadOf('random = { chance = 5 country_event = { id = test.2 } }');
 
