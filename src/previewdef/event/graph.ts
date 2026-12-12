@@ -269,7 +269,7 @@ function maxFromDepthOf(graph: EventNode[]): number {
 	return depth;
 }
 
-function nextScope(scopeContext: ScopeContext, toScope: string): ScopeContext {
+function nextScope(scopeContext: ScopeContext, toScope: string, maxFromDepth: number): ScopeContext {
 	let currentScopeName: string;
 	if (fromScopeRegex.test(toScope)) {
 		const fromCount = toScope.split(".").length;
@@ -286,10 +286,13 @@ function nextScope(scopeContext: ScopeContext, toScope: string): ScopeContext {
 		currentScopeName = toScope.replace(/\{event_target\}/g, scopeContext.currentScopeName);
 	}
 
-	return {
-		fromStack: [...scopeContext.fromStack, scopeContext.currentScopeName],
-		currentScopeName,
-	};
+	// No call can read past the deepest FROM. Sibling calls still need the parent's stack.
+	let fromStack = scopeContext.fromStack;
+	if (maxFromDepth > 0) {
+		fromStack = fromStack.slice(fromStack.length === maxFromDepth ? 1 : 0);
+		fromStack.push(scopeContext.currentScopeName);
+	}
+	return { fromStack, currentScopeName };
 }
 
 //#region Serializable payload
@@ -414,10 +417,14 @@ async function visitNode(
 		return id;
 	}
 
-	const scopeKey = [
-		...scopeContext.fromStack.slice(scopeContext.fromStack.length - context.maxFromDepth),
-		scopeContext.currentScopeName,
-	].join(">");
+	const { fromStack, currentScopeName } = scopeContext;
+	let scopeKey = currentScopeName;
+	if (fromStack.length > 0) {
+		// Keep the original negative slice start for paths shorter than the deepest FROM.
+		const parts = fromStack.slice(fromStack.length - context.maxFromDepth);
+		parts.push(currentScopeName);
+		scopeKey = parts.join(">");
+	}
 	const perScope = context.visited.get(node);
 	const seen = perScope?.get(scopeKey);
 	if (seen !== undefined) {
@@ -442,7 +449,8 @@ async function visitNode(
 
 	for (const child of node.children) {
 		if ("toNode" in child) {
-			const childId = await visitNode(child.toNode, nextScope(scopeContext, child.toScope), context);
+			const scope = nextScope(scopeContext, child.toScope, context.maxFromDepth);
+			const childId = await visitNode(child.toNode, scope, context);
 			context.edges.push({
 				from: id,
 				to: childId,

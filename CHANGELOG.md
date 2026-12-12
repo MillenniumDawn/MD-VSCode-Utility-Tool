@@ -1,5 +1,9 @@
 Unreleased
 
+  Functionality:
+- [ Events Previewer ] The preview builds long chains of event calls faster.
+- [ Technology Previewer ] Trees with many technology grids take less time to build.
+
 v1.1.50
 
   Functionality:

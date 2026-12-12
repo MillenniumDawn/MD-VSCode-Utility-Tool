@@ -83,6 +83,18 @@ interface CountryOption {
     label: string;
 }
 
+// GUI files and technology trees are in precedence order. Keep the first match, as find() does.
+function firstByName<T>(items: T[], nameOf: (item: T) => string | undefined): Map<string, T> {
+    const byName = new Map<string, T>();
+    for (const item of items) {
+        const name = nameOf(item);
+        if (name !== undefined && !byName.has(name)) {
+            byName.set(name, item);
+        }
+    }
+    return byName;
+}
+
 async function renderTechnologyFolders(technologyTrees: TechnologyTree[], folders: string[], styleTable: StyleTable, loadResult: TechnologyTreeLoaderResult, country: string | undefined): Promise<TechnologyFoldersRender> {
     const guiFiles = loadResult.guiFiles.map(f => f.file);
     const guiTypes = flatMap(loadResult.guiFiles, f => f.data.guitypes);
@@ -93,9 +105,12 @@ async function renderTechnologyFolders(technologyTrees: TechnologyTree[], folder
         throw new UserError(localize('techtree.cantfindviewin', "Can't find {0} in {1}.", techTreeViewName + "," + doctrineTreeViewName, guiFiles));
     }
 
-    const gfxFiles = loadResult.gfxFiles;
-    const equipmentArchetypes = loadResult.equipmentArchetypes;
-    const techFolders = (await Promise.all(folders.map(folder => renderTechnologyFolder(technologyTrees, folder, techTreeViews, containerWindowTypes, styleTable, guiFiles, gfxFiles, equipmentArchetypes, country)))).join('');
+    const folderViews = firstByName(flatMap(techTreeViews, view => view.containerwindowtype), c => c.name);
+    const items = firstByName(containerWindowTypes, c => c.name);
+    const trees = firstByName(technologyTrees, tree => tree.startTechnology + '_tree');
+    const techFolders = (await Promise.all(folders.map(folder => renderTechnologyFolder(
+        folder, folderViews.get(folder), items, trees, styleTable, guiFiles, loadResult.gfxFiles, loadResult.equipmentArchetypes, country,
+    )))).join('');
     // The one collapse the folder markup gets. It is what the in-place update swaps into
     // #techtreecontent, and what the baseline page puts there too, so the two stay identical.
     const contentHtml = techFolders.replace(/\s\s+/g, ' ');
@@ -241,26 +256,25 @@ function renderCountrySelector(styleTable: StyleTable): string {
 }
 
 async function renderTechnologyFolder(
-    technologyTrees: TechnologyTree[],
     folder: string,
-    techTreeViews: HOIPartial<ContainerWindowType>[],
-    allContainerWindowTypes: HOIPartial<ContainerWindowType>[],
+    folderTreeView: HOIPartial<ContainerWindowType> | undefined,
+    items: Map<string, HOIPartial<ContainerWindowType>>,
+    trees: Map<string, TechnologyTree>,
     styleTable: StyleTable,
     guiFiles: string[],
     gfxFiles: string[],
     equipmentArchetypes: Record<string, EquipmentArchetype>,
     country: string | undefined,
 ): Promise<string> {
-    const folderTreeView = flatMap(techTreeViews, tv => tv.containerwindowtype).find(c => c.name === folder);
     let children: string;
     if (!folderTreeView) {
         children = `<div>${localize('techtree.cantfindtechfolderin', "Can't find technology folder {0} in {1}.", htmlEscape(folder), guiFiles)}</div>`;
 
     } else {
-        const folderItem = allContainerWindowTypes.find(c => c.name === `techtree_${folder}_item`);
-        const folderSmallItem = allContainerWindowTypes.find(c => c.name === `techtree_${folder}_small_item`) || folderItem;
-        const lineItem = allContainerWindowTypes.find(c => c.name === 'techtree_line_item');
-        const xorItem = allContainerWindowTypes.find(c => c.name === 'techtree_xor_item');
+        const folderItem = items.get(`techtree_${folder}_item`);
+        const folderSmallItem = items.get(`techtree_${folder}_small_item`) ?? folderItem;
+        const lineItem = items.get('techtree_line_item');
+        const xorItem = items.get('techtree_xor_item');
 
         const commonOptions: RenderNodeCommonOptions = {
             getSprite: defaultGetSprite(gfxFiles),
@@ -276,8 +290,8 @@ async function renderTechnologyFolder(
             {
                 ...commonOptions,
                 onRenderChild: async (type, child, parentInfo) => {
-                    if (type === 'gridbox') {
-                        const tree = technologyTrees.find(t => t.startTechnology + '_tree' === child.name);
+                    if (type === 'gridbox' && child.name !== undefined) {
+                        const tree = trees.get(child.name);
                         if (tree) {
                             const gridboxType = child as HOIPartial<GridBoxType>;
                             return await renderTechnologyTreeGridBox(tree, gridboxType, folder, folderItem, folderSmallItem, lineItem, xorItem, parentInfo, commonOptions, guiFiles, gfxFiles, equipmentArchetypes, country);
