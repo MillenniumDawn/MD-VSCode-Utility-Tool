@@ -194,6 +194,50 @@ describe("util/ideaSwapIndex", () => {
 			assert.deepStrictEqual(swaps.map(s => [s.from, s.to]), [["a", "b"]]);
 		});
 
+		it("counts duplicate seeds and both endpoints against the 1,000 queue positions", async () => {
+			stubFiles({ [SWAP_FILE]: Buffer.from(`
+				swap_ideas = { remove_idea = a add_idea = b }
+				swap_ideas = { remove_idea = b add_idea = c }
+				swap_ideas = { remove_idea = c add_idea = d }
+			`) });
+			const from = async (seed: string, count: number) =>
+				(await getIdeaSwaps(Array<string>(count).fill(seed))).map(s => s.from);
+			// From a, the first new endpoint is second. From d, it is first.
+			assert.deepStrictEqual(await from("a", 998), ["a", "b"]);
+			assert.deepStrictEqual(await from("a", 999), ["a"]);
+			assert.deepStrictEqual(await from("d", 999), ["b", "c"]);
+			assert.deepStrictEqual(await from("d", 1000), ["c"]);
+			assert.deepStrictEqual(await getIdeaSwaps([...Array<string>(1000).fill("x"), "a"]), []);
+		});
+
+		it("returns all direct swaps but only expands endpoints inside the queue limit", async () => {
+			const branches = Array.from({ length: 501 }, (_, i) => `
+				swap_ideas = { remove_idea = f${i} add_idea = root }
+				swap_ideas = { remove_idea = f${i} add_idea = g${i} }
+			`);
+			stubFiles({ [SWAP_FILE]: Buffer.from(branches.join("\n")) });
+			const swaps = await getIdeaSwaps(["root"]);
+			assert.strictEqual(swaps.filter(s => s.to === "root").length, 501);
+			assert.strictEqual(swaps.length, 1001);
+			assert.ok(swaps.some(s => s.to === "g499"));
+			assert.ok(!swaps.some(s => s.to === "g500"));
+		});
+
+		it("does not copy seeds beyond the queue limit", async () => {
+			const seeds = Array<string>(1001).fill("unknown");
+			Object.defineProperty(seeds, 1000, { get: () => assert.fail("read an unreachable seed") });
+			assert.deepStrictEqual(await getIdeaSwaps(seeds), []);
+		});
+
+		it("counts a repeated pair in one block once but keeps every source location", async () => {
+			const block = "swap_ideas = { remove_idea = a add_idea = b add_idea = b }";
+			stubFiles({ [SWAP_FILE]: Buffer.from(block + "\n" + block), "events/x.txt": Buffer.from(block) });
+			const swaps = await getIdeaSwaps(["b", "a", "b"]);
+			assert.deepStrictEqual(swaps.map(s => [s.file, s.start]), [
+				[SWAP_FILE, 0], [SWAP_FILE, block.length + 1], ["events/x.txt", 0],
+			]);
+		});
+
 		it("terminates on a cycle rather than walking it forever", async () => {
 			stubFiles({
 				"common/national_focus/cycle.txt": Buffer.from(`
