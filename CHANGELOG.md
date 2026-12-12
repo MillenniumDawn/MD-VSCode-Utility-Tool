@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ Previews ] Filtering large event and decision trees and collapsing decision tabs now take less time.
+- [ Focus Tree Previewer ] Checking the layout of trees with long `relative_position_id` chains or many shared branches now takes less time.
 
   Bugfixes:
 - [ Previews ] Idea, decision and character previews no longer warn twice about the same missing modifier format file or empty folder.
