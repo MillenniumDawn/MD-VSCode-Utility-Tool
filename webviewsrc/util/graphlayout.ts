@@ -83,7 +83,6 @@ export function layoutGraph(
 	);
 	const queue: string[] = [];
 	const queued = new Set<string>();
-	const processed = new Set<string>();
 	for (const node of nodes) {
 		if ((remaining.get(node.id) ?? 0) === 0) {
 			rank.set(node.id, 0);
@@ -93,14 +92,13 @@ export function layoutGraph(
 	}
 
 	let cursorIndex = 0;
-	while (processed.size < nodes.length) {
-		if (cursorIndex >= queue.length) {
-			// Everything left sits on a cycle, so nothing will ever reach in-degree zero. Release the
-			// first such node in payload order and carry on; the layout stays deterministic and the
-			// cycle gets one arbitrary but stable entry point.
-			const stuck = nodes.find((n) => !queued.has(n.id));
-			if (!stuck) {
-				break;
+	let cycleIndex = 0;
+	while (cursorIndex < queue.length || queued.size < byId.size) {
+		if (cursorIndex === queue.length) {
+			// Break cycles in payload order. A queued node never needs to be considered again.
+			const stuck = nodes[cycleIndex++]!;
+			if (queued.has(stuck.id)) {
+				continue;
 			}
 			if (!rank.has(stuck.id)) {
 				rank.set(stuck.id, 0);
@@ -109,11 +107,7 @@ export function layoutGraph(
 			queued.add(stuck.id);
 		}
 
-		const current = queue[cursorIndex++];
-		if (current === undefined) {
-			continue;
-		}
-		processed.add(current);
+		const current = queue[cursorIndex++]!;
 		const depth = rank.get(current) ?? 0;
 		for (const child of outEdges.get(current) ?? []) {
 			rank.set(child, Math.max(rank.get(child) ?? 0, depth + 1));
@@ -130,22 +124,24 @@ export function layoutGraph(
 	// to its left where there is one, so a node with several callers is stacked beside the caller it
 	// actually sits next to rather than beside whichever one happened to be first in the payload.
 	const children = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
-	const treeParent = new Map<string, string>();
+	const parentless = new Set<string>();
 	for (const node of nodes) {
 		const parents = inEdges.get(node.id) ?? [];
 		const own = rank.get(node.id) ?? 0;
 		const parent = parents.find((p) => (rank.get(p) ?? 0) === own - 1) ?? parents[0];
 		if (parent !== undefined) {
-			treeParent.set(node.id, parent);
 			children.get(parent)?.push(node.id);
+		} else {
+			parentless.add(node.id);
 		}
 	}
 
-	const effectiveRoots = roots.filter((r) => byId.has(r) && !treeParent.has(r));
-	for (const node of nodes) {
-		if (!treeParent.has(node.id) && !effectiveRoots.includes(node.id)) {
-			effectiveRoots.push(node.id);
-		}
+	const effectiveRoots = roots.filter((id) => parentless.has(id));
+	for (const id of effectiveRoots) {
+		parentless.delete(id);
+	}
+	for (const id of parentless) {
+		effectiveRoots.push(id);
 	}
 
 	const columnWidth: number[] = [];
