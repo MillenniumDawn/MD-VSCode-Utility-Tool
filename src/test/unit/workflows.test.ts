@@ -14,7 +14,7 @@ interface Step {
 
 interface Workflow {
 	name?: string;
-	jobs: Record<string, { steps?: Step[] }>;
+	jobs: Record<string, { steps?: Step[]; if?: string }>;
 }
 
 const workflowDir = path.join(__dirname, "..", "..", "..", "..", ".github", "workflows");
@@ -84,6 +84,18 @@ describe("workflow checkout and comment safety", () => {
 		const version = workflow("version-check.yml");
 		assert.strictEqual(version.name, "Version");
 		assert.deepStrictEqual(Object.keys(version.jobs), ["version"]);
+	});
+});
+
+describe("release pull request checks", () => {
+	const skip = "github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository";
+
+	it("skips the test and compat suites on the bot's release branch only", () => {
+		const jobs = (file: string) => workflow(file).jobs;
+		assert.strictEqual(jobs("test.yml").test.if, skip);
+		assert.strictEqual(jobs("test.yml").unit.if, skip);
+		assert.strictEqual(jobs("compat.yml").mods.if, skip);
+		assert.strictEqual(jobs("version-check.yml").version.if, undefined);
 	});
 });
 
