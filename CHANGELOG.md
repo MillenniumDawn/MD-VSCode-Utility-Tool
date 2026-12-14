@@ -5,6 +5,7 @@ Unreleased
 - [ Previews ] A damaged index cache is now rebuilt instead of making the index fail to build every time. Issue #879.
 - [ Previews ] If the folder for the index cache cannot be created at startup, the extension now tries again instead of giving up until the window is reloaded. Issue #878.
 - [ Previews ] A mod or game folder that cannot be read now shows up as an error in the extension's output instead of passing for an empty folder. Issue #888.
+- [ World Map ] Lines in `railways.txt` and `supply_nodes.txt` that start with `#` are no longer read as railways or supply nodes, and a malformed line now gives a warning with its line number. Issue #857.
 
 v1.1.52
 
