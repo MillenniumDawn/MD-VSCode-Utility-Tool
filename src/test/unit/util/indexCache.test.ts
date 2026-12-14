@@ -1,5 +1,9 @@
 import * as assert from "assert";
-import { computeStaleFiles } from "../../../util/indexCache";
+import { mock } from "node:test";
+import { captureCacheScope, computeStaleFiles, ensureCacheDir, loadCacheManifest } from "../../../util/indexCache";
+import { host } from "../../../util/host";
+import { deferred } from "../async";
+import { useIndexWorld } from "../indexes";
 
 interface TestManifest {
 	version: number;
@@ -80,4 +84,72 @@ describe("util/indexCache computeStaleFiles", () => {
 			});
 		}
 	}
+});
+
+describe("util/indexCache loadCacheManifest", () => {
+	const world = useIndexWorld(() => undefined, {});
+
+	function load(manifest: string) {
+		world.useDisk();
+		world.disk.set(world.cacheFile("fake.manifest.json"), Buffer.from(manifest));
+		return loadCacheManifest("fake", 1);
+	}
+
+	const damaged: [string, string][] = [
+		["no entries", ""],
+		["entries that are not an array", ', "entries": {}'],
+		["a null entry", ', "entries": [null]'],
+		["a path that is not a string", ', "entries": [{ "filePath": 1, "mtime": 1 }]'],
+		["no mtime", ', "entries": [{ "filePath": "a.txt" }]'],
+		["an mtime that is not a number", ', "entries": [{ "filePath": "a.txt", "mtime": "1" }]'],
+		["an mtime that is not finite", ', "entries": [{ "filePath": "a.txt", "mtime": 1e999 }]'],
+		["one bad entry after a good one", ', "entries": [{ "filePath": "a.txt", "mtime": 1 }, null]'],
+	];
+	for (const [name, entries] of damaged) {
+		it(`rejects a manifest with ${name}`, async () => {
+			assert.strictEqual(await load(`{ "version": 1, "successfulReadsOnly": true${entries} }`), null);
+		});
+	}
+
+	for (const entries of [[], [{ filePath: "a.txt", mtime: 1 }]]) {
+		it(`loads a valid manifest with ${entries.length} entries`, async () => {
+			const manifest = { version: 1, successfulReadsOnly: true, entries };
+			assert.deepStrictEqual(await load(JSON.stringify(manifest)), manifest);
+		});
+	}
+});
+
+describe("util/indexCache ensureCacheDir", () => {
+	const world = useIndexWorld(() => undefined, {});
+
+	it("tries again after a failed attempt, then keeps the directory it made", async () => {
+		world.useDisk();
+		const scope = captureCacheScope();
+		let attempts = 0;
+		mock.method(host().workspace.fs, "createDirectory", async () => {
+			if (++attempts === 1) {
+				throw new Error("storage is not ready");
+			}
+		});
+
+		assert.strictEqual(await ensureCacheDir(scope), scope);
+		assert.strictEqual(await ensureCacheDir(scope), scope);
+		assert.strictEqual(attempts, 2);
+
+		await ensureCacheDir(scope);
+		assert.strictEqual(attempts, 2);
+	});
+
+	it("shares one attempt between concurrent callers", async () => {
+		world.useDisk();
+		const scope = captureCacheScope();
+		const created = deferred();
+		const createDirectory = mock.method(host().workspace.fs, "createDirectory", () => created.promise);
+
+		const callers = [ensureCacheDir(scope), ensureCacheDir(scope)];
+		created.resolve();
+
+		assert.deepStrictEqual(await Promise.all(callers), [scope, scope]);
+		assert.strictEqual(createDirectory.mock.callCount(), 1);
+	});
 });

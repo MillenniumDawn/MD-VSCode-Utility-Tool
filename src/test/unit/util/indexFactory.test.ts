@@ -1026,6 +1026,25 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 			});
 		}
 
+		it("rebuilds over a damaged manifest and writes a good one", async () => {
+			const path = `${ROOT}/workspace.txt`;
+			const manifestPath = world.cacheFile("fakeIndex.workspace.manifest.json");
+			world.list = (_root, half) => half === "workspace" ? listed(["workspace.txt"]) : [];
+			world.disk.set(manifestPath, Buffer.from(JSON.stringify({ version: 1, successfulReadsOnly: true })));
+
+			const rebuilt = create();
+			await rebuilt.ensureBuilt();
+			await world.drainCacheWrites();
+			assert.deepStrictEqual(files(rebuilt.halves().workspace), [path]);
+			assert.deepStrictEqual(
+				JSON.parse(Buffer.from(world.disk.get(manifestPath)!).toString()).entries,
+				[{ filePath: path, mtime: 1 }],
+			);
+
+			await create().ensureBuilt();
+			assert.deepStrictEqual(parsedCalls(), []);
+		});
+
 		for (const warm of [false, true]) {
 			it(`retries an unreadable ${warm ? "changed" : "new"} file without touching its mtime`, async () => {
 				mock.method(Logger, "error", () => undefined);
