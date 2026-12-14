@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   test:
+    # The release pull request is main plus a version bump. release.yml lints,
+    # unit-tests and smoke tests its merge before anything publishes.
+    if: github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     # Leave room for a VS Code download, but cap a hung Electron run.
     timeout-minutes: 30
@@ -92,6 +95,8 @@ jobs:
 
   # Ubuntu runs the suite under coverage; keep a separate Windows check.
   unit:
+    # Skips the release pull request like `test`. release.yml has no Windows run.
+    if: github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository
     name: Unit tests (${{ matrix.os }})
     strategy:
       fail-fast: false

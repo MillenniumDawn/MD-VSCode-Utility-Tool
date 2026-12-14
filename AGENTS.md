@@ -58,8 +58,11 @@ from an App without it.
 The point of the App, beyond one identity for everything MD publishes, is that a pull
 request opened by an App installation token starts workflow runs. A pull request opened
 with `GITHUB_TOKEN` starts none, which is why the release used to be the one thing nobody
-tested. The release pull request now runs the test and version checks against its own
-merge commit, like any other branch.
+tested. The release pull request runs the version check. It skips Test and Compat, because
+it is `main` plus a version bump and every merge to `main` would run them again. Merging it
+runs lint, the type checks and the Ubuntu unit tests in `verify`, and loads the built webview
+bundles in `Release: Build`, before anything publishes. The Windows, editor, browser and
+Compat checks run only on the pull requests that went into it, never on the combination.
 
 The release pull request's changelog is never merged with `main`'s; it is rebuilt from it
 on every update, conflict or not. `main`'s `Unreleased` section is taken as it stands and

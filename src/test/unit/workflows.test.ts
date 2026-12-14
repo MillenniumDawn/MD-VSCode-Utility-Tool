@@ -14,7 +14,7 @@ interface Step {
 
 interface Workflow {
 	name?: string;
-	jobs: Record<string, { steps?: Step[] }>;
+	jobs: Record<string, { steps?: Step[]; if?: string }>;
 }
 
 const workflowDir = path.join(__dirname, "..", "..", "..", "..", ".github", "workflows");
@@ -84,6 +84,26 @@ describe("workflow checkout and comment safety", () => {
 		const version = workflow("version-check.yml");
 		assert.strictEqual(version.name, "Version");
 		assert.deepStrictEqual(Object.keys(version.jobs), ["version"]);
+	});
+});
+
+describe("release pull request checks", () => {
+	const skip = "github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository";
+
+	it("skips the test and compat suites on the bot's release branch only", () => {
+		const jobs = (file: string) => workflow(file).jobs;
+		assert.strictEqual(jobs("test.yml").test.if, skip);
+		assert.strictEqual(jobs("test.yml").unit.if, skip);
+		assert.strictEqual(jobs("compat.yml").mods.if, skip);
+		assert.strictEqual(jobs("version-check.yml").version.if, undefined);
+	});
+
+	it("smoke tests the packaged webview bundles before the release build is handed on", () => {
+		const build = workflow("release.yml").jobs["build-release"].steps ?? [];
+		const packaged = build.findIndex(step => step.run === "npm run package");
+		const smoke = build.findIndex(step => step.run === "npm run smoke:webviews");
+		const upload = build.findIndex(step => step.uses?.startsWith("actions/upload-artifact@"));
+		assert.ok(packaged !== -1 && packaged < smoke && smoke < upload, `${packaged}, ${smoke}, ${upload}`);
 	});
 });
 
