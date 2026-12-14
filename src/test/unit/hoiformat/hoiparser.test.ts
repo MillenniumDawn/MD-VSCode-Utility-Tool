@@ -92,6 +92,12 @@ describe("hoiformat/hoiparser", () => {
 			["ROOT.FROM.owner", sym("ROOT.FROM.owner")],
 			["@icon_size", sym("@icon_size")],
 			["[?my_var]", sym("[?my_var]")],
+			["-[?my_var]", sym("-[?my_var]")],
+			["-[?my_var|0]", sym("-[?my_var|0]")],
+			// A meta_effect parameter, as in Millennium Dawn's common/decisions/Ukraine.txt.
+			["-[PP]", sym("-[PP]")],
+			["FRA_d'estienne_d'orves_class", sym("FRA_d'estienne_d'orves_class")],
+			["-10%", sym("-10%")],
 			["123.owner", sym("123.owner")],
 			["50%", sym("50%")],
 			["-2.5%%", sym("-2.5%%")],
@@ -227,6 +233,10 @@ describe("hoiformat/hoiparser", () => {
 			["an operator with nothing after it", "a =", "Expect string, number, symbol, or { at (1, 4)"],
 			["a block left open", "a = { b = 1", "Expect a '}' at (1, 12)"],
 			["a closing brace too many", "a = 1 }", "File content can't be completely parsed"],
+			["an apostrophe that starts a name", "'a = 1", "Invalid token at (1, 1)"],
+			["an empty negated bracket", "a = -[]", "Invalid token at (1, 4)"],
+			["a negated bracket holding only a question mark", "a = -[?]", "Invalid token at (1, 4)"],
+			["a negated bracket left open", "a = -[PP", "Invalid token at (1, 4)"],
 			["a mistake on a later line", "a = 1\nb = {\n  c = ~\n}", "Invalid token at (3, 6)"],
 		];
 
