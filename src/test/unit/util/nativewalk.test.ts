@@ -2,8 +2,12 @@ import * as assert from "assert";
 import * as path from "path";
 import * as os from "os";
 import * as fs from "fs/promises";
+import { mock } from "node:test";
 import { CancelledError } from "../../../util/common";
 import { walkFilesWithMtime } from "../../../util/nativewalk";
+
+// The object the walk itself holds; `import * as fs` is a copy, so a mock there is never called.
+const nodeFs = require("node:fs/promises") as typeof import("node:fs/promises");
 
 // The walk runs on node's own fs, so it is tested against a real directory rather than a fake one.
 // A fake would elide exactly the assumptions worth checking: that a Dirent carries no inode, that a
@@ -48,6 +52,7 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 	});
 
 	afterEach(async function () {
+		mock.restoreAll();
 		await fs.rm(root, { recursive: true, force: true });
 	});
 
@@ -114,6 +119,22 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 
 	it("throws for a root that is not on disk, so the caller can fall back", async function () {
 		await assert.rejects(() => walkFilesWithMtime(path.join(root, "nope")));
+	});
+
+	it("throws for a root that is a file", async function () {
+		const file = await writeFile(root, "root.txt");
+
+		await assert.rejects(() => walkFilesWithMtime(file), { code: "ENOTDIR" });
+	});
+
+	it("throws for a root it cannot list, instead of calling it empty", async function () {
+		await writeFile(root, "a.txt");
+		// chmod stops neither root nor Windows, so the failure comes from the readdir call itself.
+		mock.method(nodeFs, "readdir", async () => {
+			throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+		});
+
+		await assert.rejects(() => walkFilesWithMtime(root), { code: "EACCES" });
 	});
 
 	it("stops at the depth cap and says so once", async function () {
