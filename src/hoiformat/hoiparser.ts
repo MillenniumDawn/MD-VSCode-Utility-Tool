@@ -143,8 +143,13 @@ type HOITokenType =
 	| "eof";
 const tokenRegexStrings: Record<HOITokenType, [string, number]> = {
 	comment: ["#.*(?:[\\r\\n]|$)", 0],
+	// A symbol may also be a negated bracket value, `-[?my_var]` or a meta_effect parameter `-[PP]`
+	// (Millennium Dawn's common/decisions/Ukraine.txt). Numbers cannot start with `-[`, so `-1`,
+	// `-.5` and `-10%` still lex as before. An apostrophe is allowed after the first character:
+	// common/ai_equipment/FRA_naval.txt names a design `FRA_d'estienne_d'orves_class`.
 	symbol: [
-		"(?:\\d+\\.)?[a-zA-Z_@\\[\\]][\\w:\\._@\\[\\]\\-\\?\\^\\/\\u00A0-\\u024F|]*",
+		"-\\[\\??[\\w:\\._@\\-\\^\\/\\u00A0-\\u024F|][\\w:\\._@\\-\\?\\^\\/\\u00A0-\\u024F|]*\\]" +
+			"|(?:\\d+\\.)?[a-zA-Z_@\\[\\]][\\w:\\._@\\[\\]\\-\\?\\^\\/\\u00A0-\\u024F|']*",
 		40,
 	],
 	// Two-character operators first: regex alternation takes the leftmost branch that matches, so
