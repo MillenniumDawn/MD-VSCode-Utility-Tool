@@ -8,6 +8,7 @@ import { getParentModUris } from './parentmods';
 import { createTimeSlicer, mapLimit } from './common';
 import { pathIdentity } from './nodecommon';
 import { getEffectiveInstallPathUri } from './installpath';
+import { isRecord } from './messageguards';
 
 interface CacheManifest {
     version: number;
@@ -138,6 +139,9 @@ export function ensureCacheDir(scope: CacheScope = captureCacheScope()): Promise
         pending = (async () => {
             try { await mkdirs(dir); } catch (cause) {
                 Logger.debug(`[Index] could not create cache directory ${dir.fsPath}: ${cause}`);
+                // Forget the failure so the next save tries again.
+                cacheDirPromises.delete(key);
+                return dir;
             }
             // One line per namespace, so a bug report about the wrong cache says which one it used.
             Logger.info(`[Index] cache directory: ${dir.fsPath}`);
@@ -242,10 +246,14 @@ export async function loadCacheManifest(indexName: string, expectedVersion: numb
         // A newer record format can still have been written before failed reads were excluded.
         // Keep this migration independent of each index's record-format version.
         if (manifest.version !== expectedVersion || manifest.successfulReadsOnly !== true) { return null; }
-        return manifest;
+        return Array.isArray(manifest.entries) && manifest.entries.every(isCacheFileEntry) ? manifest : null;
     } catch {
         return null;
     }
+}
+
+function isCacheFileEntry(entry: unknown): entry is CacheFileEntry {
+    return isRecord(entry) && typeof entry.filePath === 'string' && Number.isFinite(entry.mtime);
 }
 
 /*
