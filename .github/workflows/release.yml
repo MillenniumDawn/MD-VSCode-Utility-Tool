@@ -109,8 +109,9 @@ jobs:
 
   # --- Release pull request: collects changes until someone merges it. ---
 
-  # Runs beside the build. The bot's push tests the release pull request's own
-  # merge commit. A release or documentation-only push needs no pull request.
+  # Runs beside the build. The bot's push starts only the version check; Test
+  # and Compat skip this branch. A release or documentation-only push needs no
+  # pull request.
   release-pull-request:
     name: Release pull request
     needs: check
@@ -532,6 +533,9 @@ jobs:
         run: npm ci
       - name: Package VSIX
         run: npm run package
+      # Test skips the release pull request, so load the shipped bundles here.
+      - name: Smoke test webview bundles
+        run: npm run smoke:webviews
       - name: Find VSIX
         id: find_vsix
         run: |

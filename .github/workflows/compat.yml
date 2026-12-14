@@ -30,8 +30,8 @@ concurrency:
 
 jobs:
   mods:
-    # The release pull request is main plus a version bump. Its merge is tested
-    # by release.yml's verify job before anything publishes, so skip it here.
+    # The release pull request is main plus a version bump, and Compat already
+    # ran on each pull request that went into it.
     if: github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5

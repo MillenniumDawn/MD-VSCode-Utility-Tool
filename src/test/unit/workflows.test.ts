@@ -97,6 +97,14 @@ describe("release pull request checks", () => {
 		assert.strictEqual(jobs("compat.yml").mods.if, skip);
 		assert.strictEqual(jobs("version-check.yml").version.if, undefined);
 	});
+
+	it("smoke tests the packaged webview bundles before the release build is handed on", () => {
+		const build = workflow("release.yml").jobs["build-release"].steps ?? [];
+		const packaged = build.findIndex(step => step.run === "npm run package");
+		const smoke = build.findIndex(step => step.run === "npm run smoke:webviews");
+		const upload = build.findIndex(step => step.uses?.startsWith("actions/upload-artifact@"));
+		assert.ok(packaged !== -1 && packaged < smoke && smoke < upload, `${packaged}, ${smoke}, ${upload}`);
+	});
 });
 
 describe("version-check comment selection", () => {
