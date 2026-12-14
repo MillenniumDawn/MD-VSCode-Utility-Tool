@@ -14,6 +14,7 @@ const maxImagesPerRequest = 64;
 
 interface CatalogStrings {
 	copied: string;
+	copyFailed: string;
 	count: string;
 	empty: string;
 	loading: string;
@@ -23,6 +24,7 @@ interface CatalogStrings {
 function catalogStrings(): CatalogStrings {
 	return {
 		copied: localize("focusiconcatalog.copied", "Copied {0}"),
+		copyFailed: localize("focusiconcatalog.copyfailed", "Cannot copy {0}"),
 		count: localize("focusiconcatalog.count", "{0} of {1} icons"),
 		empty: localize("focusiconcatalog.empty", "No focus icons found. Check the HOI4 install path and the mod file."),
 		loading: localize("focusiconcatalog.loading", "Loading focus icons..."),
@@ -45,9 +47,9 @@ function renderCatalogHtml(webview: vscode.Webview): string {
 	<label class="catalog-field"><input id="catalog-shine" type="checkbox" checked/><span>${htmlEscape(localize("focusiconcatalog.hideshine", "Hide shine sprites"))}</span></label>
 	<span id="catalog-count" class="catalog-count"></span>
 	${actionGroupHtml({ refresh: iconButtonHtml("refresh", localize, { domId: "refresh" }) })}
+	<div id="catalog-status" class="catalog-status" role="status"></div>
 </div>
 <div class="catalog-hint">${htmlEscape(localize("focusiconcatalog.hint", "Click an icon to copy its name. Ctrl+click opens where it is defined."))}</div>
-<div id="catalog-status" class="catalog-status" role="status"></div>
 <div id="catalog-grid" class="catalog-grid"></div>
 <div id="catalog-toast" class="catalog-toast" role="status" aria-live="polite"></div>`;
 	const styles = `
@@ -57,7 +59,9 @@ body { padding: 0; }
 #catalog-search { min-width: 220px; flex: 1 1 220px; max-width: 420px; }
 .catalog-field { display: inline-flex; gap: 4px; align-items: center; }
 .catalog-count { opacity: 0.8; margin-left: auto; }
-.catalog-hint, .catalog-status { padding: 6px 10px; opacity: 0.8; }
+.catalog-hint { padding: 6px 10px; opacity: 0.8; }
+/* A row of its own in the sticky toolbar, so it can be read from anywhere in the list. */
+.catalog-status { flex: 1 0 100%; opacity: 0.8; }
 .catalog-status:empty { display: none; }
 .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; padding: 6px 10px 20px; }
 .catalog-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; cursor: pointer;
@@ -91,6 +95,7 @@ function isStringArray(value: unknown): value is string[] {
 export class FocusIconCatalog {
 	private byName = new Map<string, CatalogIcon>();
 	private loading: Promise<CatalogData> | undefined;
+	private disposed = false;
 	private readonly subscriptions: vscode.Disposable[] = [];
 
 	constructor(readonly panel: vscode.WebviewPanel) {
@@ -120,9 +125,8 @@ export class FocusIconCatalog {
 				}
 				break;
 			case "copyName":
-				if (typeof msg.name === "string" && this.byName.has(msg.name)) {
-					await host().env.clipboard.writeText(msg.name);
-					host().window.setStatusBarMessage(localize("focusiconcatalog.copied", "Copied {0}", msg.name), 3000);
+				if (typeof msg.name === "string") {
+					await this.post({ type: "copyResult", name: msg.name, copied: await this.copyName(msg.name) });
 				}
 				break;
 			case "openDefinition":
@@ -140,6 +144,27 @@ export class FocusIconCatalog {
 		}
 	}
 
+	/** A closed panel takes no messages, and work started before it closed can still finish. */
+	private async post(message: unknown): Promise<void> {
+		if (!this.disposed) {
+			await this.panel.webview.postMessage(message);
+		}
+	}
+
+	private async copyName(name: string): Promise<boolean> {
+		if (!this.byName.has(name)) {
+			return false;
+		}
+		try {
+			await host().env.clipboard.writeText(name);
+		} catch (e) {
+			error(e);
+			return false;
+		}
+		host().window.setStatusBarMessage(localize("focusiconcatalog.copied", "Copied {0}", name), 3000);
+		return true;
+	}
+
 	private async sendCatalog(reload: boolean): Promise<void> {
 		if (reload || this.loading === undefined) {
 			this.loading = loadFocusIconCatalog();
@@ -152,20 +177,21 @@ export class FocusIconCatalog {
 				return;
 			}
 			this.byName = new Map(data.icons.map(icon => [icon.name, icon]));
-			await this.panel.webview.postMessage({ type: "catalog", data });
+			await this.post({ type: "catalog", data });
 		} catch (e) {
 			if (this.loading !== loading) {
 				return;
 			}
 			error(e);
-			await this.panel.webview.postMessage({ type: "catalogError", message: forceError(e).message });
+			await this.post({ type: "catalogError", message: forceError(e).message });
 		}
 	}
 
 	private async sendImages(names: string[]): Promise<void> {
 		const images: Record<string, string | null> = {};
+		const byName = this.byName;
 		await Promise.all(names.map(async name => {
-			const icon = this.byName.get(name);
+			const icon = byName.get(name);
 			if (icon === undefined) {
 				return;
 			}
@@ -176,7 +202,11 @@ export class FocusIconCatalog {
 				images[name] = null;
 			}
 		}));
-		await this.panel.webview.postMessage({ type: "images", images });
+		// The page has newer icons by now and asks for their pictures itself.
+		if (this.byName !== byName) {
+			return;
+		}
+		await this.post({ type: "images", images });
 	}
 
 	private async openDefinition(name: string): Promise<void> {
@@ -196,6 +226,9 @@ export class FocusIconCatalog {
 	}
 
 	public dispose(): void {
+		this.disposed = true;
+		// A load still running sees that it is no longer the current one and stops there.
+		this.loading = undefined;
 		this.subscriptions.forEach(s => s.dispose());
 		this.subscriptions.length = 0;
 	}
