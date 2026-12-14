@@ -44,6 +44,10 @@ function tile(name: string): HTMLElement {
 	return document.querySelector(`.catalog-tile[data-name="${name}"]`) as HTMLElement;
 }
 
+function copyResult(name: string, copied: boolean): void {
+	window.dispatchEvent(new MessageEvent("message", { data: { type: "copyResult", name, copied } }));
+}
+
 describe("webviewsrc/focusiconcatalog", () => {
 	useEntrypoint(listeners);
 
@@ -85,9 +89,49 @@ describe("webviewsrc/focusiconcatalog", () => {
 		takePostedMessages();
 		tile("GFX_MD_focus_ROM_army").dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		assert.deepStrictEqual(takePostedMessages(), [{ command: "copyName", name: "GFX_MD_focus_ROM_army" }]);
-		assert.ok(document.getElementById("catalog-toast")!.textContent!.includes("GFX_MD_focus_ROM_army"));
 		search.value = "";
 		search.dispatchEvent(new Event("input"));
+	});
+
+	it("shows a copy as done only once the host says so", () => {
+		const copied = tile("GFX_MD_focus_ROM_army");
+		const toast = document.getElementById("catalog-toast")!;
+		copied.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		assert.ok(!copied.classList.contains("copied"));
+		assert.ok(!toast.classList.contains("visible"));
+
+		copyResult("GFX_MD_focus_ROM_army", true);
+		assert.ok(copied.classList.contains("copied"));
+		assert.ok(toast.classList.contains("visible"));
+		assert.strictEqual(toast.textContent, "Copied GFX_MD_focus_ROM_army");
+	});
+
+	it("says when a name was not copied, until a copy works", () => {
+		const failed = tile("GFX_focus_generic_industry_1");
+		const status = document.getElementById("catalog-status")!;
+		copyResult("GFX_focus_generic_industry_1", false);
+		assert.ok(!failed.classList.contains("copied"));
+		assert.strictEqual(status.textContent, "Cannot copy GFX_focus_generic_industry_1");
+
+		copyResult("GFX_focus_generic_industry_1", true);
+		assert.ok(failed.classList.contains("copied"));
+		assert.strictEqual(status.textContent, "");
+	});
+
+	it("leaves another status message alone when a copy works", () => {
+		const status = document.getElementById("catalog-status")!;
+		status.textContent = "Loading focus icons...";
+		copyResult("GFX_MD_focus_ROM_army", true);
+		assert.strictEqual(status.textContent, "Loading focus icons...");
+		status.textContent = "";
+	});
+
+	it("copies with Enter and Space", () => {
+		for (const key of ["Enter", " "]) {
+			takePostedMessages();
+			tile("GFX_MD_focus_ROM_army").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+			assert.deepStrictEqual(takePostedMessages(), [{ command: "copyName", name: "GFX_MD_focus_ROM_army" }], key);
+		}
 	});
 
 	it("opens the definition on ctrl+click instead of copying", () => {

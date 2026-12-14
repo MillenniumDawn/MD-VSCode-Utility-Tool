@@ -19,6 +19,7 @@ interface CatalogData {
 
 interface CatalogStrings {
 	copied: string;
+	copyFailed: string;
 	count: string;
 	empty: string;
 	loading: string;
@@ -34,6 +35,7 @@ interface Filters {
 
 const strings: CatalogStrings = (window as any).focusIconCatalogStrings ?? {
 	copied: "Copied {0}",
+	copyFailed: "Cannot copy {0}",
 	count: "{0} of {1} icons",
 	empty: "No focus icons found.",
 	loading: "Loading focus icons...",
@@ -54,6 +56,8 @@ let flushTimer: number | undefined;
 let icons: CatalogIcon[] = [];
 let observer: IntersectionObserver | undefined;
 let toastTimer: number | undefined;
+// The failed copy the status line may still show; a copy that works clears that and nothing else.
+let copyFailure = "";
 
 function savedFilters(): Filters {
 	const state = vscode.getState() ?? {};
@@ -140,14 +144,23 @@ function showToast(text: string): void {
 	toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 1500);
 }
 
-function activate(tile: HTMLElement, name: string, openDefinition: boolean): void {
-	if (openDefinition) {
-		vscode.postMessage({ command: "openDefinition", name });
+function activate(name: string, openDefinition: boolean): void {
+	vscode.postMessage({ command: openDefinition ? "openDefinition" : "copyName", name });
+}
+
+function showCopyResult(name: string, copied: boolean): void {
+	const status = element("catalog-status");
+	if (!copied) {
+		copyFailure = fill(strings.copyFailed, name);
+		status.textContent = copyFailure;
 		return;
 	}
-	vscode.postMessage({ command: "copyName", name });
-	tile.classList.add("copied");
-	window.setTimeout(() => tile.classList.remove("copied"), 800);
+	if (status.textContent === copyFailure) {
+		status.textContent = "";
+	}
+	const tile = tiles.get(name);
+	tile?.classList.add("copied");
+	window.setTimeout(() => tile?.classList.remove("copied"), 800);
 	showToast(fill(strings.copied, name));
 }
 
@@ -166,11 +179,11 @@ function createTile(icon: CatalogIcon): HTMLElement {
 	label.textContent = icon.name;
 	tile.append(image, label);
 
-	tile.addEventListener("click", e => activate(tile, icon.name, e.ctrlKey || e.metaKey));
+	tile.addEventListener("click", e => activate(icon.name, e.ctrlKey || e.metaKey));
 	tile.addEventListener("keydown", e => {
 		if (e.key === "Enter" || e.key === " ") {
 			e.preventDefault();
-			activate(tile, icon.name, e.ctrlKey || e.metaKey);
+			activate(icon.name, e.ctrlKey || e.metaKey);
 		}
 	});
 	return tile;
@@ -253,6 +266,8 @@ window.addEventListener("message", event => {
 		renderCatalog(message.data as CatalogData);
 	} else if (message?.type === "images") {
 		showImages(message.images ?? {});
+	} else if (message?.type === "copyResult") {
+		showCopyResult(String(message.name), message.copied === true);
 	} else if (message?.type === "catalogError") {
 		element("catalog-status").textContent = fill(strings.failed, String(message.message ?? ""));
 		element<HTMLButtonElement>("refresh").disabled = false;

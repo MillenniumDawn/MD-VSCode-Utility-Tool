@@ -172,6 +172,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"eventtree.weight": "weight {0}",
 	filenotondisk: "File is not on disk: {0}.",
 	"focusiconcatalog.copied": "Copied {0}",
+	"focusiconcatalog.copyfailed": "Cannot copy {0}",
 	"focusiconcatalog.count": "{0} of {1} icons",
 	"focusiconcatalog.empty": "No focus icons found. Check the HOI4 install path and the mod file.",
 	"focusiconcatalog.failed": "Cannot load the focus icons: {0}",
