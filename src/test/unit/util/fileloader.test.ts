@@ -179,6 +179,70 @@ describe("util/fileloader large listings", () => {
 	});
 });
 
+// The editor says `interface` is a folder, and then the walk on the real disk cannot list it.
+describe("util/fileloader a listing root the native walk cannot read", () => {
+	const nodeFs = require("node:fs/promises") as typeof import("node:fs/promises");
+	let root: string;
+	let errors: string[];
+
+	beforeEach(async () => {
+		root = await fs.mkdtemp(path.join(os.tmpdir(), "unreadable-root-"));
+		errors = [];
+		mock.method(console, "error", () => undefined);
+		mock.method(Logger, "error", (message: string) => errors.push(message));
+		handOver({
+			Uri: {
+				file: (fsPath: string) => uri(fsPath),
+				parse: (value: string) => uri(value),
+				joinPath: (base: vscode.Uri, ...parts: string[]) =>
+					uri(path.join(base.fsPath, ...parts)),
+			},
+			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			workspace: {
+				workspaceFolders: [{ uri: uri(root) }],
+				getConfiguration: () => ({ modFile: "" }),
+				fs: {
+					stat: async () => ({ type: 2, mtime: 0, ctime: 0, size: 0 }),
+					readDirectory: async () => [["a.gfx", 1]],
+				},
+			},
+		});
+	});
+
+	afterEach(async () => {
+		mock.restoreAll();
+		await fs.rm(root, { recursive: true, force: true });
+	});
+
+	async function list() {
+		const fileloader = freshFileloader();
+		fileloader.invalidateFileDiscoveryCache();
+		const entries = await fileloader.listFileEntriesFromModOrHOI4("interface", {
+			hoi4: false,
+			parent: false,
+		});
+		return entries.map(({ relativePath, mtime }) => ({ relativePath, mtime }));
+	}
+
+	it("reports a folder it may not read instead of listing it as empty", async () => {
+		await fs.mkdir(path.join(root, "interface"));
+		mock.method(nodeFs, "readdir", async () => {
+			throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+		});
+
+		assert.deepStrictEqual(await list(), []);
+		assert.strictEqual(errors.length, 1);
+		assert.match(errors[0]!, /EACCES: permission denied/);
+	});
+
+	it("asks workspace.fs when the path on disk is not a folder", async () => {
+		await fs.writeFile(path.join(root, "interface"), "x");
+
+		assert.deepStrictEqual(await list(), [{ relativePath: "a.gfx", mtime: undefined }]);
+		assert.deepStrictEqual(errors, []);
+	});
+});
+
 // The editor holds each path as an open document reading "OPENED"; every disk read of anything
 // else lands in diskReads and answers "DISK".
 function handOverFiles(openPaths: string[], diskReads: string[]): void {
