@@ -31,7 +31,7 @@ export interface NativeWalkOptions {
 	recursively?: boolean;
 	maxDepth?: number;
 	token?: CancellationLike;
-	/** Where a skipped directory is reported. Nothing here fails a walk; a lost folder is logged. */
+	/** Where a skipped directory below the root is reported. It does not fail the walk. */
 	onWarning?: (message: string) => void;
 }
 
@@ -123,6 +123,10 @@ export async function walkFilesWithMtime(
 		try {
 			dirents = await fs.readdir(dirFsPath, { withFileTypes: true });
 		} catch (e) {
+			// An unreadable root is not an empty folder, so the caller has to hear about it.
+			if (depth === 0) {
+				throw e;
+			}
 			warn?.(`Failed to read directory ${dirFsPath}: ${e}`);
 			return [];
 		}
