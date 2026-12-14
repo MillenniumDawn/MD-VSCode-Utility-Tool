@@ -2,6 +2,7 @@ import * as assert from "assert";
 import { mock } from "node:test";
 import * as loader from "../../../../previewdef/focusiconcatalog/loader";
 import * as fileloader from "../../../../util/fileloader";
+import { Logger } from "../../../../util/logger";
 import { FocusIconCatalog } from "../../../../previewdef/focusiconcatalog/catalog";
 import { handOver } from "../../host";
 
@@ -32,6 +33,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 	const opened: { document: unknown; options: any }[] = [];
 	let loads: number;
 	let failLoad: Error | undefined;
+	let failCopy: Error | undefined;
+	let copying: Promise<void> | undefined;
 	let catalog: FocusIconCatalog;
 
 	beforeEach(() => {
@@ -41,14 +44,22 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		opened.length = 0;
 		loads = 0;
 		failLoad = undefined;
+		failCopy = undefined;
+		copying = undefined;
 		handOver({
-			env: { clipboard: { writeText: async (text: string) => { clipboard.push(text); } } },
+			env: { clipboard: { writeText: async (text: string) => {
+				await copying;
+				if (failCopy) {
+					throw failCopy;
+				}
+				clipboard.push(text);
+			} } },
 			window: {
 				createOutputChannel: (() => ({ appendLine: () => undefined, dispose: () => undefined })) as any,
 				setStatusBarMessage: ((text: string) => { statusMessages.push(text); return { dispose: () => undefined }; }) as any,
 				showTextDocument: (async (document: unknown, options: unknown) => { opened.push({ document, options }); }) as any,
 			},
-			workspace: { openTextDocument: (async (uri: unknown) => ({ uri, positionAt: (offset: number) => offset })) as any },
+			workspace: { getConfiguration: (() => ({})) as any, openTextDocument: (async (uri: unknown) => ({ uri, positionAt: (offset: number) => offset })) as any },
 			Range: class { constructor(readonly start: unknown, readonly end: unknown) {} } as any,
 			ViewColumn: { Beside: -2 } as any,
 		});
@@ -118,20 +129,125 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		assert.strictEqual(loads, 2);
 	});
 
-	it("copies the name of a known icon to the clipboard", async () => {
+	it("copies the name of a known icon to the clipboard and tells the page", async () => {
 		await catalog.onMessage({ command: "ready" });
+		posts.length = 0;
 		await catalog.onMessage({ command: "copyName", name: "GFX_goal_a" });
 		assert.deepStrictEqual(clipboard, ["GFX_goal_a"]);
 		assert.strictEqual(statusMessages.length, 1);
+		assert.deepStrictEqual(posts, [{ type: "copyResult", name: "GFX_goal_a", copied: true }]);
+	});
+
+	it("tells the page when the clipboard refuses the name", async () => {
+		const errors = mock.method(Logger, "error", () => undefined);
+		mock.method(console, "error", () => undefined);
+		await catalog.onMessage({ command: "ready" });
+		posts.length = 0;
+		failCopy = new Error("clipboard is locked");
+		await catalog.onMessage({ command: "copyName", name: "GFX_goal_a" });
+		assert.deepStrictEqual(statusMessages, []);
+		assert.strictEqual(errors.mock.callCount(), 1);
+		assert.deepStrictEqual(posts, [{ type: "copyResult", name: "GFX_goal_a", copied: false }]);
 	});
 
 	it("copies nothing for a name it did not send, or a malformed message", async () => {
 		await catalog.onMessage({ command: "ready" });
+		posts.length = 0;
 		await catalog.onMessage({ command: "copyName", name: "GFX_not_listed" });
 		await catalog.onMessage({ command: "copyName", name: 5 });
 		await catalog.onMessage("copyName");
 		await catalog.onMessage(null);
 		assert.deepStrictEqual(clipboard, []);
+		assert.deepStrictEqual(posts, [{ type: "copyResult", name: "GFX_not_listed", copied: false }]);
+	});
+
+	describe("work still running", () => {
+		const finishImage = new Map<string, (uri: string) => void>();
+		const finishLoad: ((data: loader.CatalogData) => void)[] = [];
+		const reloaded: loader.CatalogData = { icons: [{ ...icons[0]!, texture: "new.dds" }], gfxFiles: [] };
+		const requestImage = { command: "requestImages", names: ["GFX_goal_a"] };
+
+		// From here on a picture or a load finishes when the test says so.
+		function holdImages(): void {
+			finishImage.clear();
+			(loader.loadIconImageUri as any).mock.mockImplementation((icon: loader.CatalogIcon) =>
+				new Promise<string>(resolve => finishImage.set(icon.texture, resolve)));
+		}
+		function holdLoads(): void {
+			finishLoad.length = 0;
+			(loader.loadFocusIconCatalog as any).mock.mockImplementation(() =>
+				new Promise<loader.CatalogData>(resolve => finishLoad.push(resolve)));
+		}
+
+		it("drops a picture from before a reload that finishes after the new one", async () => {
+			holdImages();
+			await catalog.onMessage({ command: "ready" });
+			const old = catalog.onMessage(requestImage);
+			(loader.loadFocusIconCatalog as any).mock.mockImplementation(async () => reloaded);
+			await catalog.onMessage({ command: "reload" });
+			const fresh = catalog.onMessage(requestImage);
+			posts.length = 0;
+
+			finishImage.get("new.dds")!("new picture");
+			await fresh;
+			finishImage.get("a.dds")!("old picture");
+			await old;
+			assert.deepStrictEqual(posts, [{ type: "images", images: { GFX_goal_a: "new picture" } }]);
+		});
+
+		it("drops a picture asked for while the reload was running", async () => {
+			holdImages();
+			await catalog.onMessage({ command: "ready" });
+			holdLoads();
+			const reload = catalog.onMessage({ command: "reload" });
+			const old = catalog.onMessage(requestImage);
+			posts.length = 0;
+
+			finishLoad[0]!(reloaded);
+			await reload;
+			finishImage.get("a.dds")!("old picture");
+			await old;
+			assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
+		});
+
+		it("posts nothing after the panel closed, and leaves a new catalog working", async () => {
+			const errors = mock.method(Logger, "error", () => undefined);
+			mock.method(console, "error", () => undefined);
+			holdImages();
+			await catalog.onMessage({ command: "ready" });
+			const image = catalog.onMessage(requestImage);
+			let finishCopy!: () => void;
+			copying = new Promise<void>(resolve => { finishCopy = resolve; });
+			const copy = catalog.onMessage({ command: "copyName", name: "GFX_goal_a" });
+			holdLoads();
+			const load = catalog.onMessage({ command: "reload" });
+			posts.length = 0;
+
+			catalog.dispose();
+			finishImage.get("a.dds")!("picture");
+			finishCopy();
+			finishLoad[0]!(reloaded);
+			await Promise.all([image, copy, load]);
+			assert.deepStrictEqual(posts, []);
+			assert.strictEqual(errors.mock.callCount(), 0);
+
+			const next = new FocusIconCatalog(panel(posts));
+			const ready = next.onMessage({ command: "ready" });
+			finishLoad[1]!(reloaded);
+			await ready;
+			assert.deepStrictEqual(posts, [{ type: "catalog", data: reloaded }]);
+		});
+
+		it("does not report a load that fails after the panel closed", async () => {
+			const errors = mock.method(Logger, "error", () => undefined);
+			mock.method(console, "error", () => undefined);
+			failLoad = new Error("no install path");
+			const load = catalog.onMessage({ command: "ready" });
+			catalog.dispose();
+			await load;
+			assert.deepStrictEqual(posts, []);
+			assert.strictEqual(errors.mock.callCount(), 0);
+		});
 	});
 
 	it("answers an image request with a picture, or null when the texture cannot be read", async () => {
