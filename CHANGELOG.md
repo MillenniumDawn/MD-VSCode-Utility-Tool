@@ -1,5 +1,9 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] A damaged index cache is now rebuilt instead of making the index fail to build every time. Issue #879.
+- [ Previews ] If the folder for the index cache cannot be created at startup, the extension now tries again instead of giving up until the window is reloaded. Issue #878.
+
 v1.1.52
 
   Bugfixes:
