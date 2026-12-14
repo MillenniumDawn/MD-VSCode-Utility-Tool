@@ -547,6 +547,8 @@ const internalTable = /* SOT Do not remove this comment */ {
 		"Adjacency not through an existing province: {0}",
 	"worldmap.warnings.continentnotdefined": "Continent {0} is not defined.",
 	"worldmap.warnings.fileloadfailed": 'Failed to load "{0}": {1}',
+	"worldmap.warnings.linemalformed":
+		'Line {0} is malformed and was skipped: "{1}"',
 	"worldmap.warnings.navalterrainnotdefined":
 		'Naval terrain "{0}" is not defined.',
 	"worldmap.warnings.nowarnings": "No warnings.",
