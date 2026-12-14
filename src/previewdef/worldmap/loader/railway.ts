@@ -43,15 +43,31 @@ export class RailwayLoader extends DefaultMapDependentLoader<RailwayLoaderResult
     }
 }
 
-async function readSupplyLines(file: string, minFields: number): Promise<number[][]> {
+/** Whole numbers split by whitespace. `#` starts a comment; the base game comments a railway out with it. */
+async function readSupplyLines(file: string, minFields: number, warnings: WorldMapWarning[]): Promise<number[][]> {
     const [buffer] = await readFileFromModOrHOI4(file);
-    return buffer.toString().split(/(?:\r\n|\n|\r)/)
-        .map(line => line.trimStart().split(/\s+/).map(v => parseInt(v)))
-        .filter(line => line.length >= minFields);
+    const result: number[][] = [];
+    buffer.toString().split(/\r\n|\n|\r/).forEach((line, index) => {
+        const content = line.replace(/#.*/, '').trim();
+        if (content === '') {
+            return;
+        }
+        const fields = content.split(/\s+/);
+        if (fields.length < minFields || !fields.every(field => /^\d+$/.test(field))) {
+            warnings.push({
+                source: [],
+                relatedFiles: [file],
+                text: localize('worldmap.warnings.linemalformed', 'Line {0} is malformed and was skipped: "{1}"', index + 1, content),
+            });
+            return;
+        }
+        result.push(fields.map(Number));
+    });
+    return result;
 }
 
 async function loadRailway(provinces: (Province | null | undefined)[], file: string, warnings: WorldMapWarning[]): Promise<Railway[]> {
-    const railwaysRaw = await readSupplyLines(file, 3);
+    const railwaysRaw = await readSupplyLines(file, 3, warnings);
     const railways = railwaysRaw.map((line, index) => {
         const level = line[0] ?? 0;
         const provinceCount = line[1] ?? 0;
@@ -117,7 +133,7 @@ export class SupplyNodeLoader extends DefaultMapDependentLoader<SupplyNodeLoader
 }
 
 async function loadSupplyNodes(provinces: (Province | null | undefined)[], file: string, warnings: WorldMapWarning[]): Promise<SupplyNode[]> {
-    const supplyNodesRaw = await readSupplyLines(file, 2);
+    const supplyNodesRaw = await readSupplyLines(file, 2, warnings);
     const supplyNodes = supplyNodesRaw.map((line, index) => {
         const provinceId = line[1] ?? 0;
         const level = line[0] ?? 0;
