@@ -30,8 +30,10 @@ Issues #448–#453 were names like that.
   3. Writes a table of counts per preview type to the job summary.
 
   When the pins, checkout script, or workflow change on `main`, the workflow seeds the checkout
-  cache there so other pull requests can restore it. Only the mod files are reused. Every pull
-  request and manual run still executes the previews.
+  cache there so other pull requests can restore it. Only the mod files are reused. A pull request
+  that changes only `README.md`, `CHANGELOG.md` or top-level `docs/*.md` keeps its jobs green
+  without running the previews; every other pull request, and every manual or scheduled run, still
+  executes them. The release pull request is the standing exception: Compat skips it entirely.
 
 ## The runner
 
