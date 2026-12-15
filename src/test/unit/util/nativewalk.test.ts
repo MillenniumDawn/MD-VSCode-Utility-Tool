@@ -44,6 +44,52 @@ function sorted(paths: string[]): string[] {
 	return [...paths].sort();
 }
 
+interface AliasWalkResult {
+	relativePaths: string[];
+	warnings: string[];
+}
+
+/**
+ * One walk of `root` in which every path in `siblings` resolves to `shared`, with the realpath of
+ * `held` waiting until the other one has answered. The mock touches no disk and no timer, so the
+ * other sibling always finishes first and the walk's choice is the only thing left to vary.
+ */
+async function walkWithHeldRealpath(
+	root: string,
+	siblings: string[],
+	shared: string,
+	held: string,
+): Promise<AliasWalkResult> {
+	const realpath = nodeFs.realpath;
+	let otherAnswered!: () => void;
+	const answered = new Promise<void>((resolve) => {
+		otherAnswered = resolve;
+	});
+
+	mock.method(nodeFs, "realpath", async (target: string) => {
+		if (!siblings.includes(target)) {
+			return realpath(target);
+		}
+		if (target === held) {
+			await answered;
+		} else {
+			otherAnswered();
+		}
+		return shared;
+	});
+
+	const warnings: string[] = [];
+	try {
+		const entries = await walkFilesWithMtime(root, {
+			recursively: true,
+			onWarning: (message) => warnings.push(message),
+		});
+		return { relativePaths: entries.map((entry) => entry.relativePath), warnings };
+	} finally {
+		mock.restoreAll();
+	}
+}
+
 describe("util/nativewalk walkFilesWithMtime", function () {
 	let root: string;
 
@@ -179,6 +225,45 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 		assert.deepStrictEqual(sorted(entries.map((e) => e.relativePath)), ["sub/a.txt"]);
 		assert.strictEqual(warnings.length, 1);
 		assert.ok(warnings[0]!.includes("already walked"), warnings[0]);
+	});
+
+	it("keeps the same winner whichever sibling realpath answers first", async function () {
+		await writeFile(root, "alias-a/shared.txt");
+		await writeFile(root, "alias-b/shared.txt");
+
+		// Which sibling wins is a question about the listing order, so take it from readdir rather
+		// than assuming it sorts.
+		const siblings = (await fs.readdir(root)).map((name) => path.join(root, name));
+		assert.deepStrictEqual(
+			sorted(siblings),
+			sorted([path.join(root, "alias-a"), path.join(root, "alias-b")]),
+		);
+		// Both answer with one folder that is not the walk's root, so whichever of them is claimed
+		// second is the duplicate -- a sibling of the first, not a cycle back to an ancestor.
+		const shared = path.join(root, "same-folder");
+		const winner = path.basename(siblings[0]!);
+		const skipped = path.basename(siblings[1]!);
+
+		const listedFirstAnswersFirst = await walkWithHeldRealpath(root, siblings, shared, siblings[1]!);
+		const listedLastAnswersFirst = await walkWithHeldRealpath(root, siblings, shared, siblings[0]!);
+
+		// The same folder once, through the sibling readdir listed first, whichever realpath was
+		// allowed to answer first.
+		assert.deepStrictEqual(listedFirstAnswersFirst.relativePaths, [`${winner}/shared.txt`]);
+		assert.deepStrictEqual(
+			listedLastAnswersFirst.relativePaths,
+			listedFirstAnswersFirst.relativePaths,
+		);
+		assert.strictEqual(listedFirstAnswersFirst.warnings.length, 1);
+		assert.deepStrictEqual(listedLastAnswersFirst.warnings, listedFirstAnswersFirst.warnings);
+		assert.ok(
+			listedFirstAnswersFirst.warnings[0]!.includes(path.join(root, skipped)),
+			listedFirstAnswersFirst.warnings[0],
+		);
+		assert.ok(
+			listedFirstAnswersFirst.warnings[0]!.includes("already walked"),
+			listedFirstAnswersFirst.warnings[0],
+		);
 	});
 
 	it("keeps a folder named with a backslash apart from the nested folder it reads like", async function () {

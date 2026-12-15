@@ -49,9 +49,9 @@ const MAX_WALK_DEPTH = 32;
 const STAT_CONCURRENCY = 32;
 
 /**
- * How many sibling directories are descended at once. Every directory used to wait for the whole
- * subtree of the sibling listed before it, so a walk was one realpath and one readdir at a time
- * however wide the tree. The limit is per parent, not per walk: a tree eight wide at every level
+ * How many sibling directories are resolved and descended at once. Every directory used to wait for
+ * the whole subtree of the sibling listed before it, so a walk was one realpath and one readdir at a
+ * time however wide the tree. The limit is per parent, not per walk: a tree eight wide at every level
  * can have more than eight readdirs queued, which the threadpool serialises anyway.
  */
 const DIR_CONCURRENCY = 8;
@@ -77,7 +77,7 @@ export async function walkFilesWithMtime(
 
 	const visitedDirectories = new Set<string>();
 	let warnedAboutDepth = false;
-	let warnedAboutCycle = false;
+	let warnedAboutVisited = false;
 
 	throwIfCancelled(token);
 	// Not swallowed, unlike the guard on every directory below it: a root that is not on disk is the
@@ -174,8 +174,9 @@ export async function walkFilesWithMtime(
 			return found;
 		}
 
-		const nested = await mapLimit(subdirectories, DIR_CONCURRENCY, (name) =>
-			descendInto(path.join(dirFsPath, name), prefix + name + "/", depth + 1),
+		const claimed = await claimSubdirectories(subdirectories, dirFsPath, prefix);
+		const nested = await mapLimit(claimed, DIR_CONCURRENCY, (child) =>
+			readDirectory(child.fsPath, child.prefix, depth + 1),
 		);
 		for (const files of nested) {
 			for (const file of files) {
@@ -185,35 +186,58 @@ export async function walkFilesWithMtime(
 		return found;
 	}
 
-	async function descendInto(
+	/**
+	 * The siblings of `dirFsPath` to descend into, in listing order.
+	 *
+	 * realpath is what this walk has and the workspace.fs fallback does not: a junction pointing at one
+	 * of its own ancestors would make the walk endless. readdir's Dirent carries no inode, and on
+	 * Windows Stats.ino is not dependable across filesystems, so it costs one syscall per directory.
+	 * The set spans the whole walk rather than a branch, which also collapses two junctions that point
+	 * at the same real folder.
+	 *
+	 * Resolving stays concurrent, with the bound the descents use, but the claim is made in listing
+	 * order once every sibling has resolved: whether a folder is listed must not depend on which
+	 * realpath the threadpool answered first.
+	 */
+	async function claimSubdirectories(
+		names: string[],
 		dirFsPath: string,
 		prefix: string,
-		depth: number,
-	): Promise<FoundFile[]> {
-		// realpath is what this walk has and the workspace.fs fallback does not. A junction or symlink
-		// pointing at one of its own ancestors turns a walk into an endless one, and following symlinks
-		// at all is what makes that reachable. readdir's Dirent carries no inode, and on Windows
-		// Stats.ino is not dependable across filesystems. It costs one
-		// syscall per directory against one per file for the mtimes. Keeping the set for the whole walk
-		// rather than per branch also collapses two junctions that point at the same real folder.
-		// Siblings descend concurrently, so the has/add pair below must stay synchronous: with no
-		// await between them, two junctions resolving to the same real folder cannot both pass.
-		const realPath = await realPathOrUndefined(dirFsPath);
-		if (realPath === undefined) {
-			return [];
-		}
-		if (visitedDirectories.has(realPath)) {
-			if (!warnedAboutCycle) {
-				warnedAboutCycle = true;
-				warn?.(
-					`Directory walk skipped ${dirFsPath}: it resolves to ${realPath}, which it has already walked.`,
-				);
-			}
-			return [];
-		}
-		visitedDirectories.add(realPath);
+	): Promise<{ fsPath: string; prefix: string }[]> {
+		throwIfCancelled(token);
+		const childFsPaths = names.map((name) => path.join(dirFsPath, name));
+		const realPaths = await mapLimit(childFsPaths, DIR_CONCURRENCY, (childFsPath) => {
+			// Checked per directory, so a wide folder that is part-way through resolving stops here
+			// rather than after every one of its siblings has been read.
+			throwIfCancelled(token);
+			return realPathOrUndefined(childFsPath);
+		});
 
-		return readDirectory(dirFsPath, prefix, depth);
+		// Claimed synchronously, one sibling at a time, before any of those subtrees is read: with an
+		// await between the has/add pair two siblings resolving to the same real folder could both
+		// pass.
+		const claimed: { fsPath: string; prefix: string }[] = [];
+		for (let i = 0; i < childFsPaths.length; i++) {
+			const realPath = realPaths[i];
+			if (realPath === undefined) {
+				continue; // broken link, or a folder we may not open
+			}
+			if (visitedDirectories.has(realPath)) {
+				if (!warnedAboutVisited) {
+					warnedAboutVisited = true;
+					warn?.(
+						`Directory walk skipped ${childFsPaths[i]}: it resolves to ${realPath}, which it has already walked.`,
+					);
+				}
+				continue;
+			}
+			visitedDirectories.add(realPath);
+			claimed.push({
+				fsPath: childFsPaths[i]!,
+				prefix: prefix + names[i]! + "/",
+			});
+		}
+		return claimed;
 	}
 }
 
