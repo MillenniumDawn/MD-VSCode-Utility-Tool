@@ -73,6 +73,28 @@ describe("scripts/smoke-webviews", () => {
 		assert.doesNotMatch(String(result.stdout), /common\.js/);
 	});
 
+	it("seeds focusTrees and mios so the payload bundles size their initial selection", () => {
+		// The real entries read these globals at module scope (focustree.ts, miopreview.ts) and take
+		// their length before any listener is registered; without the seeded arrays that is a TypeError.
+		fs.writeFileSync(
+			path.join(staticDir, "focustree.js"),
+			'if (!Array.isArray(window.focusTrees)) throw new TypeError("focusTrees is not an array"); ' +
+				"let focusTrees = window.focusTrees; Math.min(focusTrees.length - 1, 0);",
+		);
+		fs.writeFileSync(
+			path.join(staticDir, "miopreview.js"),
+			'if (!Array.isArray(window.mios)) throw new TypeError("mios is not an array"); ' +
+				"let mios = window.mios; Math.min(mios.length - 1, 0);",
+		);
+
+		const result = runSmoke();
+
+		assert.ifError(result.error);
+		assert.strictEqual(result.status, 0, String(result.stdout) + String(result.stderr));
+		assert.match(String(result.stdout), /^ok   focustree\.js$/m);
+		assert.match(String(result.stdout), /^ok   miopreview\.js$/m);
+	});
+
 	it("fails the process for a missing binding in the jsdom realm", () => {
 		fs.writeFileSync(path.join(staticDir, "focustree.js"), "missingWebviewBinding;");
 
@@ -81,26 +103,55 @@ describe("scripts/smoke-webviews", () => {
 		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL focustree\.js: missingWebviewBinding is not defined/);
-		assert.match(String(result.stderr), /webview bundle\(s\) threw a ReferenceError/);
+		assert.match(String(result.stderr), /webview bundle\(s\) threw while evaluating/);
 	});
 
-	it("continues to tolerate an absent payload error", () => {
-		fs.writeFileSync(path.join(staticDir, "focustree.js"), "window.__missingPayload.value;");
+	it("fails on a TypeError from an entry bundle instead of ignoring it", () => {
+		fs.writeFileSync(path.join(staticDir, "gfx.js"), "window.__missingPayload.value;");
 
 		const result = runSmoke();
 
 		assert.ifError(result.error);
-		assert.strictEqual(result.status, 0, String(result.stdout) + String(result.stderr));
-		assert.match(String(result.stdout), /ok   focustree\.js \(TypeError after load, ignored\)/);
+		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
+		assert.match(String(result.stdout), /FAIL gfx\.js: Cannot read properties of undefined \(reading 'value'\)/);
+		assert.match(String(result.stderr), /1 webview bundle\(s\) threw while evaluating/);
 	});
 
-	it("does not treat a plain object named ReferenceError as an error instance", () => {
+	it("reports failures in both payload bundles", () => {
+		fs.writeFileSync(path.join(staticDir, "focustree.js"), "window.__missingPayload.value;");
+		fs.writeFileSync(path.join(staticDir, "miopreview.js"), "window.__missingPayload.value;");
+
+		const result = runSmoke();
+
+		assert.ifError(result.error);
+		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
+		assert.match(String(result.stdout), /FAIL focustree\.js: Cannot read properties of undefined \(reading 'value'\)/);
+		assert.match(String(result.stdout), /FAIL miopreview\.js: Cannot read properties of undefined \(reading 'value'\)/);
+		assert.match(String(result.stderr), /2 webview bundle\(s\) threw while evaluating/);
+	});
+
+	it("fails on a thrown object instead of treating it as an ignorable non-Error", () => {
 		fs.writeFileSync(path.join(staticDir, "focustree.js"), 'throw { name: "ReferenceError", message: "not an Error" };');
 
 		const result = runSmoke();
 
 		assert.ifError(result.error);
-		assert.strictEqual(result.status, 0, String(result.stdout) + String(result.stderr));
-		assert.match(String(result.stdout), /ok   focustree\.js \(ReferenceError after load, ignored\)/);
+		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
+		assert.match(String(result.stdout), /FAIL focustree\.js: \{ name: 'ReferenceError', message: 'not an Error' \}/);
+		assert.match(String(result.stderr), /1 webview bundle\(s\) threw while evaluating/);
+	});
+
+	it("fails every bundle when the shared chunk throws while evaluating", () => {
+		fs.writeFileSync(path.join(staticDir, "common.js"), 'throw new Error("shared chunk exploded");');
+
+		const result = runSmoke();
+
+		assert.ifError(result.error);
+		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
+		assert.match(String(result.stdout), /FAIL focustree\.js: shared chunk common\.js threw: shared chunk exploded/);
+		assert.match(
+			String(result.stderr),
+			new RegExp(String(entries.length) + " webview bundle\\(s\\) threw while evaluating"),
+		);
 	});
 });
