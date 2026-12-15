@@ -10,6 +10,9 @@
       - scripts/compat-checkout.ts
       - .github/workflows/compat.yml
   workflow_dispatch:
+  # Docs-only changes are rare. A weekly run would cost more than they save.
+  schedule:
+    - cron: "17 5 1 * *"
 
 name: Compat
 
@@ -32,7 +35,9 @@ jobs:
   mods:
     # The release pull request is main plus a version bump, and Compat already
     # ran on each pull request that went into it.
-    if: github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository
+    if: >-
+      github.head_ref != 'release/version-bump' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -62,20 +67,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          # Two commits of history: the docs-only classifier diffs the
+          # pull request merge commit against its first parent.
+          fetch-depth: 2
       # v7.1.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'push' && 'npm' || '' }}
           package-manager-cache: false
+      # A failed diff still runs the previews.
+      - name: Classify PR diff
+        id: classify
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node scripts/compat-docs-classifier.ts >> "$GITHUB_OUTPUT"
       - name: Install dependencies
-        if: github.event_name != 'push'
+        if: >-
+          github.event_name != 'push' &&
+          steps.classify.outputs.docs-only != 'true'
         run: npm ci
       # Keyed on all of mods.json, because a pinned parent moving changes the
       # checkout too. The script leaves a folder at its pinned commit alone.
       - name: Cache mod checkout
         # v6.1.0
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.classify.outputs.docs-only != 'true'
         with:
           path: compat-mods
           key: >-
@@ -83,15 +100,21 @@ jobs:
             hashFiles('compat/mods.json', 'scripts/compat-checkout.ts') }}
       # One runner argument per line, so a path is never split by the shell.
       - name: Check out ${{ matrix.id }}
+        if: steps.classify.outputs.docs-only != 'true'
         env:
           MOD: ${{ matrix.id }}
         run: >-
           node scripts/compat-checkout.ts "$MOD" compat-mods > compat-args.txt
       - name: Run the previews
-        if: github.event_name != 'push'
+        if: >-
+          github.event_name != 'push' &&
+          steps.classify.outputs.docs-only != 'true'
         env:
           MOD: ${{ matrix.id }}
         run: |
           mapfile -t args < compat-args.txt
           npm run compat -- "${args[@]}" --label "$MOD" \
             --baseline "compat/baseline/$MOD.json" --report compat-report.md
+      - name: Docs-only pull request
+        if: steps.classify.outputs.docs-only == 'true'
+        run: echo "Only documentation changed. Skipping the previews."
