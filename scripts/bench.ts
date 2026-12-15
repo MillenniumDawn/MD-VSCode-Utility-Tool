@@ -16,10 +16,12 @@
 // mod content instead of the generated stand-in, and BENCH_PROVINCES_BMP at a real
 // map/provinces.bmp to run the province color and full-map edge passes over a real map.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
 import { createRequire } from 'node:module';
+import { describeFixture, report, type Sample } from './bench-report.ts';
 
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(import.meta.dirname, '..');
@@ -129,7 +131,7 @@ function loadProvinceBmp() {
 	if (override) {
 		const buffer = fs.readFileSync(override);
 		const image = parseBmp(buffer.buffer, buffer.byteOffset);
-		return { label: `${path.basename(override)} ${image.width}x${image.height}`, image };
+		return { label: `${path.basename(override)} ${image.width}x${image.height}`, image, bytes: buffer };
 	}
 	const width = 5632;
 	const height = 2048;
@@ -142,6 +144,7 @@ function loadProvinceBmp() {
 	});
 	return {
 		label: `generated ${width}x${height}, ${grid.provinces.length} provinces`,
+		bytes: data,
 		image: { width, height, bitsPerPixel: 24, bytesPerRow: width * 3, data },
 	};
 }
@@ -179,14 +182,12 @@ function generateDds(size: number, fourCC?: string) {
 
 // --- timing -----------------------------------------------------------------------------
 
-const results: { name: string; detail: string; perIteration: number }[] = [];
+const results: Sample['results'] = [];
 
-// With { gc: true } the timed runs are also watched by v8's GC profiler, and the detail gains
-// what the garbage collector had to do per iteration: how often it ran and how much it freed.
-// The freed bytes are the closest thing to an allocation count Node offers without flags.
 function bench(name: string, detail: string, iterations: number, fn: () => void, options: { gc?: boolean } = {}) {
-	// One untimed pass so the timed ones measure steady state rather than first-call compile.
+	const firstCall = process.hrtime.bigint();
 	fn();
+	const cold = Number(process.hrtime.bigint() - firstCall) / 1e6;
 	const profiler = options.gc ? new v8.GCProfiler() : undefined;
 	profiler?.start();
 	const started = process.hrtime.bigint();
@@ -195,25 +196,12 @@ function bench(name: string, detail: string, iterations: number, fn: () => void,
 	}
 	const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
 	const gcStats = profiler?.stop();
-	if (gcStats) {
-		let freedBytes = 0;
-		for (const gc of gcStats.statistics) {
-			freedBytes += gc.beforeGC.heapStatistics.usedHeapSize - gc.afterGC.heapStatistics.usedHeapSize;
-		}
-		const runs = gcStats.statistics.length / iterations;
-		const freedMb = freedBytes / iterations / (1024 * 1024);
-		detail += `; per run: ${runs.toFixed(1)} GCs, ${freedMb.toFixed(1)} MB freed`;
-	}
-	const perIteration = elapsedMs / iterations;
-	results.push({ name, detail, perIteration });
-	console.log(`  ${name.padEnd(28)} ${perIteration.toFixed(2).padStart(9)} ms   (${detail})`);
+	const gc = gcStats ? gcStats.statistics.length / iterations : undefined;
+	results.push({ name, detail, cold, warm: elapsedMs / iterations, gc });
 }
 
-function main() {
+function sample(): Sample {
 	const focus = loadFocusSource();
-	console.log(`\nFixtures: focus source = ${focus.label}, ${(focus.text.length / 1024).toFixed(0)} KiB\n`);
-
-	console.log('Benchmarks (lower is better):');
 
 	// 1. Tokenizer + node tree. keepTokens:false is what the index builds use; the previews
 	//    keep tokens, so time the heavier of the two.
@@ -296,13 +284,15 @@ function main() {
 		});
 	}
 
-	console.log('\nMarkdown (paste into the pull request):\n');
-	console.log('| Benchmark | Time | Fixture |');
-	console.log('|---|---|---|');
-	for (const r of results) {
-		console.log(`| \`${r.name}\` | ${r.perIteration.toFixed(2)} ms | ${r.detail} |`);
-	}
-	console.log('');
+	return {
+		results,
+		peakRssKiB: process.resourceUsage().maxRSS,
+		externalBytes: process.memoryUsage().external,
+		fixtures: [
+			describeFixture(`Focus: ${focus.label}`, focus.text, process.env.BENCH_FOCUS_FILE),
+			describeFixture(`Map: ${provinceBmp.label}`, provinceBmp.bytes, process.env.BENCH_PROVINCES_BMP),
+		],
+	};
 }
 
 // Every `available`/`trigger`/`visible` block in the parsed tree -- the condition-shaped
@@ -331,4 +321,13 @@ function collectTriggerNodes(node: BenchNode | BenchValue, into: BenchNode[] = [
 	return into;
 }
 
-main();
+if (process.argv[2] === '--sample') {
+	process.stdout.write(JSON.stringify(sample()));
+} else {
+	// Run one at a time so the map passes do not compete for memory.
+	const samples = Array.from({ length: 3 }, () => {
+		const json = execFileSync(process.execPath, [import.meta.filename, '--sample'], { encoding: 'utf8' });
+		return JSON.parse(json) as Sample;
+	});
+	console.log(report(samples));
+}

@@ -1,5 +1,5 @@
-// Evaluates every built webview bundle the way a preview panel does, and fails on a
-// ReferenceError.
+// Evaluates every built webview bundle the way a preview panel does, and fails on any value it
+// throws while evaluating, whether the shared chunk or the entry itself throws it.
 //
 // Why this exists: the tests compile webviewsrc with `module: commonjs`, where an exported `const`
 // read before its declaration is a property access that answers `undefined`. Webpack emits ESM,
@@ -7,27 +7,24 @@
 // abort before it registers a single listener while every test stays green. That is exactly how the
 // idea, event, character and decision previews came to draw their toolbar over an empty canvas.
 //
-// The check is deliberately narrow. A bundle is loaded with nothing but `acquireVsCodeApi` and an
-// empty i18n table, so the ones that read their payload global at module scope (focustree,
-// miopreview) throw a TypeError here and always will; seeding a payload for each of them would be a
-// fixture to maintain rather than a check. A ReferenceError is different: it never means "the host
-// did not hand me my data", it means a binding is missing or unreachable, and no payload would
-// change that.
+// A bundle is loaded with only what every panel gets before its payload arrives: `acquireVsCodeApi`,
+// an empty i18n table, and empty `focusTrees` and `mios` arrays -- the two payload globals that
+// focustree and miopreview read at module scope to size their initial selection. Seeding those
+// keeps the expected "the host has not sent the payload yet" TypeErrors out of the run, so every
+// remaining throw is unexpected: a missing binding, a dead-zone read, a shape nothing models. Each
+// one fails the check, with the bundle and the thrown value printed; nothing is ignored.
 //
 // Run it after `npm run webpack` (or `npm run package`), which is what writes static/.
 
 import fs from "node:fs";
 import path from "node:path";
+import { inspect } from "node:util";
 import { JSDOM } from "jsdom";
 import { sharedWebviewChunk, webviewEntryFiles } from "./webview-entries.ts";
 
 const staticDir = path.resolve(import.meta.dirname, "..", "static");
 
-type EvaluationResult =
-	| { kind: "reference-error"; message: string }
-	| { kind: "other-error"; name: string };
-
-function evaluate(name: string, directory = staticDir): EvaluationResult | undefined {
+function evaluate(name: string, directory = staticDir): string | undefined {
 	const dom = new JSDOM("<!DOCTYPE html><body></body>", {
 		url: "https://localhost",
 		pretendToBeVisual: true,
@@ -40,23 +37,27 @@ function evaluate(name: string, directory = staticDir): EvaluationResult | undef
 		setState: () => undefined,
 	});
 	window.__i18ntable = {};
+	// focustree reads focusTrees.length and miopreview reads mios.length while the module is still
+	// evaluating, before the host's payload message can possibly arrive; empty arrays let those
+	// reads finish, so a throw later in the evaluation is a real defect rather than the known
+	// absence of a payload.
+	window.focusTrees = [];
+	window.mios = [];
 
 	const sharedScript = fs.readFileSync(path.join(directory, sharedWebviewChunk), "utf8");
 	const entryScript = fs.readFileSync(path.join(directory, name), "utf8");
+	let phase: "shared chunk" | "entry" = "shared chunk";
 	try {
 		window.eval(sharedScript);
+		phase = "entry";
 		window.eval(entryScript);
 		return undefined;
 	} catch (error) {
-		if (error instanceof window.ReferenceError) {
-			return { kind: "reference-error", message: error.message };
-		}
-		return {
-			kind: "other-error",
-			name: typeof error === "object" && error !== null && "name" in error
-				? String(error.name)
-				: typeof error,
-		};
+		// Realm Errors carry the reader's message ("x is not defined"); anything else a bundle can
+		// throw -- a plain object, a string, null -- is printed as it stands, so the report shows
+		// what actually came out of the evaluation instead of a guessed name.
+		const message = error instanceof window.Error ? error.message : inspect(error);
+		return phase === "entry" ? message : `shared chunk ${sharedWebviewChunk} threw: ${message}`;
 	} finally {
 		window.close();
 	}
@@ -87,15 +88,12 @@ function main(directory = staticDir) {
 		return 1;
 	}
 
-	const failures = [];
+	const failures: string[] = [];
 	for (const name of bundles) {
-		const thrown = evaluate(name, directory);
-		if (thrown?.kind === "reference-error") {
-			failures.push([name, thrown]);
-			console.log(`FAIL ${name}: ${thrown.message}`);
-		} else if (thrown) {
-			// Not a failure: the module wanted its payload, which this harness does not provide.
-			console.log(`ok   ${name} (${thrown.kind === "other-error" ? thrown.name : "unknown"} after load, ignored)`);
+		const failure = evaluate(name, directory);
+		if (failure !== undefined) {
+			failures.push(name);
+			console.log(`FAIL ${name}: ${failure}`);
 		} else {
 			console.log(`ok   ${name}`);
 		}
@@ -103,8 +101,9 @@ function main(directory = staticDir) {
 
 	if (failures.length > 0) {
 		console.error(
-			`\n${failures.length} webview bundle(s) threw a ReferenceError while evaluating. ` +
-				`A preview built from one of these draws its toolbar and nothing else.`,
+			`\n${failures.length} webview bundle(s) threw while evaluating. ` +
+				"An entry that throws while loading aborts before it registers a listener, " +
+				"so a preview built from one of these draws its toolbar and nothing else.",
 		);
 		return 1;
 	}
