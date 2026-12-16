@@ -33,6 +33,10 @@ async function main(): Promise<void> {
 	const extensionTestsPath = path.resolve(__dirname, "./suite/index");
 	const activationTestsPath = path.resolve(__dirname, "./suite/activation");
 	try {
+		if (process.argv[2] === "--bench-startup") {
+			const { benchmarkStartup } = await import("./startup/runner");
+			return await benchmarkStartup(version, extensionDevelopmentPath, process.argv[3], process.argv[4]);
+		}
 		const workspacePath = fs.mkdtempSync(path.join(os.tmpdir(), "md-utilities-index-"));
 		try {
 			await runTests({
