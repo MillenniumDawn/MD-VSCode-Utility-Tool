@@ -84,6 +84,34 @@ The editor and browser commands run a small integration smoke suite, not the ful
 every supported VS Code release or browser. [`test.yml`](../.github/workflows/test.yml) lists the CI
 steps and their order.
 
+## Desktop startup and first preview
+
+```sh
+npm run vscode:prepublish
+npm run pretest
+xvfb-run -a npm run test:integration -- --bench-startup \
+  ../Millennium-Dawn/common/national_focus/05_france.txt /tmp/md-startup-1
+```
+
+Use a clean, trusted mod checkout and a new output directory outside it for each pair. The
+runner stages a production-mode desktop build with timing probes there. It opens the Git root twice
+in separate editor processes with the same isolated profile and installed extensions disabled.
+It enables the GFX index. Pick a tree with shared focuses and DDS or TGA icons, like France's
+in Millennium Dawn. The second launch must reuse both workspace indexes without reparsing.
+Cold means an empty extension cache, not an empty OS file cache.
+
+`cold.json` and `cached.json` record both revisions, settings, index timers and memory in bytes.
+The matching `.log` files hold editor output. Activation measures loading the Utilities bundle
+and registering it, not launching VS Code or searching for the workspace files. `idle.maxGapMs`
+is the longest gap between 10 ms heartbeat samples from activation through a second with no
+preview. `preview.maxGapMs` covers the preview request through posting the icon styles. Both
+measure the whole extension host, as does RSS.
+
+`preview.ready.ms` ends when the webview reports that it built the tree and wired up search.
+`iconStylesMs` also starts at the preview request but ends when the host posts the icons, not
+when the browser paints them. `workerRoundTripMs` sums overlapping image requests. It includes
+worker startup and message delivery, so do not add it to the preview time.
+
 ## Compatibility checks against real mods
 
 ```sh
