@@ -178,6 +178,31 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 		assert.notStrictEqual((wm as any).worldMapLoader, loader, "the release came after the response");
 	});
 
+	it("a webview message is never serialized for the debug log", async () => {
+		const posts: unknown[] = [];
+		const wm = new WorldMap(webviewPanel(posts) as any);
+		const { loader } = summaryLoader([emptyMap(3)], []);
+		(wm as any).worldMapLoader = loader;
+		const loaded = { command: "loaded", force: true };
+		const unknown = { command: "not-a-command", png: new Uint8Array(16) };
+		const serialized: unknown[] = [];
+		const stringify = JSON.stringify;
+		JSON.stringify = ((value: unknown, ...rest: unknown[]) => {
+			serialized.push(value);
+			return (stringify as (...args: unknown[]) => string)(value, ...rest);
+		}) as typeof JSON.stringify;
+		try {
+			await (wm as any).onMessage(loaded);
+			await (wm as any).onMessage(unknown);
+		} finally {
+			JSON.stringify = stringify;
+		}
+
+		assert.ok(!serialized.includes(loaded));
+		assert.ok(!serialized.includes(unknown));
+		assert.strictEqual((posts[0] as { command: string }).command, "provincemapsummary");
+	});
+
 	it("a hide drops the cached map at once and the loader when nothing still owes a response", async () => {
 		const posts: unknown[] = [];
 		const wm = new WorldMap(webviewPanel(posts) as any);
