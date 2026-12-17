@@ -1,5 +1,8 @@
 Unreleased
 
+  Functionality:
+- [ Previews ] Uncompressed DDS pictures decode faster. Issue #944.
+
 v1.1.53
 
   Bugfixes:
