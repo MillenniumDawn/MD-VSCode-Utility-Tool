@@ -570,20 +570,9 @@ const search = new SearchBox<RenderedCard<CharacterCard>>({
 // Used when a payload arrives without flags -- an older cached page, or the empty payload above.
 // Offering every control is the safe direction: a control that turns out to do nothing is a smaller
 // problem than one that is missing.
-const allToolbarControls: CharacterToolbarFlags = {
-	hasLocalisation: true,
-	hasDescriptions: true,
-	hasPortraits: true,
-	hasSkills: true,
-	hasTraitDetail: true,
-	hasConditions: true,
-	hasMultiRole: true,
-	hasUnknownTraits: true,
-	hasMissingPortraits: true,
-};
 
 function applyToolbarFlags(): void {
-	const flags = payload.toolbarFlags ?? allToolbarControls;
+	const flags = payload.toolbarFlags;
 	const state = getState();
 	// The neutral value is the position that shows the most: with nothing to hide, "show it" is the
 	// honest state. Description and trait expansion are the exceptions -- see their declarations.

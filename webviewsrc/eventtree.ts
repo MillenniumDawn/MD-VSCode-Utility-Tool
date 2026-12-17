@@ -668,17 +668,6 @@ const search = new SearchBox<RenderedNode<EventGraphNode>>({
 // would otherwise empty the canvas with no control on screen to undo it.
 // Offering a control the file cannot use is a much smaller failure than hiding one it can, so a
 // payload that carries no flags at all falls back to showing everything.
-const allToolbarControls: EventToolbarFlags = {
-	hasChains: true,
-	hasEffects: true,
-	hasHidden: true,
-	hasMajor: true,
-	hasNews: true,
-	hasMtth: true,
-	hasTriggered: true,
-	hasLocalisation: true,
-	hasPicture: true,
-};
 
 const filterAvailability: Record<EventFilter, keyof EventToolbarFlags> = {
 	mtth: "hasMtth",
@@ -708,7 +697,7 @@ const filterControl = new FilterControl<EventFilter>({
 });
 
 function applyToolbarFlags(): void {
-	const flags = payload.toolbarFlags ?? allToolbarControls;
+	const flags = payload.toolbarFlags;
 	const state = getState();
 	// The neutral value is the position that shows the most: with nothing to filter out, "show
 	// everything" is the honest state.

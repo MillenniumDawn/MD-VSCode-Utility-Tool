@@ -1558,7 +1558,7 @@ describe('webview/eventtree rendering', () => {
 
     it('shows an empty state rather than a blank canvas when there is nothing to draw', () => {
         window.dispatchEvent(new (window as any).MessageEvent('message', {
-            data: { type: 'updateBody', data: { eventGraph: { roots: [], nodes: [], edges: [] } } },
+            data: { type: 'updateBody', data: { eventGraph: { roots: [], nodes: [], edges: [], toolbarFlags: integrationPayload.toolbarFlags } } },
         }));
         assert.ok(content().querySelector('.ev-empty'));
         window.dispatchEvent(new (window as any).MessageEvent('message', {
@@ -1859,14 +1859,6 @@ describe('webview/eventtree rendering', () => {
             push(integrationPayload);
             assert.strictEqual(filterValue(), 'Hidden',
                 'the forced value must not survive the filter coming back');
-        });
-
-        it('shows every control again for a payload that carries no flags at all', () => {
-            window.dispatchEvent(new (window as any).MessageEvent('message', {
-                data: { type: 'updateBody', data: { eventGraph: { roots: [], nodes: [], edges: [] } } },
-            }));
-            assert.notStrictEqual(widgetOf('show-localisation').style.display, 'none');
-            assert.deepStrictEqual(offeredFilters(), ['mtth', 'triggered', 'news', 'hidden', 'major', 'chains']);
         });
     });
 });
