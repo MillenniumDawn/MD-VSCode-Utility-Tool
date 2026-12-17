@@ -767,9 +767,6 @@ const search = new SearchBox<RenderedNode<DecisionGraphNode>>({
 
 //#region Toolbar flags
 
-// Offering a control the file cannot use is a much smaller failure than hiding one it can, so a
-// payload that carries no flags at all falls back to showing everything.
-
 const filterAvailability: Record<DecisionFilter, keyof DecisionToolbarFlags> = {
 	missions: "hasMissions",
 	decisions: "hasDecisions",

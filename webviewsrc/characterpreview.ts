@@ -567,10 +567,6 @@ const search = new SearchBox<RenderedCard<CharacterCard>>({
 
 //#region Toolbar
 
-// Used when a payload arrives without flags -- an older cached page, or the empty payload above.
-// Offering every control is the safe direction: a control that turns out to do nothing is a smaller
-// problem than one that is missing.
-
 function applyToolbarFlags(): void {
 	const flags = payload.toolbarFlags;
 	const state = getState();

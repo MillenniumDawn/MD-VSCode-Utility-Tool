@@ -666,8 +666,6 @@ const search = new SearchBox<RenderedNode<EventGraphNode>>({
 // the same rule: an entry no event in the file matches is taken out of the list and out of the
 // working selection, but never out of the stored one -- a stored `hidden` with no hidden event left
 // would otherwise empty the canvas with no control on screen to undo it.
-// Offering a control the file cannot use is a much smaller failure than hiding one it can, so a
-// payload that carries no flags at all falls back to showing everything.
 
 const filterAvailability: Record<EventFilter, keyof EventToolbarFlags> = {
 	mtth: "hasMtth",
