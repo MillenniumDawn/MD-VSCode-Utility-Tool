@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
+
 v1.1.53
 
   Bugfixes:
