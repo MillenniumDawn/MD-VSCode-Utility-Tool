@@ -186,10 +186,10 @@ export class WorldMap {
 
 	private async onMessage(msg: unknown): Promise<void> {
 		try {
-			debug("worldmap message " + JSON.stringify(msg));
 			if (!isWorldMapHostMessage(msg)) {
 				return;
 			}
+			debug("worldmap message " + msg.command);
 			switch (msg.command) {
 				case "loaded":
 					await this.sendProvinceMapSummaryToWebview(msg.force);

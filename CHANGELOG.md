@@ -1,6 +1,7 @@
 Unreleased
 
   Bugfixes:
+- [ World Map ] The world map no longer copies every message from its page into a debug string that release builds never print. Exporting a large map image no longer pays for that copy. Issue #940.
 - [ Previews ] Files that write `-[PP]` inside a `meta_effect`, or a name with an apostrophe such as `FRA_d'estienne_d'orves_class`, now open instead of failing to parse. Issue #918.
 - [ Previews ] Two links in the same folder that point at one place are now indexed the same way every time, instead of through whichever link the disk answered first. Issue #890.
 - [ Previews ] A damaged index cache is now rebuilt instead of making the index fail to build every time. Issue #879.
