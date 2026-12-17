@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.53
+
   Bugfixes:
 - [ World Map ] The world map no longer copies every message from its page into a debug string that release builds never print. Exporting a large map image no longer pays for that copy. Issue #940.
 - [ Previews ] Files that write `-[PP]` inside a `meta_effect`, or a name with an apostrophe such as `FRA_d'estienne_d'orves_class`, now open instead of failing to parse. Issue #918.
