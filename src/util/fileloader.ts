@@ -275,123 +275,17 @@ export function getFilePathFromMod(
 	return getFilePathFromModOrHOI4(relativePath, { hoi4: false, parent: false });
 }
 
-function parseJsonTuple(key: string): unknown[] | undefined {
-	try {
-		const parsed = JSON.parse(key);
-		return Array.isArray(parsed) ? parsed : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-function isBooleanOrNull(value: unknown): value is boolean | null {
-	return value === null || typeof value === "boolean";
-}
-
-function isCacheOptionsObject(value: unknown): value is ListFilesOptions {
-	if (value === null || typeof value !== "object") {
-		return false;
-	}
-	if (Array.isArray(value)) {
-		return false;
-	}
-
-	const options = value as Record<keyof ListFilesOptions, unknown>;
-	for (const field of [
-		"mod",
-		"hoi4",
-		"workspace",
-		"parent",
-		"recursively",
-	] as const) {
-		if (options[field] !== undefined && typeof options[field] !== "boolean") {
-			return false;
-		}
-	}
-	if (
-		options.parentModUris !== undefined &&
-		(!Array.isArray(options.parentModUris) ||
-			options.parentModUris.some(
-				(uri) =>
-					uri === null || (typeof uri !== "object" && typeof uri !== "string"),
-			))
-	) {
-		return false;
-	}
-	return true;
-}
-
-function parseFilePathCacheKey(
-	key: string,
-):
-	| [
-			string,
-			boolean | null,
-			boolean | null,
-			boolean | null,
-			boolean | null,
-			string[] | null,
-	  ]
-	| undefined {
-	const parsed = parseJsonTuple(key);
-	if (
-		!parsed ||
-		(parsed.length !== 5 && parsed.length !== 6) ||
-		typeof parsed[0] !== "string" ||
-		!isBooleanOrNull(parsed[1]) ||
-		!isBooleanOrNull(parsed[2]) ||
-		!isBooleanOrNull(parsed[3]) ||
-		!isBooleanOrNull(parsed[4]) ||
-		(parsed.length === 6 &&
-			parsed[5] !== null &&
-			(!Array.isArray(parsed[5]) ||
-				parsed[5].some((uri) => typeof uri !== "string")))
-	) {
-		return undefined;
-	}
-
-	return [
-		parsed[0],
-		parsed[1],
-		parsed[2],
-		parsed[3],
-		parsed[4],
-		(parsed.length === 6 ? parsed[5] : null) as string[] | null,
-	];
-}
-
-function parseParseCacheKey(
-	key: string,
-): [string, ParseOptions | null, boolean] | undefined {
-	const parsed = parseJsonTuple(key);
-	if (
-		!parsed ||
-		parsed.length !== 3 ||
-		typeof parsed[0] !== "string" ||
-		(parsed[1] !== null && typeof parsed[1] !== "object") ||
-		typeof parsed[2] !== "boolean"
-	) {
-		return undefined;
-	}
-
-	return [parsed[0], parsed[1], parsed[2]];
-}
-
-function parseListCacheKey(
-	key: string,
-): [string, ListFilesOptions | null] | undefined {
-	const parsed = parseJsonTuple(key);
-	if (
-		!parsed ||
-		parsed.length !== 2 ||
-		typeof parsed[0] !== "string" ||
-		(parsed[1] !== null && !isCacheOptionsObject(parsed[1]))
-	) {
-		return undefined;
-	}
-
-	return [parsed[0], parsed[1] ?? null];
-}
+// The keys of the three caches below come only from this module's own JSON.stringify calls.
+type FilePathCacheKey = [
+	string,
+	boolean | null,
+	boolean | null,
+	boolean | null,
+	boolean | null,
+	string[] | null,
+];
+type ParseCacheKey = [string, ParseOptions | null, boolean];
+type ListCacheKey = [string, ListFilesOptions | null];
 
 // Every icon lookup and every expiry-token check resolves a path through here, doing several
 // fs.stats each; a single render does this hundreds of times over the same paths. Collapse the
@@ -400,10 +294,7 @@ function parseListCacheKey(
 // fields and key order don't split the cache. Cleared by clearDlcZipCache on folder/config change.
 const getFilePathMemo = memoizeWithTtl(
 	(key: string): Promise<vscode.Uri | undefined> => {
-		const parsed = parseFilePathCacheKey(key);
-		if (!parsed) {
-			return Promise.resolve(undefined);
-		}
+		const parsed = JSON.parse(key) as FilePathCacheKey;
 		return getFilePathFromModOrHOI4Impl(parsed[0], {
 			mod: parsed[1] ?? undefined,
 			hoi4: parsed[2] ?? undefined,
@@ -826,22 +717,13 @@ export async function readFileFromModOrHOI4AsJson<T>(
 // this one, or a scan of several hundred files evicts everything the preview itself parsed.
 const parseCache = new PromiseCache<Node>({
 	factory: parseHoi4FileForCache,
-	expireWhenChange: (key) => {
-		const parsed = parseParseCacheKey(key);
-		if (!parsed) {
-			return "";
-		}
-		return hoiFileExpiryToken(parsed[0]);
-	},
+	expireWhenChange: (key) => hoiFileExpiryToken((JSON.parse(key) as ParseCacheKey)[0]),
 	life: 60 * 1000,
 	maxSize: 64,
 });
 
 async function parseHoi4FileForCache(key: string): Promise<Node> {
-	const parsed = parseParseCacheKey(key);
-	if (!parsed) {
-		throw new Error(`Cannot parse cache key: ${key}`);
-	}
+	const parsed = JSON.parse(key) as ParseCacheKey;
 	const [buffer, realPath] = await readFileFromModOrHOI4(parsed[0]);
 	return parseHoi4Buffer(buffer, realPath, parsed[1] ?? undefined, parsed[2]);
 }
@@ -899,10 +781,7 @@ async function parseHoi4FileCachedImpl(
 // while staying fresh enough to pick up new files within a couple of seconds.
 const fileListCache = new PromiseCache<string[]>({
 	factory: (key) => {
-		const parsed = parseListCacheKey(key);
-		if (!parsed) {
-			return Promise.resolve([]);
-		}
+		const parsed = JSON.parse(key) as ListCacheKey;
 		const options = parsed[1];
 		if (options?.parentModUris) {
 			return listFilesFromModOrHOI4Impl(parsed[0], {

@@ -296,7 +296,7 @@ async function showReport(report: string, folder: string): Promise<void> {
 export async function auditFocusTrees(): Promise<void> {
 	const config = getConfiguration();
 	const folder = (config.get<string>("auditor.reportFolder") ?? "").trim();
-	const includeVanilla = config.get<boolean>("auditor.includeVanilla") ?? false;
+	const includeVanilla = config.get("auditor.includeVanilla") === true;
 
 	try {
 		const report = await withCancellableProgress(

@@ -149,15 +149,6 @@ describe("util/fileloader getFilePathFromModOrHOI4", function () {
 		assert.strictEqual(statCalls, 2); // past the TTL it re-resolves
 	});
 
-	it("returns undefined without touching disk when cache key options are malformed", async function () {
-		const malformed = await getFilePathFromModOrHOI4("common/foo.txt", {
-			mod: "bad" as unknown as boolean,
-		});
-
-		assert.strictEqual(malformed, undefined);
-		assert.strictEqual(statCalls, 0);
-	});
-
 	// The stat stub above answers "file" for anything, so a path that got as far as being joined
 	// onto the workspace folder would resolve. Asserting the stat count is 0 is what proves the
 	// escape was refused before the join rather than merely failing to find anything -- the vscode
@@ -187,39 +178,6 @@ describe("util/fileloader getFilePathFromModOrHOI4", function () {
 
 	it("lists nothing for a directory that escapes the mod", async function () {
 		assert.deepStrictEqual(await listFilesFromModOrHOI4("../.."), []);
-		assert.strictEqual(statCalls, 0);
-	});
-});
-
-describe("util/fileloader listFilesFromModOrHOI4 cache key parsing", function () {
-	let statCalls = 0;
-
-	beforeEach(function () {
-		statCalls = 0;
-		stubVscode({
-			stat: async () => {
-				statCalls++;
-				return {
-					type: vscode.FileType.Directory,
-					mtime: 0,
-					ctime: 0,
-					size: 0,
-				};
-			},
-		});
-	});
-
-	afterEach(function () {
-		restoreVscodeStubs();
-	});
-
-	it("returns [] without touching disk for malformed list cache options", async function () {
-		const files = await listFilesFromModOrHOI4("interface", {
-			mod: "bad" as unknown as boolean,
-			recursively: true,
-		});
-
-		assert.deepStrictEqual(files, []);
 		assert.strictEqual(statCalls, 0);
 	});
 });
