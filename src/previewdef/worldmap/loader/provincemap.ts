@@ -199,7 +199,6 @@ export class DefaultMapLoader extends FileLoader<ProvinceMap> {
 			result: {
 				width: provinceBmp.result.width,
 				height: provinceBmp.result.height,
-				colorByPosition: provinceBmp.result.colorByPosition, // width * height
 				provinces: sortedProvinces, // count of provinces
 				badProvincesCount: -badProvinceId - 1,
 				continents: continents.result,

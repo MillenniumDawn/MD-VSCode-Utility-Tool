@@ -36,7 +36,6 @@ function replaceLoaders(loader: WorldMapLoader, calls: string[]): void {
 				continents: [""],
 				terrains: [],
 				rivers: [],
-				colorByPosition: new Uint32Array(6),
 			},
 			warnings: [],
 			dependencies: ["map/default.map"],

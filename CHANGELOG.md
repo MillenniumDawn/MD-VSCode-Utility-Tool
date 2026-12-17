@@ -1,5 +1,8 @@
 Unreleased
 
+  Functionality:
+- [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.
+
 v1.1.53
 
   Bugfixes:
