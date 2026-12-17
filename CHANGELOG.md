@@ -11,6 +11,7 @@ Unreleased
 - [ Focus Icon Catalog ] An icon whose texture changed no longer shows its old picture again after a refresh. Issue #864.
 - [ Focus Icon Catalog ] Closing the catalog while it is still loading no longer logs errors. Issue #865.
 - [ Focus Icon Catalog ] The catalog now says an icon name was copied only when it was, and tells you when it was not. Issue #866.
+- [ Focus Tree ] The audit still checks your mod if the setting to include the base game is invalid. Only `true` includes the game files. Issue #949.
 
 v1.1.52
 

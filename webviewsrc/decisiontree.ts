@@ -370,7 +370,7 @@ function head(card: HTMLDivElement, node: DecisionGraphNode, markers: string[]):
 
 	const title = document.createElement("div");
 	title.className = "ev-id";
-	const loc = node.kind === "unresolved" ? node.name : node.name;
+	const loc = node.name;
 	title.textContent = showLocalisation && loc ? loc.text : identifierOf(node);
 	text.appendChild(title);
 
@@ -767,20 +767,6 @@ const search = new SearchBox<RenderedNode<DecisionGraphNode>>({
 
 //#region Toolbar flags
 
-// Offering a control the file cannot use is a much smaller failure than hiding one it can, so a
-// payload that carries no flags at all falls back to showing everything.
-const allToolbarControls: DecisionToolbarFlags = {
-	hasMissions: true,
-	hasDecisions: true,
-	hasChains: true,
-	hasEffects: true,
-	hasModifiers: true,
-	hasScriptedGui: true,
-	hasConditions: true,
-	hasIcons: true,
-	hasLocalisation: true,
-};
-
 const filterAvailability: Record<DecisionFilter, keyof DecisionToolbarFlags> = {
 	missions: "hasMissions",
 	decisions: "hasDecisions",
@@ -826,7 +812,7 @@ const filterControl = new FilterControl<DecisionFilter>({
 });
 
 function applyToolbarFlags(): void {
-	const flags = payload.toolbarFlags ?? allToolbarControls;
+	const flags = payload.toolbarFlags;
 	const state = getState();
 	// The neutral value is the position that shows the most: with nothing to hide, "show everything"
 	// is the honest state. The scripted GUI toggle is the exception -- its neutral position is off,

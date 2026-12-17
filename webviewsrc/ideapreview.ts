@@ -552,24 +552,8 @@ const search = new SearchBox<RenderedCard<IdeaCard>>({
 
 //#region Toolbar
 
-// Used when a payload arrives without flags -- an older cached page, or the empty payload above.
-// Offering every control is the safe direction: a control that turns out to do nothing is a smaller
-// problem than one that is missing.
-const allToolbarControls: IdeaToolbarFlags = {
-	hasLocalisation: true,
-	hasDescriptions: true,
-	hasIcons: true,
-	hasModifiers: true,
-	hasResearch: true,
-	hasConditions: true,
-	hasLaws: true,
-	hasDefaults: true,
-	hasChains: true,
-	chainsUnavailable: false,
-};
-
 function applyToolbarFlags(): void {
-	const flags = payload.toolbarFlags ?? allToolbarControls;
+	const flags = payload.toolbarFlags;
 	const state = getState();
 	// The neutral value is the position that shows the most: with nothing to hide, "show it" is the
 	// honest state. Description is the exception -- see its declaration.

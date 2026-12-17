@@ -182,9 +182,10 @@ class FakeUri {
 
 // An editor whose only workspace folder holds the given focus files. `onListing` and `onRead` run
 // as the folder is listed and as each file is read, which is where a test cancels.
-function openWorkspace(texts: Record<string, string>) {
+function openWorkspace(texts: Record<string, string>, includeVanilla?: unknown) {
 	const state = {
 		token: { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) },
+		checkedGame: false,
 		reads: 0,
 		opened: [] as string[],
 		shown: 0,
@@ -206,9 +207,14 @@ function openWorkspace(texts: Record<string, string>) {
 		workspace: {
 			workspaceFolders: [{ uri: new FakeUri("/mod") }],
 			textDocuments: [],
-			getConfiguration: () => ({ useConditionInFocus: true, modFile: "", get: <T>() => undefined as T }),
+			getConfiguration: () => ({
+				useConditionInFocus: true,
+				modFile: "",
+				get: <T>(key: string) => (key === "auditor.includeVanilla" ? includeVanilla : undefined) as T,
+			}),
 			fs: {
 				stat: async (uri: FakeUri) => {
+					if (uri.path.startsWith("hoi4installpath:")) { state.checkedGame = true; }
 					if (uri.path === focusFolder) { return { type: 2, mtime: 1 }; }
 					if (posix.dirname(uri.path) === focusFolder && posix.basename(uri.path) in texts) { return { type: 1, mtime: 1 }; }
 					throw new Error("ENOENT");
@@ -254,6 +260,13 @@ describe("focus audit command", () => {
 		assert.strictEqual(state.shown, 1);
 		assert.deepStrictEqual(state.errors, []);
 		assert.deepStrictEqual(parse.mock.calls.map((call) => call.arguments[2]), [{ keepTokens: false }, { keepTokens: false }]);
+	});
+
+	it("does not check the game folder when includeVanilla is the string 'false'", async () => {
+		const state = openWorkspace(texts, "false");
+		await auditFocusTrees();
+		assert.strictEqual(state.checkedGame, false);
+		assert.match(state.opened.join(), /Checked 2 focus tree files/);
 	});
 
 	it("reads nothing when cancelled while the folder is listed", async () => {
