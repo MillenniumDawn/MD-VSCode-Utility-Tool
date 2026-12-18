@@ -1,11 +1,13 @@
 import { Node, Token } from "../hoiformat/hoiparser";
 import {
 	getDescriptorCharacterTraitStructuralKeys,
+	hoiFilesExpiryToken,
 	listFilesFromModOrHOI4,
 	parseAndResolveHoi4FileCached,
 } from "./fileloader";
 import { childNodes, readModifierPairsFromNode, readScalar } from "../hoiformat/rawblock";
 import { ModifierPair } from "../previewdef/sharedpayload";
+import { PromiseCache } from "./cache";
 import { debug } from "./debug";
 import { getConfiguration } from "./vsccommon";
 
@@ -183,20 +185,49 @@ export interface CharacterTraitsResult {
  * `@tier1 = 5` at the top of its advisor trait files and `command_cap_increase = @tier1` inside
  * them, and without the resolving pass the card shows the reader `@tier1` instead of the number.
  *
- * Nothing is memoised here beyond what that cache already holds, so a trait file the user edits is
- * picked up by the next render with no cache to invalidate. That is the same bargain
- * loadModifierDefinitions makes on every idea preview.
+ * The result is shared between callers and must not be modified. It is kept until a trait file
+ * changes, or the files listed or the mod's structural keys do. Without that, the roughly eighty
+ * trait files of a big mod run through the parse cache in the same order on every load, and a cache
+ * of sixty-four entries misses every one of them and pushes out what other previews had cached.
  */
 export async function loadCharacterTraits(): Promise<CharacterTraitsResult> {
-	const result: CharacterTraits = {};
-	const readFiles: string[] = [];
-	const extraStructuralKeys = new Set(
-		[
-			...(getConfiguration().characterTraitStructuralKeys ?? []),
-			...(await getDescriptorCharacterTraitStructuralKeys()),
-		].map((key) => key.toLowerCase()),
-	);
+	// The structural keys and the listing go into the cache key rather than the expiry token: a
+	// settings edit, a .mod edit or a new trait file then reads as a different request, not as a
+	// change to something the cache has to notice.
+	const extraStructuralKeys = [
+		...new Set(
+			[
+				...(getConfiguration().characterTraitStructuralKeys ?? []),
+				...(await getDescriptorCharacterTraitStructuralKeys()),
+			].map((key) => key.toLowerCase()),
+		),
+	];
+	const key: TraitsCacheKey = [extraStructuralKeys, await listTraitFiles()];
+	return characterTraitsCache.get(JSON.stringify(key));
+}
 
+interface TraitFile {
+	path: string;
+	source: TraitSource;
+}
+
+type TraitsCacheKey = [extraStructuralKeys: string[], files: TraitFile[]];
+
+// What the key leaves unsaid is whether a listed file changed, which is what the expiry token is for.
+// It is checked on every get (`nonExpireLife: 0`): the default skips the check for 200 ms after the
+// last read, which would serve the previous text to a render that follows an edit that closely.
+// One entry is enough, as the key is the same for every character file of a mod.
+const characterTraitsCache = new PromiseCache<CharacterTraitsResult>({
+	factory: (key) => readCharacterTraits(JSON.parse(key) as TraitsCacheKey),
+	expireWhenChange: (key) =>
+		hoiFilesExpiryToken((JSON.parse(key) as TraitsCacheKey)[1].map((file) => file.path)),
+	nonExpireLife: 0,
+	life: 60 * 1000,
+	maxSize: 1,
+});
+
+async function listTraitFiles(): Promise<TraitFile[]> {
+	const found: TraitFile[] = [];
 	for (const directory of traitDirectories) {
 		let files: string[];
 		try {
@@ -209,25 +240,31 @@ export async function loadCharacterTraits(): Promise<CharacterTraitsResult> {
 		}
 
 		for (const file of files) {
-			if (!file.toLowerCase().endsWith(".txt")) {
-				continue;
-			}
-
-			const path = `${directory.path}/${file}`;
-			// Listed whether or not it parses: a file that fails today is still one an edit should
-			// bring the preview back for.
-			readFiles.push(path);
-			try {
-				const node = await parseAndResolveHoi4FileCached(path);
-				Object.assign(result, readTraitFile(node, directory.source, path, extraStructuralKeys));
-			} catch (e) {
-				// One unparseable file must not cost the preview every other trait.
-				debug(`Failed to read traits from ${path}`, e);
+			if (file.toLowerCase().endsWith(".txt")) {
+				found.push({ path: `${directory.path}/${file}`, source: directory.source });
 			}
 		}
 	}
+	return found;
+}
 
-	return { traits: result, files: readFiles };
+async function readCharacterTraits([extraKeys, files]: TraitsCacheKey): Promise<CharacterTraitsResult> {
+	const extraStructuralKeys = new Set(extraKeys);
+	const result: CharacterTraits = {};
+
+	// Every file is reported whether or not it parses: a file that fails today is still one an edit
+	// should bring the preview back for.
+	for (const { path, source } of files) {
+		try {
+			const node = await parseAndResolveHoi4FileCached(path);
+			Object.assign(result, readTraitFile(node, source, path, extraStructuralKeys));
+		} catch (e) {
+			// One unparseable file must not cost the preview every other trait.
+			debug(`Failed to read traits from ${path}`, e);
+		}
+	}
+
+	return { traits: result, files: files.map((file) => file.path) };
 }
 
 /**

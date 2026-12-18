@@ -1,5 +1,9 @@
 Unreleased
 
+  Functionality:
+- [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
+- [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
+
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
 

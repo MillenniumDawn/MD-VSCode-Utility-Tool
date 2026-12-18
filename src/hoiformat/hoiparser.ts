@@ -9,7 +9,6 @@ export interface Node {
 	valueAttachment: SymbolNode | null;
 	valueAttachmentToken: Token | null;
 	nameToken: Token | null;
-	operatorToken: Token | null;
 	valueStartToken: Token | null;
 	valueEndToken: Token | null;
 }
@@ -198,7 +197,7 @@ const stringEscapeRegex = /\\(["\\])/g;
 
 export interface ParseOptions {
 	/**
-	 * When false, position Tokens (nameToken, operatorToken, value*Token) are not stored on the
+	 * When false, position Tokens (nameToken, value*Token) are not stored on the
 	 * resulting nodes. Index builds only need names/values, not editor positions, so dropping the
 	 * tokens substantially lowers peak RAM while parsing many files. Defaults to true.
 	 */
@@ -228,7 +227,6 @@ export function parseHoi4File(
 		name: null,
 		nameToken: null,
 		operator: null,
-		operatorToken: null,
 		value,
 		valueStartToken: null,
 		valueEndToken: null,
@@ -307,7 +305,6 @@ function parseNode(
 			name: name.value,
 			nameToken: keepTokens ? name : null,
 			operator: null,
-			operatorToken: null,
 			value: null,
 			valueStartToken: null,
 			valueEndToken: null,
@@ -316,15 +313,7 @@ function parseNode(
 		};
 	}
 
-	let operator: Token<HOITokenType>;
-	if (nextToken.value === "{") {
-		operator = {
-			...nextToken,
-			value: "=",
-		};
-	} else {
-		operator = tokens.next();
-	}
+	const operator = nextToken.value === "{" ? "=" : tokens.next().value;
 
 	let valueAttachment: SymbolNode | null = null;
 	let valueAttachmentToken: Token | null = null;
@@ -356,8 +345,7 @@ function parseNode(
 	return {
 		name: name.value,
 		nameToken: keepTokens ? name : null,
-		operator: operator.value,
-		operatorToken: keepTokens ? operator : null,
+		operator,
 		value,
 		valueStartToken: keepTokens ? valueStartToken : null,
 		valueEndToken: keepTokens ? valueEndToken : null,
