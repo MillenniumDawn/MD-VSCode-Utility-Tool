@@ -13,7 +13,7 @@ type FileloaderModule = {
 			recursively?: boolean;
 			token?: unknown;
 		},
-	) => Promise<{ relativePath: string; uri: unknown; mtime: number | undefined }[]>;
+	) => Promise<{ relativePath: string; uri: unknown; stamp: { mtime: number; size: number } | undefined }[]>;
 	getFilePathFromModOrHOI4: (
 		relativePath: string,
 		options?: { mod?: boolean; hoi4?: boolean },
@@ -27,7 +27,7 @@ function uriOf(name: string): vscode.Uri {
 }
 
 function entry(relativePath: string, mtime = 7) {
-	return { relativePath, uri: uriOf(relativePath), mtime };
+	return { relativePath, uri: uriOf(relativePath), stamp: { mtime, size: 7 } };
 }
 
 /** What a listing returns for a file it could not date: the web build, or a remote install path. */
@@ -35,7 +35,7 @@ function undatedEntry(relativePath: string) {
 	return {
 		relativePath,
 		uri: uriOf(relativePath),
-		mtime: undefined as number | undefined,
+		stamp: undefined as { mtime: number; size: number } | undefined,
 	};
 }
 
@@ -79,7 +79,7 @@ describe("util/indexListing listIndexFiles", function () {
 			listing.uris.get("common/sub/b.txt")!.toString(),
 			"file:///sub/b.txt",
 		);
-		assert.strictEqual(listing.mtimes.get("common/a.txt"), 7);
+		assert.strictEqual(listing.stamps.get("common/a.txt")!.mtime, 7);
 	});
 
 	it("filters on the bare name, before the prefix goes on", async function () {
@@ -217,10 +217,10 @@ describe("util/indexListing listIndexFiles", function () {
 
 		const listing = await listIndexFiles({ roots: ["common"], options: {} });
 
-		assert.strictEqual(listing.mtimes.get("common/dated.txt"), 7);
-		assert.strictEqual(listing.mtimes.get("common/undated.txt"), 4242);
-		// Still absent, not zero: computeStaleFiles reads an absent mtime as a file that is gone.
-		assert.strictEqual(listing.mtimes.has("common/gone.txt"), false);
+		assert.strictEqual(listing.stamps.get("common/dated.txt")!.mtime, 7);
+		assert.strictEqual(listing.stamps.get("common/undated.txt")!.mtime, 4242);
+		// Still absent, not zero: computeStaleFiles reads an absent stamp as a file that is gone.
+		assert.strictEqual(listing.stamps.has("common/gone.txt"), false);
 		// It is still listed, though, so the manifest records it the way it always did.
 		assert.ok(listing.filePaths.includes("common/gone.txt"));
 	});

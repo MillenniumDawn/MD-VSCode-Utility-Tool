@@ -13,7 +13,7 @@ import {
 import { indexParseQueue, IndexProgress } from "./indexBuild";
 import { IndexFile, IndexListing, toIndexFiles } from "./indexListing";
 import { FileSourceOptions, readFileFromModOrHOI4 } from "./fileloader";
-import { createTimeSlicer } from "./common";
+import { createTimeSlicer, FileStamp } from "./common";
 import { localize } from "./i18n";
 import { describeParseFailure, Logger } from "./logger";
 import {
@@ -62,7 +62,7 @@ function queueCacheWrite(
 	cacheName: string,
 	records: readonly unknown[],
 	filePaths: string[],
-	mtimes: Map<string, number>,
+	stamps: Map<string, FileStamp>,
 	version: number,
 	scope: CacheScope,
 	generation: number | undefined,
@@ -90,7 +90,7 @@ function queueCacheWrite(
 		) {
 			return;
 		}
-		await saveCacheManifest(cacheName, filePaths, mtimes, version, scope);
+		await saveCacheManifest(cacheName, filePaths, stamps, version, scope);
 	});
 	const tracked = write.catch((e) => {
 		Logger.error(`Cache save failed for ${cacheName}: ${e}`);
@@ -180,7 +180,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 	}
 
 	// The listing runs here rather than in the caller so that the timer covers it. On a desktop
-	// install it is now the directory walk and the mtimes together, which is where a slow cold build
+	// install it is now the directory walk and the stamps together, which is where a slow cold build
 	// spends its time, and it used to happen before the timer existed.
 	// Captured before the listing so a slow walk never pairs the new namespace with an old one.
 	const cacheScope =
@@ -197,7 +197,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 	await waitForCacheWrite(writeKey);
 
 	timer.begin("list");
-	const { filePaths, uris, mtimes } = await spec.listFiles(progress.token);
+	const { filePaths, uris, stamps } = await spec.listFiles(progress.token);
 
 	timer.begin("cache");
 	const manifest = dependencyChanged || spec.forceReparse
@@ -213,7 +213,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 	let hasChanges = false;
 
 	if (manifest) {
-		const staleness = computeStaleFiles(manifest, mtimes);
+		const staleness = computeStaleFiles(manifest, stamps);
 		hasChanges =
 			staleness.stale.length > 0 ||
 			staleness.removed.length > 0 ||
@@ -284,7 +284,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 			cacheName,
 			spec.serialize(),
 			filePaths.filter((path) => !failedFiles.has(path)),
-			mtimes,
+			stamps,
 			version,
 			cacheScope,
 			spec.dependencyGeneration,

@@ -1,5 +1,5 @@
 import * as path from "path";
-import { CancellationLike, mapLimit, throwIfCancelled } from "./common";
+import { CancellationLike, FileStamp, mapLimit, throwIfCancelled } from "./common";
 
 /*
  * A directory walk on node's own filesystem API, for roots that are really on disk.
@@ -23,8 +23,8 @@ export interface NativeWalkEntry {
 	/** Path relative to the walk root, `/`-separated, matching what readDirFilesRecursively returns. */
 	relativePath: string;
 	fsPath: string;
-	/** Milliseconds, whole, so it compares equal to a `vscode.FileStat.mtime` for the same file. */
-	mtime: number;
+	/** Whole milliseconds and bytes from the same stat. */
+	stamp: FileStamp;
 }
 
 export interface NativeWalkOptions {
@@ -96,7 +96,7 @@ export async function walkFilesWithMtime(
 				// milliseconds and staleness is decided with !==, so the sub-millisecond fraction
 				// mtimeMs carries on some platforms would make every file look changed the first time
 				// a cache written from one source was read against the other.
-				mtime: stat.mtime.getTime(),
+				stamp: { mtime: stat.mtime.getTime(), size: stat.size },
 			};
 		} catch {
 			// Deleted or locked between the listing and the stat. Leaving it out is what getFileMtimes

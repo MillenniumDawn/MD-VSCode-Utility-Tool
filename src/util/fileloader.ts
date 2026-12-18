@@ -35,6 +35,7 @@ import {
 	throwIfCancelled,
 	forceError,
 	mapLimit,
+	FileStamp,
 } from "./common";
 import { Logger } from "./logger";
 import { getInstallPathUri } from "./installpath";
@@ -84,6 +85,7 @@ const dlcPathsCache = new PromiseCache({
 interface DlcZipFile {
 	relativePath: string;
 	entryName: string;
+	size: number;
 }
 
 // Cached DLC zip that retains only a lightweight index (entryName -> isDirectory, directory ->
@@ -111,14 +113,14 @@ export class DlcZip {
 				continue;
 			}
 			const dir = path.resolve(path.dirname(name)).toLowerCase();
-			const file = { relativePath: path.basename(name), entryName: entry.name };
+			const file = { relativePath: path.basename(name), entryName: entry.name, size: entry.size };
 			const files = this.dirIndex.get(dir);
 			if (files) {
 				files.push(file);
 			} else {
 				this.dirIndex.set(dir, [file]);
 			}
-			this.recordFileTree(path.resolve(name), archiveRoot, entry.name);
+			this.recordFileTree(path.resolve(name), archiveRoot, entry.name, entry.size);
 		}
 	}
 
@@ -141,13 +143,13 @@ export class DlcZip {
 	}
 
 	/** Records `file` in its own directory and every folder above it, each as its path relative to that folder. */
-	private recordFileTree(file: string, archiveRoot: string, entryName: string): void {
+	private recordFileTree(file: string, archiveRoot: string, entryName: string, size: number): void {
 		let dir = path.dirname(file);
 		for (;;) {
 			const key = dir.toLowerCase();
 			const relative = path.relative(dir, file).split(path.sep).join("/");
 			const files = this.subtreeIndex.get(key);
-			const entry = { relativePath: relative, entryName };
+			const entry = { relativePath: relative, entryName, size };
 			if (files) {
 				files.push(entry);
 			} else {
@@ -874,11 +876,11 @@ export interface ModOrHoi4FileEntry {
 	/** Where it was found. A real `file:` path wherever one exists, so reads skip re-resolving it. */
 	uri: vscode.Uri;
 	/** Absent when this source cannot date the file in the same pass: the web build, or a remote install. */
-	mtime: number | undefined;
+	stamp: FileStamp | undefined;
 }
 
 /**
- * Like listFilesFromModOrHOI4, but hands back each file's URI and mtime alongside its name, gathered
+ * Like listFilesFromModOrHOI4, but hands back each file's URI and stamp alongside its name, gathered
  * in the same pass as the listing. The index builds use this so they never make a second pass that
  * resolves every listed name back to a path and stats it again -- which, for the vanilla half, was a
  * stat of the install path plus one of every DLC folder, per file, through a filesystem provider that
@@ -914,16 +916,16 @@ export async function listFileEntriesFromModOrHOI4(
 			}
 		},
 		dlcZip: async (zip, zipUri, normalizedPath) => {
-			// One stat for the whole archive. Every entry in it is dated by the archive today anyway:
-			// getFilePathFromModOrHOI4 hands back `<zipUri>#<entry>` and a stat ignores the fragment.
-			// Leaving them undated would have the vanilla half call every DLC file deleted on every
-			// build and re-read it forever.
+			// One stat for the whole archive. Every entry in it shares the archive's mtime: an entry's own
+			// uncompressed size, read from the same central directory, is what notices a rewrite inside
+			// the archive when the archive's mtime did not move. getFilePathFromModOrHOI4 hands back
+			// `<zipUri>#<entry>` and a stat ignores the fragment, so entries cannot be dated separately.
 			const mtime = await lastModifiedOrUndefined(zipUri);
 			for (const entry of zip.listEntries(normalizedPath, recursively)) {
 				result.push({
 					relativePath: entry.relativePath,
 					uri: zipUri.with({ fragment: entry.entryName }),
-					mtime,
+					stamp: mtime === undefined ? undefined : { mtime, size: entry.size },
 				});
 			}
 		},
@@ -968,7 +970,7 @@ async function listDirectoryEntries(
 				// The real path, not a hoi4installpath: one: whoever reads this file next should reach
 				// the disk directly rather than back through the provider.
 				uri: host().Uri.file(entry.fsPath),
-				mtime: entry.mtime,
+				stamp: entry.stamp,
 			}));
 		} catch (cause) {
 			if (cause instanceof CancelledError || !isMissingPathError(cause)) {
@@ -983,14 +985,14 @@ async function listDirectoryEntries(
 	const names = recursively
 		? await readDirFilesRecursively(dir)
 		: await readDirFiles(dir);
-	// No mtimes: readDirectory reports names and types only, so dating these costs a stat each and is
+	// No stamps: readDirectory reports names and types only, so dating these costs a stat each and is
 	// left to the caller, which knows whether it needs them at all. Entries reached through a link
 	// list through their target like the native walk's do, with a visited directory set as its
 	// cycle guard where the native walk has realpath.
 	return names.map((relativePath) => ({
 		relativePath,
 		uri: host().Uri.joinPath(dir, relativePath),
-		mtime: undefined,
+		stamp: undefined,
 	}));
 }
 
