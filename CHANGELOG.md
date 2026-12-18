@@ -4,6 +4,7 @@ v1.1.54
 
   Functionality:
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
+- [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
 
 v1.1.53
 
