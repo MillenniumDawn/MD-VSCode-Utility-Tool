@@ -124,6 +124,12 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		assert.strictEqual(loads, 2);
 	});
 
+	it("loads nothing for a refresh before the page asked for the icons", async () => {
+		catalog.refresh();
+		await settle();
+		assert.strictEqual(loads, 0);
+	});
+
 	it("loads the icons again on reload", async () => {
 		await catalog.onMessage({ command: "ready" });
 		await catalog.onMessage({ command: "reload" });
