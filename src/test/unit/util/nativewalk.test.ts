@@ -102,7 +102,7 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 		await fs.rm(root, { recursive: true, force: true });
 	});
 
-	it("returns names and mtimes from a single pass", async function () {
+	it("returns names and mtime and size stamps from a single pass", async function () {
 		const file = await writeFile(root, "sub/deep/a.txt");
 		const when = new Date(Date.UTC(2021, 4, 6, 7, 8, 9));
 		await fs.utimes(file, when, when);
@@ -115,7 +115,8 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 		);
 		// getTime(), not mtimeMs: a sub-millisecond fraction here would never compare equal to the
 		// whole-millisecond mtime the same file reports through vscode.workspace.fs.
-		assert.strictEqual(entries[0]!.mtime, when.getTime());
+		assert.strictEqual(entries[0]!.stamp.mtime, when.getTime());
+		assert.strictEqual(entries[0]!.stamp.size, 1);
 		assert.strictEqual(entries[0]!.fsPath, file);
 	});
 

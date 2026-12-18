@@ -1,13 +1,14 @@
 import * as assert from "assert";
 import { mock } from "node:test";
 import { captureCacheScope, computeStaleFiles, ensureCacheDir, loadCacheManifest } from "../../../util/indexCache";
+import { __resetSharedFocusIndexForTests, findFileByFocusKey } from "../../../util/sharedFocusIndex";
 import { host } from "../../../util/host";
 import { deferred } from "../async";
-import { useIndexWorld } from "../indexes";
+import { listed, useIndexWorld } from "../indexes";
 
 interface TestManifest {
 	version: number;
-	entries: { filePath: string; mtime: number }[];
+	entries: { filePath: string; mtime: number; size: number }[];
 }
 
 // The implementation before #881, kept here so the differential test compares the shipped code
@@ -68,14 +69,15 @@ describe("util/indexCache computeStaleFiles", () => {
 
 				const manifest: TestManifest = {
 					version: 1,
-					entries: cached.map(filePath => ({ filePath, mtime: 100 })),
+					entries: cached.map(filePath => ({ filePath, mtime: 100, size: 10 })),
 				};
-				const mtimes = new Map(listed.map(filePath => [
+				const stamps = new Map(listed.map(filePath => [
 					filePath,
-					listingMtime(PATHS.indexOf(filePath)),
+					{ mtime: listingMtime(PATHS.indexOf(filePath)), size: 10 },
 				]));
+				const mtimes = new Map([...stamps].map(([filePath, stamp]) => [filePath, stamp.mtime]));
 
-				const result = computeStaleFiles(manifest, mtimes);
+				const result = computeStaleFiles(manifest, stamps);
 
 				assert.deepStrictEqual(result, computeStaleFilesBefore881(manifest, mtimes));
 				for (const [list, filePaths] of Object.entries(result)) {
@@ -99,11 +101,14 @@ describe("util/indexCache loadCacheManifest", () => {
 		["no entries", ""],
 		["entries that are not an array", ', "entries": {}'],
 		["a null entry", ', "entries": [null]'],
-		["a path that is not a string", ', "entries": [{ "filePath": 1, "mtime": 1 }]'],
-		["no mtime", ', "entries": [{ "filePath": "a.txt" }]'],
-		["an mtime that is not a number", ', "entries": [{ "filePath": "a.txt", "mtime": "1" }]'],
-		["an mtime that is not finite", ', "entries": [{ "filePath": "a.txt", "mtime": 1e999 }]'],
-		["one bad entry after a good one", ', "entries": [{ "filePath": "a.txt", "mtime": 1 }, null]'],
+		["a path that is not a string", ', "entries": [{ "filePath": 1, "mtime": 1, "size": 1 }]'],
+		["no mtime", ', "entries": [{ "filePath": "a.txt", "size": 1 }]'],
+		["an mtime that is not a number", ', "entries": [{ "filePath": "a.txt", "mtime": "1", "size": 1 }]'],
+		["an mtime that is not finite", ', "entries": [{ "filePath": "a.txt", "mtime": 1e999, "size": 1 }]'],
+		["no size, as old manifests wrote it", ', "entries": [{ "filePath": "a.txt", "mtime": 1 }]'],
+		["a size that is not a number", ', "entries": [{ "filePath": "a.txt", "mtime": 1, "size": "1" }]'],
+		["a size that is not finite", ', "entries": [{ "filePath": "a.txt", "mtime": 1, "size": 1e999 }]'],
+		["one bad entry after a good one", ', "entries": [{ "filePath": "a.txt", "mtime": 1, "size": 1 }, null]'],
 	];
 	for (const [name, entries] of damaged) {
 		it(`rejects a manifest with ${name}`, async () => {
@@ -111,7 +116,7 @@ describe("util/indexCache loadCacheManifest", () => {
 		});
 	}
 
-	for (const entries of [[], [{ filePath: "a.txt", mtime: 1 }]]) {
+	for (const entries of [[], [{ filePath: "a.txt", mtime: 1, size: 1 }]]) {
 		it(`loads a valid manifest with ${entries.length} entries`, async () => {
 			const manifest = { version: 1, successfulReadsOnly: true, entries };
 			assert.deepStrictEqual(await load(JSON.stringify(manifest)), manifest);
@@ -151,5 +156,34 @@ describe("util/indexCache ensureCacheDir", () => {
 
 		assert.deepStrictEqual(await Promise.all(callers), [scope, scope]);
 		assert.strictEqual(createDirectory.mock.callCount(), 1);
+	});
+});
+
+describe("util/indexCache same-mtime rewrite", () => {
+	const world = useIndexWorld(__resetSharedFocusIndexForTests, { sharedFocusIndex: true });
+
+	it("re-parses a file whose content changed while its mtime stayed the same", async () => {
+		world.useDisk();
+		const first = "shared_focus = { id = BEFORE_SAME_MTIME }\n";
+		world.list = (root, half) => root === "common/national_focus" && half === "workspace"
+			? listed(["shared.txt"], 100, Buffer.byteLength(first))
+			: [];
+		world.read = () => Buffer.from(first);
+
+		assert.strictEqual(await findFileByFocusKey("BEFORE_SAME_MTIME"), "common/national_focus/shared.txt");
+		assert.strictEqual(world.reads, 1);
+		await world.drainCacheWrites();
+		__resetSharedFocusIndexForTests();
+
+		// Different content of a different length, rewritten with the old mtime preserved.
+		const second = "shared_focus = { id = AFTER_SAME_MTIME }\n# same timestamp\n";
+		world.list = (root, half) => root === "common/national_focus" && half === "workspace"
+			? listed(["shared.txt"], 100, Buffer.byteLength(second))
+			: [];
+		world.read = () => Buffer.from(second);
+
+		assert.strictEqual(await findFileByFocusKey("AFTER_SAME_MTIME"), "common/national_focus/shared.txt");
+		assert.strictEqual(await findFileByFocusKey("BEFORE_SAME_MTIME"), undefined);
+		assert.strictEqual(world.reads, 2, "the size change makes the manifest entry stale");
 	});
 });
