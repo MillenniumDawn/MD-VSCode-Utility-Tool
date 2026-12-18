@@ -78,7 +78,9 @@ describe("workspace index precedence", () => {
 					const ordinary = await fileloader.getFilePathFromModOrHOI4(relative, options);
 					assert.strictEqual(found.fsPath, path.join(order[0]!, relative));
 					assert.strictEqual(ordinary?.fsPath, found.fsPath);
-					assert.strictEqual(listing.mtimes.get(relative), sameTime.getTime());
+					const stamp = listing.stamps.get(relative);
+					assert.strictEqual(stamp?.mtime, sameTime.getTime());
+					assert.strictEqual(stamp?.size, Buffer.byteLength(`sprite_${order[0] === roots[0] ? 0 : 1}`));
 					assert.strictEqual(await fs.readFile(found.fsPath, "utf8"), order[0] === roots[0] ? "sprite_0" : "sprite_1");
 				}
 			}
@@ -223,7 +225,7 @@ describe("util/fileloader a listing root the native walk cannot read", () => {
 			hoi4: false,
 			parent: false,
 		});
-		return entries.map(({ relativePath, mtime }) => ({ relativePath, mtime }));
+		return entries.map(({ relativePath, stamp }) => ({ relativePath, stamp }));
 	}
 
 	it("reports a folder it may not read instead of listing it as empty", async () => {
@@ -240,7 +242,7 @@ describe("util/fileloader a listing root the native walk cannot read", () => {
 	it("asks workspace.fs when the path on disk is not a folder", async () => {
 		await fs.writeFile(path.join(root, "interface"), "x");
 
-		assert.deepStrictEqual(await list(), [{ relativePath: "a.gfx", mtime: undefined }]);
+		assert.deepStrictEqual(await list(), [{ relativePath: "a.gfx", stamp: undefined }]);
 		assert.deepStrictEqual(errors, []);
 	});
 });
@@ -695,6 +697,7 @@ describe("util/fileloader DLC zip directory listings", function () {
 		const largeEntries = names.map((relativePath) => ({
 			relativePath,
 			entryName: `interface/${relativePath}`,
+			size: 0,
 		}));
 		const originalListDir = fileloader.DlcZip.prototype.listDir;
 		const originalListEntries = fileloader.DlcZip.prototype.listEntries;
@@ -768,7 +771,8 @@ describe("util/fileloader DLC zip directory listings", function () {
 		assert.ok(deep, "the nested file must be listed");
 		assert.strictEqual(deep.uri.scheme, "hoi4installpath");
 		assert.strictEqual(deep.uri.fragment, "interface/nested/deep.gfx");
-		assert.strictEqual(deep.mtime, zipMtime);
+		assert.strictEqual(deep.stamp?.mtime, zipMtime);
+		assert.strictEqual(deep.stamp?.size, Buffer.byteLength("deep"));
 
 		const shared = entries.find((entry) => entry.relativePath === "shared.txt");
 		// The install folder is visited before the archive, so its copy of the shared file wins.
@@ -812,11 +816,12 @@ describe("util/fileloader DLC zip directory listings", function () {
 		]);
 		// The install folder is still the source of the file both hold.
 		assert.strictEqual(listing.uris.get("interface/shared.txt")?.scheme, "file");
-		assert.strictEqual(
-			listing.mtimes.get("interface/nested/deep.gfx"),
-			zipMtime,
-		);
-		assert.strictEqual(listing.mtimes.get("events/zip_event.txt"), zipMtime);
+		const deep = listing.stamps.get("interface/nested/deep.gfx");
+		assert.strictEqual(deep?.mtime, zipMtime);
+		assert.strictEqual(deep?.size, Buffer.byteLength("deep"));
+		const event = listing.stamps.get("events/zip_event.txt");
+		assert.strictEqual(event?.mtime, zipMtime);
+		assert.strictEqual(event?.size, Buffer.byteLength("event"));
 		assert.strictEqual(
 			listing.uris.get("events/nested/sub.txt")?.fragment,
 			"events/nested/sub.txt",

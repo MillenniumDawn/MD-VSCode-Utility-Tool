@@ -5,6 +5,7 @@ import { contextContainer } from "../../context";
 import { refreshFeatureFlags } from "../../util/featureflags";
 import * as fileloader from "../../util/fileloader";
 import { __resetIndexProgressForTests } from "../../util/indexBuild";
+import type { FileStamp } from "../../util/common";
 import * as indexCache from "../../util/indexCache";
 import { clearInstallPathCache } from "../../util/installpath";
 import { clearParentModCache } from "../../util/parentmods";
@@ -80,9 +81,9 @@ export function workspaceFile(relativePath: string): vscode.Uri {
 	return new FakeUri(posix.join("/ws", relativePath)) as unknown as vscode.Uri;
 }
 
-/** Listed names, dated the way a listing on a real disk dates them. */
-export function listed(names: string[], mtime = 1): fileloader.ModOrHoi4FileEntry[] {
-	return names.map((relativePath) => ({ relativePath, uri: undefined as unknown as vscode.Uri, mtime }));
+/** Listed names, stamped the way a listing on a real disk stamps them. */
+export function listed(names: string[], mtime = 1, size = 1): fileloader.ModOrHoi4FileEntry[] {
+	return names.map((relativePath) => ({ relativePath, uri: undefined as unknown as vscode.Uri, stamp: { mtime, size } }));
 }
 
 export interface IndexWorld {
@@ -220,8 +221,8 @@ export function useIndexWorld(reset: () => void, settings: Record<string, unknow
 		mock.method(
 			indexCache,
 			"saveCacheManifest",
-			(indexName: string, filePaths: string[], mtimes: Map<string, number>, version: number, scope?: indexCache.CacheScope) =>
-				trackSave(() => realSaveCacheManifest(indexName, filePaths, mtimes, version, scope)),
+			(indexName: string, filePaths: string[], stamps: Map<string, FileStamp>, version: number, scope?: indexCache.CacheScope) =>
+				trackSave(() => realSaveCacheManifest(indexName, filePaths, stamps, version, scope)),
 		);
 		mock.method(fileloader, "listFileEntriesFromModOrHOI4", async (root: string, options?: fileloader.FileSourceOptions) => {
 			world.listings++;

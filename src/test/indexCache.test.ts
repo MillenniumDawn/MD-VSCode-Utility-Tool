@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { cacheNamespaceFor, computeStaleFiles, getFileMtimes } from '../util/indexCache';
+import { cacheNamespaceFor, computeStaleFiles, getFileStamps } from '../util/indexCache';
 import { fnv1a64Hex } from '../util/hash';
 import { restoreVscodeStubs, stubVscode } from './_vscode_stub';
 
@@ -111,8 +111,8 @@ describe('util/indexCache', () => {
 
         it('marks files whose mtime changed as stale', () => {
             const result = computeStaleFiles(
-                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100 }] },
-                new Map([['a.txt', 200]]),
+                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100, size: 10 }] },
+                new Map([['a.txt', { mtime: 200, size: 10 }]]),
             );
             assert.deepStrictEqual(result.stale, ['a.txt']);
             assert.deepStrictEqual(result.removed, []);
@@ -121,10 +121,18 @@ describe('util/indexCache', () => {
 
         it('does not mark files whose mtime is unchanged as stale', () => {
             const result = computeStaleFiles(
-                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100 }] },
-                new Map([['a.txt', 100]]),
+                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100, size: 10 }] },
+                new Map([['a.txt', { mtime: 100, size: 10 }]]),
             );
             assert.deepStrictEqual(result, { stale: [], removed: [], added: [] });
+        });
+
+        it('marks files whose size changed at the same mtime as stale', () => {
+            const result = computeStaleFiles(
+                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100, size: 10 }] },
+                new Map([['a.txt', { mtime: 100, size: 11 }]]),
+            );
+            assert.deepStrictEqual(result.stale, ['a.txt']);
         });
 
         it('marks files that disappeared from the current set as removed', () => {
@@ -132,11 +140,11 @@ describe('util/indexCache', () => {
                 {
                     version: 1,
                     entries: [
-                        { filePath: 'a.txt', mtime: 100 },
-                        { filePath: 'b.txt', mtime: 100 },
+                        { filePath: 'a.txt', mtime: 100, size: 10 },
+                        { filePath: 'b.txt', mtime: 100, size: 10 },
                     ],
                 },
-                new Map([['a.txt', 100]]),
+                new Map([['a.txt', { mtime: 100, size: 10 }]]),
             );
             assert.deepStrictEqual(result.removed, ['b.txt']);
             assert.deepStrictEqual(result.stale, []);
@@ -145,10 +153,10 @@ describe('util/indexCache', () => {
 
         it('marks files that appear for the first time as added', () => {
             const result = computeStaleFiles(
-                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100 }] },
+                { version: 1, entries: [{ filePath: 'a.txt', mtime: 100, size: 10 }] },
                 new Map([
-                    ['a.txt', 100],
-                    ['c.txt', 200],
+                    ['a.txt', { mtime: 100, size: 10 }],
+                    ['c.txt', { mtime: 200, size: 10 }],
                 ]),
             );
             assert.deepStrictEqual(result.added, ['c.txt']);
@@ -159,15 +167,15 @@ describe('util/indexCache', () => {
                 {
                     version: 1,
                     entries: [
-                        { filePath: 'unchanged.txt', mtime: 100 },
-                        { filePath: 'changed.txt', mtime: 100 },
-                        { filePath: 'removed.txt', mtime: 100 },
+                        { filePath: 'unchanged.txt', mtime: 100, size: 10 },
+                        { filePath: 'changed.txt', mtime: 100, size: 10 },
+                        { filePath: 'removed.txt', mtime: 100, size: 10 },
                     ],
                 },
                 new Map([
-                    ['unchanged.txt', 100],
-                    ['changed.txt', 200],
-                    ['added.txt', 200],
+                    ['unchanged.txt', { mtime: 100, size: 10 }],
+                    ['changed.txt', { mtime: 200, size: 10 }],
+                    ['added.txt', { mtime: 200, size: 10 }],
                 ]),
             );
             assert.deepStrictEqual(result.stale.sort(), ['changed.txt']);
@@ -176,7 +184,7 @@ describe('util/indexCache', () => {
         });
     });
 
-    describe('getFileMtimes', () => {
+    describe('getFileStamps', () => {
         afterEach(() => restoreVscodeStubs());
 
         it('stats through a bounded pool, keeps input order and drops what cannot be resolved', async () => {
@@ -199,12 +207,12 @@ describe('util/indexCache', () => {
                 return relativePath === 'f3.txt' ? undefined : vscode.Uri.file('/root/' + relativePath);
             };
 
-            const result = await getFileMtimes(paths, resolveUri);
+            const result = await getFileStamps(paths, resolveUri);
 
             assert.ok(peak > 1, `peak ${peak}`);
             assert.ok(peak <= 32, `peak ${peak}`);
             assert.deepStrictEqual([...result.keys()], paths.filter(p => p !== 'f3.txt' && p !== 'f7.txt'));
-            assert.strictEqual(result.get('f42.txt'), 42);
+            assert.deepStrictEqual(result.get('f42.txt'), { mtime: 42, size: 0 });
         });
     });
 });

@@ -133,7 +133,7 @@ for (const kind of ["gfx", "localisation"] as const) {
 			world.useDisk();
 			assert.strictEqual(await lookup(), expected);
 			await world.drainCacheWrites();
-			world.list = (_root, half) => half === "workspace" ? listed(names).map((file, i) => ({ ...file, mtime: i === 0 ? 2 : 1 })) : [];
+			world.list = (_root, half) => half === "workspace" ? listed(names).map((file, i) => ({ ...file, stamp: { ...file.stamp!, mtime: i === 0 ? 2 : 1 } })) : [];
 			world.read = file => content(file.includes(`/${names[0]}`) ? "changed a" : "z");
 			reset();
 			assert.strictEqual(await lookup(), expected);
