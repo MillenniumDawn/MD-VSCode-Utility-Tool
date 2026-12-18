@@ -116,7 +116,7 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
             }
 
             this.emitProgress(localize('focustree.loading.inlay_gfx', 'Resolving inlay sprites'));
-            const inlayGfxResolution = await resolveInlayGfxFiles(focusTrees.flatMap(ft => ft.inlayWindows));
+            const inlayGfxResolution = await resolveInlayGfxFiles(focusTrees.flatMap(ft => ft.inlayWindows), session);
             for (const focusTree of focusTrees) {
                 addInlayGfxWarnings(focusTree.inlayWindows, focusTree.warnings);
             }
