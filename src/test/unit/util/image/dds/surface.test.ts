@@ -6,6 +6,7 @@ import {
 	DDPF_RGB,
 	DDPF_YUV,
 	DDSCAPS_MIPMAP,
+	DDSD_PITCH,
 	DxgiFormat,
 } from "../../../../../util/image/dds/typedef";
 import { DdsFixture, decodeDds, f32, isUserError, makeDds, parseDds, u16, u32 } from "../../../dds";
@@ -239,6 +240,126 @@ describe("Surface.getFullRgba on uncompressed pixels", () => {
 			assert.throws(() => decodeDds(fixture), isUserError(message));
 		});
 	}
+});
+
+describe("Surface.getFullRgba on pixels of whole-byte channels", () => {
+	const width = 256;
+	const height = 2;
+
+	// What the decoder does to a channel value: scale it to 0..1 and back to 0..255, truncating on store.
+	function scale(value: number, max: number): number {
+		return new Uint8Array([(value / max) * 255])[0]!;
+	}
+
+	// Byte k of pixel x on row y is (x + 31 * y) * (2k + 1) mod 256, so each byte takes all 256
+	// values along a row. Whatever fills the rest of a row (0xee) must never reach the output.
+	function pixelData(bytesPerPixel: number, pitch: number): number[] {
+		const data = new Array<number>(pitch * height).fill(0xee);
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				for (let k = 0; k < bytesPerPixel; k++) {
+					data[y * pitch + x * bytesPerPixel + k] = ((x + 31 * y) * (2 * k + 1)) % 256;
+				}
+			}
+		}
+		return data;
+	}
+
+	function decodeWithPitch(fixture: DdsFixture, pitch: number): number[] {
+		const file = makeDds(fixture);
+		file.writeUInt32LE(0x1007 | DDSD_PITCH, 8);
+		file.writeUInt32LE(pitch, 20);
+		return Array.from(parseDds(file).images[0]!.getFullRgba());
+	}
+
+	it("scales every 8-bit value back to itself", () => {
+		const values = Array.from({ length: 256 }, (_, value) => value);
+		assert.deepStrictEqual(
+			values.map((value) => scale(value, 255)),
+			values,
+		);
+	});
+
+	// Where each channel's byte sits in a pixel, as r, g, b, a. No alpha byte means an opaque pixel.
+	const layouts: [
+		name: string,
+		fixture: Omit<DdsFixture, "width" | "height" | "data">,
+		bytesPerPixel: number,
+		bytes: [r: number, g: number, b: number, a?: number],
+	][] = [
+		["A8R8G8B8", {}, 4, [2, 1, 0, 3]],
+		["X8R8G8B8", { flags: DDPF_RGB, masks: [0xff0000, 0xff00, 0xff, 0] }, 4, [2, 1, 0]],
+		["A8B8G8R8", { masks: [0xff, 0xff00, 0xff0000, 0xff000000] }, 4, [0, 1, 2, 3]],
+		["alpha in the lowest byte", { masks: [0xff00, 0xff0000, 0xff000000, 0xff] }, 4, [1, 2, 3, 0]],
+		["a byte left over in front of the RGB", { flags: DDPF_RGB, masks: [0xff000000, 0xff0000, 0xff00, 0] }, 4, [3, 2, 1]],
+		["R8G8B8", { flags: DDPF_RGB, bitsPerPixel: 24, masks: [0xff0000, 0xff00, 0xff, 0] }, 3, [2, 1, 0]],
+		["B8G8R8", { flags: DDPF_RGB, bitsPerPixel: 24, masks: [0xff, 0xff00, 0xff0000, 0] }, 3, [0, 1, 2]],
+		["DXGI R8G8B8A8_UNORM", { dx10: { format: DxgiFormat.DXGI_FORMAT_R8G8B8A8_UNORM } }, 4, [0, 1, 2, 3]],
+		["DXGI R8G8B8A8_UINT", { dx10: { format: DxgiFormat.DXGI_FORMAT_R8G8B8A8_UINT } }, 4, [0, 1, 2, 3]],
+		["DXGI B8G8R8A8_UNORM_SRGB", { dx10: { format: DxgiFormat.DXGI_FORMAT_B8G8R8A8_UNORM_SRGB } }, 4, [2, 1, 0, 3]],
+		["DXGI B8G8R8X8_UNORM", { dx10: { format: DxgiFormat.DXGI_FORMAT_B8G8R8X8_UNORM } }, 4, [2, 1, 0]],
+	];
+	for (const [name, fixture, bytesPerPixel, [r, g, b, a]] of layouts) {
+		// The second pitch leaves padding after every row, and starts the second row off a 4-byte boundary.
+		for (const padding of [0, 5]) {
+			it(`decodes ${name} with ${padding === 0 ? "tightly packed" : "padded"} rows`, () => {
+				const pitch = width * bytesPerPixel + padding;
+				const data = pixelData(bytesPerPixel, pitch);
+				const expected: number[] = [];
+				for (let y = 0; y < height; y++) {
+					for (let x = 0; x < width; x++) {
+						const at = y * pitch + x * bytesPerPixel;
+						expected.push(
+							scale(data[at + r]!, 255),
+							scale(data[at + g]!, 255),
+							scale(data[at + b]!, 255),
+							a === undefined ? 255 : scale(data[at + a]!, 255),
+						);
+					}
+				}
+
+				assert.deepStrictEqual(decodeWithPitch({ ...fixture, width, height, data }, pitch), expected);
+			});
+		}
+	}
+
+	// These take the general path: a channel that is not 8 bits, or not on a byte boundary.
+	it("scales a 5-6-5 pixel's channels to 0..255 as before", () => {
+		const raws = Array.from({ length: 64 }, (_, value) => [value % 32, value, (value * 7) % 32]);
+		const rgba = decodeDds({
+			width: raws.length,
+			height: 1,
+			flags: DDPF_RGB,
+			bitsPerPixel: 16,
+			masks: [0xf800, 0x07e0, 0x001f, 0],
+			data: u16(...raws.map(([r, g, b]) => (r! << 11) | (g! << 5) | b!)),
+		});
+		assert.deepStrictEqual(
+			rgba,
+			raws.flatMap(([r, g, b]) => [scale(r!, 31), scale(g!, 63), scale(b!, 31), 255]),
+		);
+	});
+
+	it("scales 8-bit channels that sit off the byte boundary of padded rows as before", () => {
+		const pitch = width * 4 + 8;
+		const data = new Array<number>(pitch * height).fill(0xee);
+		const channels = (x: number, y: number) => [(x + y) % 256, (x * 7 + y) % 256, (x * 13 + y) % 256];
+		const expected: number[] = [];
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const [r, g, b] = channels(x, y) as [number, number, number];
+				data.splice(y * pitch + x * 4, 4, ...u32((r << 4) | (g << 12) | (b << 20)));
+				expected.push(scale(r, 255), scale(g, 255), scale(b, 255), 255);
+			}
+		}
+		assert.deepStrictEqual(
+			decodeWithPitch(
+				{ width, height, data, flags: DDPF_RGB, masks: [0xff0, 0xff000, 0xff00000, 0] },
+				pitch,
+			),
+			expected,
+		);
+	});
 });
 
 describe("Surface.getFullRgba on block-compressed pixels", () => {

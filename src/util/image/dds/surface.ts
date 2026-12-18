@@ -32,6 +32,11 @@ export class Surface {
 	}
 
 	private getFullRgbaFromRawPixels(pixelFormat: RawPixelFormat): Uint8Array {
+		const byteOffsets = getWholeByteChannelOffsets(pixelFormat);
+		if (byteOffsets !== undefined) {
+			return this.copyWholeByteChannels(pixelFormat.bitsPerPixel >> 3, byteOffsets);
+		}
+
 		const valueType = pixelFormat.valueType;
 		const normalizer = pixelNormalizers[valueType];
 		if (normalizer === undefined) {
@@ -109,6 +114,29 @@ export class Surface {
 		return result;
 	}
 
+	// An 8-bit channel scaled to 0..1 and back to 0..255 comes out as itself, so its byte is copied.
+	private copyWholeByteChannels(
+		bytesPerPixel: number,
+		[r, g, b, a]: WholeByteChannels,
+	): Uint8Array {
+		const width = this.width;
+		const height = this.height;
+		const rowPitch = this.rowPitch ?? width * bytesPerPixel;
+		const bytes = new Uint8Array(this.buffer, this.offset, this.length);
+		const result = new Uint8Array(width * height * 4);
+
+		for (let y = 0, out = 0; y < height; y++) {
+			for (let x = 0, at = y * rowPitch; x < width; x++, at += bytesPerPixel, out += 4) {
+				result[out] = bytes[at + r]!;
+				result[out + 1] = bytes[at + g]!;
+				result[out + 2] = bytes[at + b]!;
+				result[out + 3] = a === undefined ? 255 : bytes[at + a]!;
+			}
+		}
+
+		return result;
+	}
+
 	private getFullRgbaFromCompressedPixels(
 		pixelFormat: CompressedPixelFormat,
 	): Uint8Array {
@@ -151,6 +179,26 @@ export class Surface {
 
 		return result;
 	}
+}
+
+// The byte of each channel within a pixel, as r, g, b, a. A pixel with no alpha channel is opaque.
+type WholeByteChannels = [r: number, g: number, b: number, a: number | undefined];
+
+// A 24 or 32 bit pixel of 8-bit channels that each start on a byte boundary, or undefined.
+function getWholeByteChannelOffsets(
+	pixelFormat: RawPixelFormat,
+): WholeByteChannels | undefined {
+	const { valueType, channelFormat, bitsPerPixel, channelStartInPixel: start } = pixelFormat;
+	if (
+		(valueType !== PixelValueType.uint && valueType !== PixelValueType.unorm) ||
+		(channelFormat !== ChannelFormat.rgb && channelFormat !== ChannelFormat.rgba) ||
+		(bitsPerPixel !== 24 && bitsPerPixel !== 32) ||
+		pixelFormat.channelLengthInPixel.some((length) => length !== 8) ||
+		start.some((s) => s % 8 !== 0)
+	) {
+		return undefined;
+	}
+	return [start[0]! >> 3, start[1]! >> 3, start[2]! >> 3, start[3] === undefined ? undefined : start[3] >> 3];
 }
 
 type BlockDecoder = (buffer: Uint8Array, offset: number, block: Uint8Array) => void;
