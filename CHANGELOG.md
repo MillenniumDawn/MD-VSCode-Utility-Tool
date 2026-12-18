@@ -8,6 +8,7 @@ Unreleased
 - [ Previews ] Uncompressed DDS pictures decode faster. Issue #944.
 - [ Character Previewer ] Opening a character preview, or refreshing it after a trait file changes, no longer pushes other previews' files out of the cache. Issue #960.
 - [ Focus Tree Previewer ] Editing a large focus tree updates its preview faster. Issue #941.
+- [ Focus Icon Catalog ] Saving several .gfx files or changing settings in quick succession no longer starts a full catalog reload for each change, only one more after the last. Issue #863.
 
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
