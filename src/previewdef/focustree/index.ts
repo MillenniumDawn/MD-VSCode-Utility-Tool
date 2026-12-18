@@ -179,8 +179,10 @@ class FocusTreePreview extends UpdateablePreviewBase {
     // which refreshes the module flag but does NOT reload the preview, moves the hash and blocks a stale
     // skip. Read once here per call so the early-out compare and the baseline seed use the same values.
     private treeFingerprintsFor(focusTrees: FocusTree[], layout: FocusTreeLayout): { structural: string; icon: string } {
-        if (this.fingerprintedTrees?.trees === focusTrees) {
-            return this.fingerprintedTrees.fingerprints;
+        const cached = this.fingerprintedTrees;
+        // focusTreesToDisplay filters into a new array on every call, so compare the trees, not the array.
+        if (cached !== undefined && cached.trees.length === focusTrees.length && cached.trees.every((tree, i) => tree === focusTrees[i])) {
+            return cached.fingerprints;
         }
         const fingerprints = {
             structural: computeTreeStructuralFingerprint({
