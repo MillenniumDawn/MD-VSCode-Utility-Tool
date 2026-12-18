@@ -4,6 +4,7 @@ import * as loader from "../../../../previewdef/focusiconcatalog/loader";
 import * as fileloader from "../../../../util/fileloader";
 import { Logger } from "../../../../util/logger";
 import { FocusIconCatalog } from "../../../../previewdef/focusiconcatalog/catalog";
+import { deferred, settle } from "../../async";
 import { handOver } from "../../host";
 
 const icons: loader.CatalogIcon[] = [
@@ -247,6 +248,75 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			await load;
 			assert.deepStrictEqual(posts, []);
 			assert.strictEqual(errors.mock.callCount(), 0);
+		});
+
+		it("answers a burst of refreshes with one more load that starts after the last", async () => {
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			holdLoads();
+			catalog.refresh();
+			catalog.refresh();
+			catalog.refresh();
+			assert.strictEqual(finishLoad.length, 1);
+
+			finishLoad[0]!({ icons: [], gfxFiles: [] });
+			await settle();
+			assert.strictEqual(finishLoad.length, 2);
+			assert.deepStrictEqual(posts, []);
+
+			finishLoad[1]!(reloaded);
+			await settle();
+			assert.strictEqual(finishLoad.length, 2);
+			assert.deepStrictEqual(posts, [{ type: "catalog", data: reloaded }]);
+		});
+
+		it("loads again instead of reporting a load that fails while a refresh waits", async () => {
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			holdLoads();
+			const failing = deferred<loader.CatalogData>();
+			(loader.loadFocusIconCatalog as any).mock.mockImplementationOnce(() => failing.promise);
+			catalog.refresh();
+			catalog.refresh();
+
+			failing.reject(new Error("no install path"));
+			await settle();
+			assert.strictEqual(finishLoad.length, 1);
+			assert.deepStrictEqual(posts, []);
+
+			finishLoad[0]!(reloaded);
+			await settle();
+			assert.deepStrictEqual(posts, [{ type: "catalog", data: reloaded }]);
+		});
+
+		it("does not load again for a refresh when the page reloaded after it", async () => {
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			holdLoads();
+			catalog.refresh();
+			catalog.refresh();
+			const reload = catalog.onMessage({ command: "reload" });
+
+			finishLoad[0]!({ icons: [], gfxFiles: [] });
+			finishLoad[1]!(reloaded);
+			await reload;
+			await settle();
+			assert.strictEqual(finishLoad.length, 2);
+			assert.deepStrictEqual(posts, [{ type: "catalog", data: reloaded }]);
+		});
+
+		it("starts no load after the panel closed for a refresh that was waiting", async () => {
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			holdLoads();
+			catalog.refresh();
+			catalog.refresh();
+			catalog.dispose();
+
+			finishLoad[0]!(reloaded);
+			await settle();
+			assert.strictEqual(finishLoad.length, 1);
+			assert.deepStrictEqual(posts, []);
 		});
 	});
 
