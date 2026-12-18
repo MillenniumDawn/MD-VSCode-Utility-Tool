@@ -1,5 +1,6 @@
 import * as assert from "assert";
-import type { Province, WorldMapWarning } from "../../../../../previewdef/worldmap/definitions";
+import type { MapItemMessage, Province, State, WorldMapData, WorldMapWarning } from "../../../../../previewdef/worldmap/definitions";
+import { buildWorldMapChangeMessages } from "../../../../../previewdef/worldmap/worldmapchanges";
 import { sortItems } from "../../../../../previewdef/worldmap/loader/common";
 import {
 	fillRegions,
@@ -58,12 +59,28 @@ function province(id: number, x: number, y: number): Province {
 	};
 }
 
+type StateFileItem = Omit<State, "boundingBox" | "centerOfMass" | "mass">;
+
 function regionItem(
 	id: number,
 	provinces: number[],
 	file = `history/states/${id}.txt`,
-): { id: number; file: string; provinces: number[] } {
-	return { id, file, provinces };
+): StateFileItem {
+	return {
+		id,
+		file,
+		provinces,
+		token: null,
+		name: "",
+		manpower: 0,
+		category: "",
+		owner: undefined,
+		cores: [],
+		impassable: false,
+		impassableIgnoredLinks: [],
+		victoryPoints: {},
+		resources: {},
+	};
 }
 
 describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
@@ -96,9 +113,12 @@ describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
 			warnings,
 		);
 		assert.strictEqual(badCount, 1);
-		assert.strictEqual(filled[1], valid);
-		assert.strictEqual(filled[-1], fractional);
+		assert.strictEqual(filled[1]?.id, 1);
 		assert.strictEqual(filled[-1]?.id, -1);
+		assert.notStrictEqual(filled[1], valid);
+		assert.notStrictEqual(filled[-1], fractional);
+		assert.strictEqual("boundingBox" in valid, false);
+		assert.strictEqual(fractional.id, 1.5);
 	});
 
 	it("displaces a malformed negative id instead of letting it silently leave the pipeline", () => {
@@ -125,7 +145,9 @@ describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
 			warnings,
 		);
 		assert.strictEqual(badCount, 1);
-		assert.strictEqual(filled[-1], negative);
+		assert.strictEqual(filled[-1]?.id, -1);
+		assert.notStrictEqual(filled[-1], negative);
+		assert.strictEqual(negative.id, -7);
 	});
 
 	it("reports a NaN id like any other nonnumeric one", () => {
@@ -134,7 +156,8 @@ describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
 
 		const { sorted, badId } = sortRegionItems([invalid], kind, warnings);
 		assert.strictEqual(sorted.length, 1);
-		assert.strictEqual(sorted[-1], invalid);
+		assert.strictEqual(sorted[-1]?.id, -1);
+		assert.notStrictEqual(sorted[-1], invalid);
 		assert.strictEqual(badId, -2);
 		assert.deepStrictEqual(
 			warnings.map((warning) => warning.text),
@@ -163,15 +186,94 @@ describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
 				"State with id 2 doesn't exist.",
 			],
 		);
-		assert.strictEqual(sorted[1], duplicate);
-		assert.strictEqual(sorted[3], third);
-		assert.strictEqual(sorted[-1], first);
-		assert.strictEqual(sorted[-2], fractional);
+		assert.deepStrictEqual(sorted[1], duplicate);
+		assert.deepStrictEqual(sorted[3], third);
+		assert.strictEqual(sorted[1]?.id, 1);
+		assert.strictEqual(sorted[3]?.id, 3);
+		assert.strictEqual(first.id, 1);
+		assert.strictEqual(duplicate.id, 1);
+		assert.strictEqual(third.id, 3);
+		assert.strictEqual(sorted[-1]?.id, -1);
+		assert.strictEqual(sorted[-2]?.id, -2);
+		assert.notStrictEqual(sorted[-1], first);
+		assert.notStrictEqual(sorted[-2], fractional);
 
 		// The displaced row also survives through sortItems' own bad-id bookkeeping.
 		const reRun = sortItems([regionItem(-1, [1]), regionItem(2.5, [1], "f.txt")], 10, () => {}, () => {}, () => {});
 		assert.strictEqual(reRun.badId, -3);
 		assert.strictEqual(reRun.sorted[-1]!.id, -1);
 		assert.strictEqual(reRun.sorted[-2]!.id, -2);
+	});
+});
+
+describe("previewdef/worldmap/loader regionloader diff after a province edit", () => {
+	function worldMap(
+		states: WorldMapData["states"],
+		provinces: (Province | undefined)[],
+	): WorldMapData {
+		return {
+			width: 100,
+			height: 100,
+			provinces,
+			states,
+			countries: [],
+			strategicRegions: [],
+			supplyAreas: [],
+			railways: [],
+			supplyNodes: [],
+			provincesCount: provinces.length,
+			statesCount: states.length,
+			countriesCount: 0,
+			strategicRegionsCount: 0,
+			supplyAreasCount: 0,
+			railwaysCount: 0,
+			supplyNodesCount: 0,
+			badProvincesCount: 0,
+			badStatesCount: 0,
+			badStrategicRegionsCount: 0,
+			badSupplyAreasCount: 0,
+			continents: [""],
+			terrains: [],
+			resources: [],
+			rivers: [],
+			warnings: [],
+		};
+	}
+
+	it("sends a states change when a province moves while the state file is unchanged", () => {
+		// The parsed state object is reused from the file loader cache on the second load.
+		const cachedStateFile = regionItem(1, [1]);
+
+		function loadState(provinces: (Province | undefined)[]) {
+			const warnings: WorldMapWarning[] = [];
+			const { sorted, badId } = sortRegionItems([cachedStateFile], kind, warnings);
+			const { filled, badCount } = fillRegions(sorted, badId, "provinces", provinces, 100, kind, warnings);
+			return { states: filled, badCount };
+		}
+
+		const originProvince = province(1, 0, 0);
+		const firstProvinces = [undefined, originProvince];
+		const first = loadState(firstProvinces);
+		const cachedMap = worldMap(first.states, firstProvinces);
+
+		const movedProvince = province(1, 5, 5);
+		const secondProvinces = [undefined, movedProvince];
+		const second = loadState(secondProvinces);
+		const changedMap = worldMap(second.states, secondProvinces);
+
+		assert.strictEqual("boundingBox" in cachedStateFile, false);
+		assert.notStrictEqual(cachedMap.states[1], changedMap.states[1]);
+		assert.deepStrictEqual(cachedMap.states[1]?.boundingBox, { x: 0, y: 0, w: 1, h: 1 });
+		assert.deepStrictEqual(changedMap.states[1]?.boundingBox, { x: 5, y: 5, w: 1, h: 1 });
+
+		const messages = buildWorldMapChangeMessages(cachedMap, changedMap);
+		assert.ok(messages, "the diff should be sendable as delta messages");
+		const statesMessage = messages.find(
+			(message): message is MapItemMessage => message.command === "states",
+		);
+		assert.ok(statesMessage, "the states change must be sent");
+		assert.strictEqual(statesMessage.start, 1);
+		assert.strictEqual(statesMessage.end, 2);
+		assert.strictEqual(statesMessage.data, JSON.stringify([changedMap.states[1]]));
 	});
 });

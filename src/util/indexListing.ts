@@ -1,12 +1,12 @@
 import type * as vscode from "vscode";
-import { CancelledError } from "./common";
+import { CancelledError, FileStamp } from "./common";
 import {
 	getFilePathFromModOrHOI4,
 	listFileEntriesFromModOrHOI4,
 	ListFileEntriesOptions,
 	ModOrHoi4FileEntry,
 } from "./fileloader";
-import { getFileMtimes } from "./indexCache";
+import { getFileStamps } from "./indexCache";
 import { Logger } from "./logger";
 
 /*
@@ -16,7 +16,7 @@ import { Logger } from "./logger";
  * resolving every name back to a path and stat'ing it. The second pass was the expensive one -- for
  * the vanilla half it stat'd the install path and every DLC folder, per file, through a filesystem
  * provider that answers by calling vscode.workspace.fs again -- and it was asking for something the
- * listing had already been holding. Now the listing hands back names, URIs and mtimes together, and
+ * listing had already been holding. Now the listing hands back names, URIs and stamps together, and
  * the second pass only runs for files a listing could not date: the web build, a remote install path,
  * or a file deleted between the walk and its stat.
  */
@@ -38,10 +38,10 @@ export interface IndexListing {
 	/** Where each of those files is, for the parse phase to read without resolving it again. */
 	uris: Map<string, vscode.Uri>;
 	/**
-	 * When each was last written. A file whose mtime could not be determined is absent rather than
-	 * zero, which is what getFileMtimes has always done and what computeStaleFiles reads as "gone".
+	 * Each file's mtime and size. A file whose stamp could not be determined is absent rather than
+	 * zero, which is what the stat fallback has always done and what computeStaleFiles reads as "gone".
 	 */
-	mtimes: Map<string, number>;
+	stamps: Map<string, FileStamp>;
 }
 
 /** A file the parse phase is about to read, with the URI its listing resolved, where there was one. */
@@ -69,7 +69,7 @@ export async function listIndexFiles(
 
 	const filePaths: string[] = [];
 	const uris = new Map<string, vscode.Uri>();
-	const mtimes = new Map<string, number>();
+	const stamps = new Map<string, FileStamp>();
 	const undated: string[] = [];
 
 	for (let i = 0; i < roots.length; i++) {
@@ -82,10 +82,10 @@ export async function listIndexFiles(
 			const filePath = `${root}/${entry.relativePath}`;
 			filePaths.push(filePath);
 			uris.set(filePath, entry.uri);
-			if (entry.mtime === undefined) {
+			if (entry.stamp === undefined) {
 				undated.push(filePath);
 			} else {
-				mtimes.set(filePath, entry.mtime);
+				stamps.set(filePath, entry.stamp);
 			}
 		}
 	}
@@ -102,18 +102,18 @@ export async function listIndexFiles(
 			parent: options.parent,
 			parentModUris: options.parentModUris,
 		};
-		const resolved = await getFileMtimes(
+		const resolved = await getFileStamps(
 			undated,
 			async (filePath) =>
 				uris.get(filePath) ??
 				await getFilePathFromModOrHOI4(filePath, resolveOptions),
 		);
-		for (const [filePath, mtime] of resolved) {
-			mtimes.set(filePath, mtime);
+		for (const [filePath, stamp] of resolved) {
+			stamps.set(filePath, stamp);
 		}
 	}
 
-	return { filePaths, uris, mtimes };
+	return { filePaths, uris, stamps };
 }
 
 async function listRoot(

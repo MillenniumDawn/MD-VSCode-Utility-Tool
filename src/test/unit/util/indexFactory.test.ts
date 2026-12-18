@@ -1008,7 +1008,7 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 				world.list = (_root, half) => half === "workspace" ? listed([intermediate.file]) : [];
 				world.read = () => Buffer.from("restored access");
 				world.disk.set(world.cacheFile(`${cache}.manifest.json`), Buffer.from(JSON.stringify({
-					version: intermediate.cacheVersion, entries: [{ filePath: path, mtime: 1 }],
+					version: intermediate.cacheVersion, entries: [{ filePath: path, mtime: 1, size: 1 }],
 				})));
 				// Empty records are valid for both real #708 formats; the failed file has no record.
 				world.disk.set(world.cacheFile(`${cache}.data.jsonl`), Buffer.from("0\n"));
@@ -1038,7 +1038,7 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 			assert.deepStrictEqual(files(rebuilt.halves().workspace), [path]);
 			assert.deepStrictEqual(
 				JSON.parse(Buffer.from(world.disk.get(manifestPath)!).toString()).entries,
-				[{ filePath: path, mtime: 1 }],
+				[{ filePath: path, mtime: 1, size: 1 }],
 			);
 
 			await create().ensureBuilt();
