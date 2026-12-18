@@ -9,6 +9,7 @@ Unreleased
 
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
+- [ Previews ] After a preview fails to load a file, for example on a syntax error, refreshing it without an edit, such as by saving, no longer shows the file as it was before the error. Issue #975.
 
 v1.1.53
 
