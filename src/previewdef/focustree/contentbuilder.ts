@@ -246,10 +246,11 @@ export async function buildFocusTreeIconStyles(
         await registerTreeLinkStyles(styleTable, layout, loadResult.result.gfxFiles, true);
 
         const titlebarStyles = await loadFocusTitlebarStyles();
-        for (const focus of flatMap(focusTrees, tree => Object.values(tree.focuses))) {
+        const allFocuses = flatMap(focusTrees, tree => Object.values(tree.focuses));
+        await mapLimit(allFocuses, renderConcurrency, async (focus) => {
             throwIfCancelled(token);
             await registerFocusIconAndLayerStyles(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, titlebarStyles, true);
-        }
+        });
 
         await prepareInlayGfxStyles(focusTrees, styleTable);
 
