@@ -3,7 +3,7 @@ import { mock } from "node:test";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as inlay from "../../../../previewdef/focustree/inlay";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
-import { CancellationLike, throwIfCancelled } from "../../../../util/common";
+import { CancellationLike, CancelledError, throwIfCancelled } from "../../../../util/common";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { FocusTreeLoader } from "../../../../previewdef/focustree/loader";
@@ -51,5 +51,16 @@ describe("previewdef/focustree/loader shared load", () => {
 
 		await Promise.allSettled([superseded]);
 		assert.strictEqual((await live).result.focusTrees.length, 1);
+	});
+
+	// A CancelledError is what buildFocusTreePayload passes on as a cancelled build, not a broken tree.
+	it("hands its session to the inlay sprite scan, so a cancelled load stops there", async () => {
+		mock.method(inlay, "resolveInlayGfxFiles", async (_inlays: unknown, token?: CancellationLike) => {
+			throwIfCancelled(token);
+			return { resolvedFiles: [] };
+		});
+		const loader = new FocusTreeLoader(file, async () => inlayTree);
+
+		await assert.rejects(loader.load(new LoaderSession(true, () => true)), CancelledError);
 	});
 });
