@@ -1,0 +1,55 @@
+import * as assert from "assert";
+import { mock } from "node:test";
+import * as gfxindex from "../../../../util/gfxindex";
+import * as inlay from "../../../../previewdef/focustree/inlay";
+import * as titlebar from "../../../../previewdef/focustree/titlebar";
+import { CancellationLike, throwIfCancelled } from "../../../../util/common";
+import { refreshFeatureFlags } from "../../../../util/featureflags";
+import { LoaderSession } from "../../../../util/loader/loader";
+import { FocusTreeLoader } from "../../../../previewdef/focustree/loader";
+import { handOver } from "../../host";
+
+const file = "common/national_focus/test.txt";
+const inlayTree = `focus_tree = {
+	id = test_tree
+	inlay_window = { id = test_inlay position = { x = 0 y = 0 } }
+	focus = { id = test_focus x = 0 y = 0 }
+}`;
+
+describe("previewdef/focustree/loader shared load", () => {
+	beforeEach(() => {
+		handOver({ workspace: { getConfiguration: () => ({}) } });
+		refreshFeatureFlags();
+		mock.method(gfxindex, "getGfxContainerFiles", async () => []);
+		mock.method(titlebar, "getFocusOverlayGfxFiles", async () => []);
+		mock.method(inlay, "loadFocusInlayWindows", async () => ({ inlays: [], warnings: [] }));
+		mock.method(inlay, "resolveInlayGuiWindows", async () => ({ guiFiles: [], gfxFiles: [], warnings: [] }));
+	});
+
+	afterEach(() => {
+		mock.restoreAll();
+		refreshFeatureFlags();
+	});
+
+	// A session joins the load another session started and shares its outcome. Whatever the loader
+	// hands the inlay sprite scan to stop on, one session giving up must not fail the other.
+	it("lets a live session that joined a cancelled session's load still complete", async () => {
+		let cancelled = false;
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => { release = resolve; });
+		mock.method(inlay, "resolveInlayGfxFiles", async (_inlays: unknown, token?: CancellationLike) => {
+			await gate;
+			throwIfCancelled(token);
+			return { resolvedFiles: [] };
+		});
+		const loader = new FocusTreeLoader(file, async () => inlayTree);
+
+		const superseded = loader.load(new LoaderSession(true, () => cancelled));
+		const live = loader.load(new LoaderSession(true));
+		cancelled = true;
+		release();
+
+		await Promise.allSettled([superseded]);
+		assert.strictEqual((await live).result.focusTrees.length, 1);
+	});
+});

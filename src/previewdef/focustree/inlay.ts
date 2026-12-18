@@ -11,6 +11,7 @@ import { getConfiguration } from "../../util/vsccommon";
 import { getGfxContainerFile } from "../../util/gfxindex";
 import { getGfxSpriteMap } from "../../util/image/imagecache";
 import { scanCandidatesUntilResolved } from "../../util/candidateScan";
+import type { CancellationLike } from "../../util/common";
 import uniq from "lodash/uniq";
 
 interface ParsedInlayFile {
@@ -257,7 +258,7 @@ export async function resolveInlayGuiWindows(inlays: FocusTreeInlay[]): Promise<
     return { guiFiles, gfxFiles, warnings };
 }
 
-export async function resolveInlayGfxFiles(inlays: FocusTreeInlay[]): Promise<InlayGfxResolution> {
+export async function resolveInlayGfxFiles(inlays: FocusTreeInlay[], token?: CancellationLike): Promise<InlayGfxResolution> {
     const gfxFileByName: Record<string, string | undefined> = {};
     const unresolved = new Set<string>();
     for (const inlay of inlays) {
@@ -293,6 +294,7 @@ export async function resolveInlayGfxFiles(inlays: FocusTreeInlay[]): Promise<In
                 }
             }
         },
+        { token },
     );
 
     const resolvedFiles = new Set<string>();
