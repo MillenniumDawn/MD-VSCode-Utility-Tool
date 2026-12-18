@@ -89,7 +89,7 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 	it("draws every control the page script looks up", () => {
 		catalog.initialize();
 		const page: string = (catalog.panel.webview as any).html;
-		for (const id of ["search", "source", "file", "shine", "count", "status", "grid", "toast"]) {
+		for (const id of ["search", "source", "file", "shine", "count", "status", "grid", "toast", "reload"]) {
 			assert.ok(page.includes(`id="catalog-${id}"`), id);
 		}
 		assert.ok(page.includes('id="refresh"'));
@@ -271,6 +271,39 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		assert.deepStrictEqual((opened[0].document as any).uri, { path: "interface/goals.gfx" });
 		assert.strictEqual(opened[0].options.selection.start, 10);
 		assert.strictEqual(opened[0].options.selection.end, 20);
+	});
+
+	it("explains when an icon is no longer in the catalog and the reload action refreshes it", async () => {
+		await catalog.onMessage({ command: "ready" });
+		posts.length = 0;
+		await catalog.onMessage({ command: "openDefinition", name: "GFX_not_listed" });
+		assert.strictEqual(opened.length, 0);
+		assert.strictEqual(posts.length, 1);
+		assert.strictEqual(posts[0].type, "catalogNotice");
+		assert.strictEqual(posts[0].action, "reload");
+		assert.match(posts[0].message, /GFX_not_listed/);
+		assert.match(posts[0].message, /no longer/i);
+
+		await catalog.onMessage({ command: "reload" });
+		assert.strictEqual(loads, 2);
+		assert.deepStrictEqual(posts.map(post => post.type), ["catalogNotice", "catalog"]);
+	});
+
+	it("explains when an icon's .gfx file can no longer be found and the reload action refreshes it", async () => {
+		await catalog.onMessage({ command: "ready" });
+		(fileloader.getFilePathFromModOrHOI4 as any).mock.mockImplementation(async (path: string) => path === "interface/goals.gfx" ? undefined : { path });
+		posts.length = 0;
+		await catalog.onMessage({ command: "openDefinition", name: "GFX_goal_a" });
+		assert.strictEqual(opened.length, 0);
+		assert.strictEqual(posts.length, 1);
+		assert.strictEqual(posts[0].type, "catalogNotice");
+		assert.strictEqual(posts[0].action, "reload");
+		assert.match(posts[0].message, /interface\/goals\.gfx/);
+		assert.match(posts[0].message, /GFX_goal_a/);
+
+		await catalog.onMessage({ command: "reload" });
+		assert.strictEqual(loads, 2);
+		assert.deepStrictEqual(posts.map(post => post.type), ["catalogNotice", "catalog"]);
 	});
 
 	it("tells the page when the icons cannot be loaded", async () => {

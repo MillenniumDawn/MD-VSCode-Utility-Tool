@@ -153,6 +153,7 @@ function showCopyResult(name: string, copied: boolean): void {
 	if (!copied) {
 		copyFailure = fill(strings.copyFailed, name);
 		status.textContent = copyFailure;
+		element<HTMLButtonElement>("catalog-reload").hidden = true;
 		return;
 	}
 	if (status.textContent === copyFailure) {
@@ -162,6 +163,13 @@ function showCopyResult(name: string, copied: boolean): void {
 	tile?.classList.add("copied");
 	window.setTimeout(() => tile?.classList.remove("copied"), 800);
 	showToast(fill(strings.copied, name));
+}
+
+function reloadCatalog(): void {
+	element<HTMLButtonElement>("catalog-reload").hidden = true;
+	element<HTMLButtonElement>("refresh").disabled = true;
+	element("catalog-status").textContent = strings.loading;
+	vscode.postMessage({ command: "reload" });
 }
 
 function createTile(icon: CatalogIcon): HTMLElement {
@@ -237,6 +245,7 @@ function renderCatalog(data: CatalogData): void {
 	}
 
 	element("catalog-status").textContent = icons.length === 0 ? strings.empty : "";
+	element<HTMLButtonElement>("catalog-reload").hidden = true;
 	element<HTMLButtonElement>("refresh").disabled = false;
 	applyFilters();
 }
@@ -270,7 +279,11 @@ window.addEventListener("message", event => {
 		showCopyResult(String(message.name), message.copied === true);
 	} else if (message?.type === "catalogError") {
 		element("catalog-status").textContent = fill(strings.failed, String(message.message ?? ""));
+		element<HTMLButtonElement>("catalog-reload").hidden = true;
 		element<HTMLButtonElement>("refresh").disabled = false;
+	} else if (message?.type === "catalogNotice") {
+		element("catalog-status").textContent = String(message.message ?? "");
+		element<HTMLButtonElement>("catalog-reload").hidden = message.action !== "reload";
 	}
 });
 
@@ -280,16 +293,14 @@ window.addEventListener("load", () => {
 	element<HTMLSelectElement>("catalog-source").value = filters.source;
 	element<HTMLInputElement>("catalog-shine").checked = filters.hideShine;
 	element("catalog-status").textContent = strings.loading;
+	element<HTMLButtonElement>("catalog-reload").hidden = true;
 
 	element("catalog-search").addEventListener("input", applyFilters);
 	element("catalog-source").addEventListener("change", applyFilters);
 	element("catalog-file").addEventListener("change", applyFilters);
 	element("catalog-shine").addEventListener("change", applyFilters);
-	element("refresh").addEventListener("click", () => {
-		element<HTMLButtonElement>("refresh").disabled = true;
-		element("catalog-status").textContent = strings.loading;
-		vscode.postMessage({ command: "reload" });
-	});
+	element("refresh").addEventListener("click", reloadCatalog);
+	element("catalog-reload").addEventListener("click", reloadCatalog);
 
 	vscode.postMessage({ command: "ready" });
 });

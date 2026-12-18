@@ -1,6 +1,7 @@
 Unreleased
 
   Functionality:
+- [ Focus Icon Catalog ] Ctrl+clicking an icon that is no longer defined, or whose .gfx file can no longer be found, now says why it did not open and offers to reload the catalog. Issue #868.
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
 - [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
 - [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.

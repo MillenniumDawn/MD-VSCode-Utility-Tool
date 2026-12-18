@@ -10,6 +10,7 @@ const body = `
 <span id="catalog-count"></span>
 <button id="refresh"></button>
 <div id="catalog-status"></div>
+<button id="catalog-reload" hidden></button>
 <div id="catalog-grid"></div>
 <div id="catalog-toast"></div>`;
 
@@ -186,5 +187,19 @@ describe("webviewsrc/focusiconcatalog", () => {
 		takePostedMessages();
 		document.getElementById("refresh")!.dispatchEvent(new MouseEvent("click"));
 		assert.deepStrictEqual(takePostedMessages(), [{ command: "reload" }]);
+	});
+
+	it("shows a notice with a reload action and reloads when it is clicked", () => {
+		takePostedMessages();
+		window.dispatchEvent(new MessageEvent("message", { data: { type: "catalogNotice", message: "Icon GFX_gone is no longer in the catalog.", action: "reload" } }));
+		const status = document.getElementById("catalog-status")!;
+		const reload = document.getElementById("catalog-reload") as HTMLButtonElement;
+		assert.strictEqual(status.textContent, "Icon GFX_gone is no longer in the catalog.");
+		assert.strictEqual(reload.hidden, false);
+
+		reload.dispatchEvent(new MouseEvent("click"));
+		assert.deepStrictEqual(takePostedMessages(), [{ command: "reload" }]);
+		assert.strictEqual(reload.hidden, true);
+		assert.strictEqual(status.textContent, "Loading focus icons...");
 	});
 });

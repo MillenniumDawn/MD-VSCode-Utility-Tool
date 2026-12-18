@@ -48,6 +48,7 @@ function renderCatalogHtml(webview: vscode.Webview): string {
 	<span id="catalog-count" class="catalog-count"></span>
 	${actionGroupHtml({ refresh: iconButtonHtml("refresh", localize, { domId: "refresh" }) })}
 	<div id="catalog-status" class="catalog-status" role="status"></div>
+	<button id="catalog-reload" type="button" hidden>${htmlEscape(localize("focusiconcatalog.reload", "Reload"))}</button>
 </div>
 <div class="catalog-hint">${htmlEscape(localize("focusiconcatalog.hint", "Click an icon to copy its name. Ctrl+click opens where it is defined."))}</div>
 <div id="catalog-grid" class="catalog-grid"></div>
@@ -212,10 +213,18 @@ export class FocusIconCatalog {
 	private async openDefinition(name: string): Promise<void> {
 		const icon = this.byName.get(name);
 		if (icon === undefined) {
+			await this.notifyOpenFailure(
+				name,
+				localize("focusiconcatalog.openunknown", "Icon {0} is no longer in the catalog.", name),
+			);
 			return;
 		}
 		const uri = await getFilePathFromModOrHOI4(icon.gfxFile);
 		if (uri === undefined) {
+			await this.notifyOpenFailure(
+				name,
+				localize("focusiconcatalog.openmissingfile", "Cannot find the .gfx file {0} for {1}.", icon.gfxFile, name),
+			);
 			return;
 		}
 		const document = await host().workspace.openTextDocument(uri);
@@ -223,6 +232,10 @@ export class FocusIconCatalog {
 			? new (host().Range)(document.positionAt(icon.start), document.positionAt(icon.end))
 			: undefined;
 		await host().window.showTextDocument(document, { selection, viewColumn: host().ViewColumn.Beside, preview: true });
+	}
+
+	private async notifyOpenFailure(name: string, message: string): Promise<void> {
+		await this.post({ type: "catalogNotice", name, message, action: "reload" });
 	}
 
 	public dispose(): void {
