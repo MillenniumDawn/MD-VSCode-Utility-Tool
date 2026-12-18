@@ -266,6 +266,63 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 		);
 	});
 
+	it("keeps the same winner when two parents link to one folder in either realpath order", async function () {
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "hoi4walk-out-"));
+		try {
+			await writeFile(outside, "shared.txt");
+			await fs.mkdir(path.join(root, "parent-a"), { recursive: true });
+			await fs.mkdir(path.join(root, "parent-b"), { recursive: true });
+			if (
+				!(await tryLink(outside, path.join(root, "parent-a", "link"), "junction")) ||
+				!(await tryLink(outside, path.join(root, "parent-b", "link"), "junction"))
+			) {
+				this.skip();
+			}
+
+			// The rule is breadth-first listing order: the parent listed first by readdir(root) claims
+			// the linked folder, and the other parent's link is the skipped path.
+			const parents = (await fs.readdir(root)).map((name) => path.join(root, name));
+			assert.deepStrictEqual(
+				sorted(parents.map((p) => path.basename(p))),
+				["parent-a", "parent-b"],
+			);
+			const firstParent = parents[0]!;
+			const secondParent = parents[1]!;
+			const firstLink = path.join(firstParent, "link");
+			const secondLink = path.join(secondParent, "link");
+			const shared = await fs.realpath(outside);
+
+			const otherAnswersFirst = await walkWithHeldRealpath(
+				root,
+				[firstLink, secondLink],
+				shared,
+				secondLink,
+			);
+			const heldAnswersFirst = await walkWithHeldRealpath(
+				root,
+				[firstLink, secondLink],
+				shared,
+				firstLink,
+			);
+
+			const expected = [`${path.basename(firstParent)}/link/shared.txt`];
+			assert.deepStrictEqual(otherAnswersFirst.relativePaths, expected);
+			assert.deepStrictEqual(heldAnswersFirst.relativePaths, expected);
+			assert.strictEqual(otherAnswersFirst.warnings.length, 1);
+			assert.deepStrictEqual(heldAnswersFirst.warnings, otherAnswersFirst.warnings);
+			assert.ok(
+				otherAnswersFirst.warnings[0]!.includes(secondLink),
+				otherAnswersFirst.warnings[0],
+			);
+			assert.ok(
+				otherAnswersFirst.warnings[0]!.includes("already walked"),
+				otherAnswersFirst.warnings[0],
+			);
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps a folder named with a backslash apart from the nested folder it reads like", async function () {
 		if (isWindows) {
 			this.skip(); // a backslash is a separator there, not a name character

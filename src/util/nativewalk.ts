@@ -56,6 +56,19 @@ const STAT_CONCURRENCY = 32;
  */
 const DIR_CONCURRENCY = 8;
 
+interface WalkDirectory {
+	fsPath: string;
+	prefix: string;
+	files: FoundFile[];
+	subdirectories: string[];
+	children: WalkDirectory[];
+}
+
+interface WalkListing {
+	files: FoundFile[];
+	subdirectories: string[];
+}
+
 /**
  * Every file under `rootFsPath`, with its mtime, from one traversal. `readdir` cannot report mtimes,
  * so this is one `readdir` per directory plus one `stat` per file -- what it removes is the *second*
@@ -83,7 +96,149 @@ export async function walkFilesWithMtime(
 	// Not swallowed, unlike the guard on every directory below it: a root that is not on disk is the
 	// signal the caller needs, not an empty folder.
 	visitedDirectories.add(normalizeRealPath(await fs.realpath(rootFsPath)));
-	const found = await readDirectory(rootFsPath, "", 0);
+
+	const root: WalkDirectory = {
+		fsPath: rootFsPath,
+		prefix: "",
+		files: [],
+		subdirectories: [],
+		children: [],
+	};
+
+	// Directory discovery is breadth-first: every directory at one depth is read and its children
+	// resolved concurrently, then their claims are made in the deterministic order parents were
+	// claimed before them and siblings were listed. Two different parents that link to the same
+	// folder therefore name the same winner and the same skipped path whichever realpath answers
+	// first. The tree is flattened depth-first below, so the file order matches a serial walk.
+	let frontier: WalkDirectory[] = [root];
+	let depth = 0;
+	while (frontier.length > 0) {
+		throwIfCancelled(token);
+		const listings = await mapLimit(frontier, DIR_CONCURRENCY, async (dir): Promise<WalkListing> => {
+			throwIfCancelled(token);
+
+			let dirents;
+			try {
+				dirents = await fs.readdir(dir.fsPath, { withFileTypes: true });
+			} catch (e) {
+				// An unreadable root is not an empty folder, so the caller has to hear about it.
+				if (depth === 0) {
+					throw e;
+				}
+				warn?.(`Failed to read directory ${dir.fsPath}: ${e}`);
+				return { files: [], subdirectories: [] };
+			}
+
+			const files: FoundFile[] = [];
+			const subdirectories: string[] = [];
+			for (const dirent of dirents) {
+				const childFsPath = path.join(dir.fsPath, dirent.name);
+				let isDirectory = dirent.isDirectory();
+				let isFile = dirent.isFile();
+
+				if (dirent.isSymbolicLink()) {
+					// A Dirent describes the link, not what it points at, so a symlinked file answers false
+					// to both isFile() and isDirectory(). Follow the target; the cycle guard below is what
+					// makes that safe. The workspace.fs fallback follows File|SymbolicLink the same way.
+					const target = await statOrUndefined(childFsPath);
+					if (target === undefined) {
+						continue; // broken link
+					}
+					isDirectory = target.isDirectory();
+					isFile = target.isFile();
+				}
+
+				if (isFile) {
+					files.push({
+						relativePath: dir.prefix + dirent.name,
+						fsPath: childFsPath,
+					});
+				} else if (isDirectory && recursively) {
+					subdirectories.push(dirent.name);
+				}
+			}
+			return { files, subdirectories };
+		});
+
+		const nextFrontier: WalkDirectory[] = [];
+		for (let i = 0; i < frontier.length; i++) {
+			const dir = frontier[i]!;
+			const listing = listings[i]!;
+			dir.files = listing.files;
+			dir.subdirectories = listing.subdirectories;
+		}
+
+		if (recursively && frontier.some((dir) => dir.subdirectories.length > 0)) {
+			if (depth + 1 > maxDepth) {
+				if (!warnedAboutDepth) {
+					warnedAboutDepth = true;
+					const stoppedAt = frontier.find((dir) => dir.subdirectories.length > 0)!;
+					warn?.(
+						`Directory walk stopped at depth ${maxDepth} in ${stoppedAt.fsPath}; anything below it is not indexed.`,
+					);
+				}
+			} else {
+				const candidates: { parent: WalkDirectory; name: string; fsPath: string }[] = [];
+				for (const dir of frontier) {
+					for (const name of dir.subdirectories) {
+						candidates.push({ parent: dir, name, fsPath: path.join(dir.fsPath, name) });
+					}
+				}
+
+				throwIfCancelled(token);
+				const realPaths = await mapLimit(candidates, DIR_CONCURRENCY, (candidate) => {
+					// Checked per directory, so a wide folder that is part-way through resolving stops here
+					// rather than after every one of its siblings has been read.
+					throwIfCancelled(token);
+					return realPathOrUndefined(candidate.fsPath);
+				});
+
+				// Claimed synchronously, in parent and then listing order, before any of those subtrees is
+				// read: with an await between the has/add pair two folders resolving to the same real path
+				// could both pass.
+				for (let i = 0; i < candidates.length; i++) {
+					const realPath = realPaths[i];
+					if (realPath === undefined) {
+						continue; // broken link, or a folder we may not open
+					}
+					const candidate = candidates[i]!;
+					if (visitedDirectories.has(realPath)) {
+						if (!warnedAboutVisited) {
+							warnedAboutVisited = true;
+							warn?.(
+								`Directory walk skipped ${candidate.fsPath}: it resolves to ${realPath}, which it has already walked.`,
+							);
+						}
+						continue;
+					}
+					visitedDirectories.add(realPath);
+					const child: WalkDirectory = {
+						fsPath: candidate.fsPath,
+						prefix: candidate.parent.prefix + candidate.name + "/",
+						files: [],
+						subdirectories: [],
+						children: [],
+					};
+					candidate.parent.children.push(child);
+					nextFrontier.push(child);
+				}
+			}
+		}
+
+		frontier = nextFrontier;
+		depth++;
+	}
+
+	const found: FoundFile[] = [];
+	const collectFiles = (dir: WalkDirectory): void => {
+		for (const file of dir.files) {
+			found.push(file);
+		}
+		for (const child of dir.children) {
+			collectFiles(child);
+		}
+	};
+	collectFiles(root);
 
 	const entries = await mapLimit(found, STAT_CONCURRENCY, async (file) => {
 		throwIfCancelled(token);
@@ -106,139 +261,6 @@ export async function walkFilesWithMtime(
 	});
 
 	return entries.filter((entry): entry is NativeWalkEntry => entry !== null);
-
-	/**
-	 * The files directly in `dirFsPath` followed by those of each subdirectory, in listing order.
-	 * Returned rather than pushed into a shared array so that descending siblings concurrently
-	 * leaves the order of the result exactly what a serial walk produced.
-	 */
-	async function readDirectory(
-		dirFsPath: string,
-		prefix: string,
-		depth: number,
-	): Promise<FoundFile[]> {
-		throwIfCancelled(token);
-
-		let dirents;
-		try {
-			dirents = await fs.readdir(dirFsPath, { withFileTypes: true });
-		} catch (e) {
-			// An unreadable root is not an empty folder, so the caller has to hear about it.
-			if (depth === 0) {
-				throw e;
-			}
-			warn?.(`Failed to read directory ${dirFsPath}: ${e}`);
-			return [];
-		}
-
-		const found: FoundFile[] = [];
-		const subdirectories: string[] = [];
-		for (const dirent of dirents) {
-			const childFsPath = path.join(dirFsPath, dirent.name);
-			let isDirectory = dirent.isDirectory();
-			let isFile = dirent.isFile();
-
-			if (dirent.isSymbolicLink()) {
-				// A Dirent describes the link, not what it points at, so a symlinked file answers false
-				// to both isFile() and isDirectory(). Follow the target; the cycle guard below is what
-				// makes that safe. The workspace.fs fallback follows File|SymbolicLink the same way.
-				const target = await statOrUndefined(childFsPath);
-				if (target === undefined) {
-					continue; // broken link
-				}
-				isDirectory = target.isDirectory();
-				isFile = target.isFile();
-			}
-
-			if (isFile) {
-				found.push({
-					relativePath: prefix + dirent.name,
-					fsPath: childFsPath,
-				});
-			} else if (isDirectory && recursively) {
-				subdirectories.push(dirent.name);
-			}
-		}
-
-		if (subdirectories.length === 0) {
-			return found;
-		}
-
-		if (depth + 1 > maxDepth) {
-			if (!warnedAboutDepth) {
-				warnedAboutDepth = true;
-				warn?.(
-					`Directory walk stopped at depth ${maxDepth} in ${dirFsPath}; anything below it is not indexed.`,
-				);
-			}
-			return found;
-		}
-
-		const claimed = await claimSubdirectories(subdirectories, dirFsPath, prefix);
-		const nested = await mapLimit(claimed, DIR_CONCURRENCY, (child) =>
-			readDirectory(child.fsPath, child.prefix, depth + 1),
-		);
-		for (const files of nested) {
-			for (const file of files) {
-				found.push(file);
-			}
-		}
-		return found;
-	}
-
-	/**
-	 * The siblings of `dirFsPath` to descend into, in listing order.
-	 *
-	 * realpath is what this walk has and the workspace.fs fallback does not: a junction pointing at one
-	 * of its own ancestors would make the walk endless. readdir's Dirent carries no inode, and on
-	 * Windows Stats.ino is not dependable across filesystems, so it costs one syscall per directory.
-	 * The set spans the whole walk rather than a branch, which also collapses two junctions that point
-	 * at the same real folder.
-	 *
-	 * Resolving stays concurrent, with the bound the descents use, but the claim is made in listing
-	 * order once every sibling has resolved: whether a folder is listed must not depend on which
-	 * realpath the threadpool answered first.
-	 */
-	async function claimSubdirectories(
-		names: string[],
-		dirFsPath: string,
-		prefix: string,
-	): Promise<{ fsPath: string; prefix: string }[]> {
-		throwIfCancelled(token);
-		const childFsPaths = names.map((name) => path.join(dirFsPath, name));
-		const realPaths = await mapLimit(childFsPaths, DIR_CONCURRENCY, (childFsPath) => {
-			// Checked per directory, so a wide folder that is part-way through resolving stops here
-			// rather than after every one of its siblings has been read.
-			throwIfCancelled(token);
-			return realPathOrUndefined(childFsPath);
-		});
-
-		// Claimed synchronously, one sibling at a time, before any of those subtrees is read: with an
-		// await between the has/add pair two siblings resolving to the same real folder could both
-		// pass.
-		const claimed: { fsPath: string; prefix: string }[] = [];
-		for (let i = 0; i < childFsPaths.length; i++) {
-			const realPath = realPaths[i];
-			if (realPath === undefined) {
-				continue; // broken link, or a folder we may not open
-			}
-			if (visitedDirectories.has(realPath)) {
-				if (!warnedAboutVisited) {
-					warnedAboutVisited = true;
-					warn?.(
-						`Directory walk skipped ${childFsPaths[i]}: it resolves to ${realPath}, which it has already walked.`,
-					);
-				}
-				continue;
-			}
-			visitedDirectories.add(realPath);
-			claimed.push({
-				fsPath: childFsPaths[i]!,
-				prefix: prefix + names[i]! + "/",
-			});
-		}
-		return claimed;
-	}
 }
 
 interface FoundFile {
