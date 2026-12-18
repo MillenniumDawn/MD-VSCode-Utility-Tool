@@ -95,8 +95,13 @@ export class LoaderSession {
 		return clone;
 	}
 
+	/** Lets a session stand where work polls a `CancellationLike`. */
+	public get isCancellationRequested(): boolean {
+		return this.cancelled?.call(this) ?? false;
+	}
+
 	public throwIfCancelled(): void {
-		if (this.cancelled?.call(this)) {
+		if (this.isCancellationRequested) {
 			throw new UserError("Load session cancelled.");
 		}
 	}
@@ -115,6 +120,9 @@ export abstract class Loader<T, E = {}> {
 	public onLoadDone = this.onLoadDoneEmitter.event;
 
 	private loadingPromise: Promise<LoadResult<T, E>> | undefined = undefined;
+	// The session that started `loadingPromise`. A session that joined it asks this one whether the
+	// load failed because its starter was cancelled.
+	private loadingSession: LoaderSession | undefined = undefined;
 
 	constructor() {}
 
@@ -130,15 +138,35 @@ export abstract class Loader<T, E = {}> {
 			session.loadingLoader.push(this);
 			try {
 				this.beforeLoadImpl(session);
-				if (this.loadingPromise === undefined) {
-					this.cachedValue = await (this.loadingPromise =
-						this.loadImpl(session));
-				} else {
-					this.cachedValue = await this.loadingPromise;
+				for (;;) {
+					const starter = this.loadingSession;
+					let promise = this.loadingPromise;
+					if (promise === undefined) {
+						promise = this.loadingPromise = this.loadImpl(session);
+						this.loadingSession = session;
+					}
+					try {
+						this.cachedValue = await promise;
+						break;
+					} catch (e) {
+						// A live session that joined a load its starter gave up on loads again.
+						if (
+							starter === undefined ||
+							!starter.isCancellationRequested ||
+							session.isCancellationRequested
+						) {
+							throw e;
+						}
+					} finally {
+						// Only the load this session awaited, never a newer one another session started.
+						if (this.loadingPromise === promise) {
+							this.loadingPromise = undefined;
+							this.loadingSession = undefined;
+						}
+					}
 				}
 				session.setLoaded(this);
 			} finally {
-				this.loadingPromise = undefined;
 				if (session.loadingLoader.pop() !== this) {
 					throw new Error("loadingLoader corrupted.");
 				}
@@ -202,9 +230,11 @@ export abstract class FileLoader<T, E = {}> extends Loader<T, E> {
 	}
 
 	protected async loadImpl(session: LoaderSession): Promise<LoadResult<T, E>> {
-		this.expiryToken = await hoiFileExpiryToken(this.file);
+		const expiryToken = await hoiFileExpiryToken(this.file);
 
 		const result = await this.loadFromFile(session);
+		// Kept only once the load succeeded: a load that threw leaves the old result cached.
+		this.expiryToken = expiryToken;
 
 		return {
 			...result,
@@ -328,8 +358,8 @@ export abstract class ContentLoader<T, E = {}> extends Loader<T, E> {
 	protected readDependency = true;
 	// The text the last load saw, kept whole. Comparing strings is a length check and a memcmp,
 	// where hashing walked every character of the document on every render, changed or not.
-	// Only a load that read the text sets it, so a load that joined another's promise cannot
-	// claim text whose result was never cached.
+	// Only a load that read the text and succeeded sets it, so neither a load that joined another's
+	// promise nor one that threw can claim text whose result was never cached.
 	private lastContent: string | undefined = undefined;
 
 	constructor(
@@ -363,9 +393,11 @@ export abstract class ContentLoader<T, E = {}> extends Loader<T, E> {
 	protected async loadImpl(session: LoaderSession): Promise<LoadResult<T, E>> {
 		const dependencies: string[] = [this.file];
 
-		if (this.contentProvider === undefined) {
-			this.expiryToken = await hoiFileExpiryToken(this.file);
-		}
+		// Taken before the read, so a write during the read still reloads next time.
+		const expiryToken =
+			this.contentProvider === undefined
+				? await hoiFileExpiryToken(this.file)
+				: undefined;
 
 		let content: string | undefined = undefined;
 		let errorValue: unknown = undefined;
@@ -377,10 +409,6 @@ export abstract class ContentLoader<T, E = {}> extends Loader<T, E> {
 			} else {
 				content =
 					session.takePeekedContent(this) ?? (await this.contentProvider());
-				// The first load never goes through shouldReloadImpl, so it records the text
-				// itself; otherwise the next check had nothing to compare against and every
-				// second render reloaded an unchanged document.
-				this.lastContent = content;
 			}
 		} catch (e) {
 			error(e);
@@ -396,6 +424,16 @@ export abstract class ContentLoader<T, E = {}> extends Loader<T, E> {
 			session,
 		);
 		this.loaderDependencies.flip();
+
+		// Kept only once the load succeeded: a load that threw leaves the old result cached.
+		if (expiryToken !== undefined) {
+			this.expiryToken = expiryToken;
+		} else if (content !== undefined) {
+			// The first load never goes through shouldReloadImpl, so it records the text
+			// itself; otherwise the next check had nothing to compare against and every
+			// second render reloaded an unchanged document.
+			this.lastContent = content;
+		}
 
 		return {
 			...result,
