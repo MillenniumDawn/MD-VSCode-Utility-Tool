@@ -347,10 +347,13 @@ describe("previewdef/worldmap/loader states sortStates", () => {
 			"history/states/1.txt",
 		]);
 		assert.deepStrictEqual(warnings[1]?.source, [{ type: "state", id: 2 }]);
-		assert.strictEqual(sortedStates[1], duplicate);
-		assert.strictEqual(sortedStates[4], fourth);
-		assert.strictEqual(sortedStates[-1], first);
-		assert.strictEqual(first.id, -1);
+		assert.deepStrictEqual(sortedStates[1], duplicate);
+		assert.deepStrictEqual(sortedStates[4], fourth);
+		assert.deepStrictEqual(sortedStates[-1], { ...first, id: -1 });
+		assert.notStrictEqual(sortedStates[1], duplicate);
+		assert.notStrictEqual(sortedStates[4], fourth);
+		assert.notStrictEqual(sortedStates[-1], first);
+		assert.strictEqual(first.id, 1);
 		assert.strictEqual(badStateId, -2);
 	});
 
