@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.54
+
   Functionality:
 - [ Focus Tree Previewer ] Focus tree icons now resolve in parallel, so the icon styles arrive sooner. Issue #935.
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
