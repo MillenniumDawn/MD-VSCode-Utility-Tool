@@ -13,6 +13,7 @@ v1.1.54
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
 - [ Previews ] A file replaced with different content of a different size but the same modified time is now re-read after a restart instead of showing stale data. Issue #880.
 - [ Previews ] When two folders link to the same directory, a directory walk now always picks the same path and warning, whichever one the disk resolves first. Issue #929.
+- [ World Map ] Editing a province now updates the state, strategic region and supply area overlays when the map reloads, instead of leaving them unchanged. Issue #861.
 
 v1.1.53
 

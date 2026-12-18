@@ -44,8 +44,10 @@ export function sortRegionItems<T extends { id: number; file: string }>(
 	kind: RegionKind,
 	warnings: WorldMapWarning[],
 ): { sorted: T[]; badId: number } {
+	// The parsed items stay in the file loader cache between reloads, so sorting works on copies:
+	// reassigning an invalid or conflicting id must not rewrite the cached parse.
 	return sortItems(
-		items,
+		items.map((item) => ({ ...item })),
 		10000,
 		(maxId) => {
 			throw new UserError(text(kind.idTooLarge, maxId));
