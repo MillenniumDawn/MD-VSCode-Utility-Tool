@@ -497,6 +497,8 @@ class LoaderDependencies {
 					ReturnType<R["load"]>
 				>;
 			} catch (e) {
+				// A cancelled load fails rather than caching a result without this dependency.
+				session.throwIfCancelled();
 				error(e);
 				return undefined;
 			}
