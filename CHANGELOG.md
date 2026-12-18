@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.54
+
   Functionality:
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
 
