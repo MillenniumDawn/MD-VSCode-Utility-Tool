@@ -3,9 +3,11 @@ import uniq from "lodash/uniq";
 import {
 	getDescriptorModifierFormatFiles,
 	getFilePathFromModOrHOI4,
+	hoiFilesExpiryToken,
 	listFilesFromModOrHOI4,
 	parseHoi4FileCached,
 } from "./fileloader";
+import { PromiseCache } from "./cache";
 import { getLocalisedTextQuick } from "./localisationIndex";
 import { getFlags } from "./featureflags";
 import { isSymbolNode } from "../hoiformat/schema";
@@ -293,13 +295,46 @@ async function listModifierFormatFiles() {
  * mod's format files. A mod file with the same modifier as the game's wins, because
  * listFilesFromModOrHOI4 lists the mod's copy and the later assignment overwrites. A format file
  * entry changes only the fields it writes, over whatever the modifier would otherwise resolve to.
+ *
+ * The result is shared between callers and must not be modified. It is kept until one of the files
+ * it was read from changes, or the files the settings, the .mod file and the folders name do, so a
+ * previewer opened beside another one parses nothing.
  */
-export async function loadModifierDefinitions(): Promise<{ definitions: ModifierDefinitions; files: string[] }> {
-	const definitions: ModifierDefinitions = {};
+export async function loadModifierDefinitions(): Promise<LoadedModifierDefinitions> {
 	const [definitionFiles, formats] = await Promise.all([
 		listDefinitionDirectoryFiles(),
 		listModifierFormatFiles(),
 	]);
+	const key: ModifierSourcesKey = [definitionFiles, formats.files, formats.folders];
+	return modifierDefinitionsCache.get(JSON.stringify(key));
+}
+
+interface LoadedModifierDefinitions {
+	definitions: ModifierDefinitions;
+	files: string[];
+}
+
+type ModifierSourcesKey = [definitionFiles: string[], formatFiles: string[], formatFolders: string[]];
+
+// The key is the resolved list of what to read, so a changed setting or a file created in a format
+// folder is a different request; the expiry token covers an edit to one of the files. Checked on
+// every get (`nonExpireLife: 0`) because the default would serve the old text for 200 ms after the
+// last read. The folders are in the key only: they are watched, not read.
+const modifierDefinitionsCache = new PromiseCache<LoadedModifierDefinitions>({
+	factory: (key) => readModifierDefinitionFiles(JSON.parse(key) as ModifierSourcesKey),
+	expireWhenChange: (key) => {
+		const [definitionFiles, formatFiles] = JSON.parse(key) as ModifierSourcesKey;
+		return hoiFilesExpiryToken([...definitionFiles, ...formatFiles]);
+	},
+	nonExpireLife: 0,
+	life: 60 * 1000,
+	maxSize: 1,
+});
+
+async function readModifierDefinitionFiles(
+	[definitionFiles, formatFiles, formatFolders]: ModifierSourcesKey,
+): Promise<LoadedModifierDefinitions> {
+	const definitions: ModifierDefinitions = {};
 
 	for (const path of definitionFiles) {
 		try {
@@ -311,7 +346,7 @@ export async function loadModifierDefinitions(): Promise<{ definitions: Modifier
 		}
 	}
 
-	for (const path of formats.files) {
+	for (const path of formatFiles) {
 		try {
 			const node = await parseHoi4FileCached(path);
 			for (const [key, format] of Object.entries(readModifierFormats(node))) {
@@ -323,7 +358,7 @@ export async function loadModifierDefinitions(): Promise<{ definitions: Modifier
 	}
 
 	// Keep failed parses in the dependencies so fixing the file triggers a reload.
-	return { definitions, files: uniq([...definitionFiles, ...formats.files, ...formats.folders]) };
+	return { definitions, files: uniq([...definitionFiles, ...formatFiles, ...formatFolders]) };
 }
 
 export function readModifierDefinitions(node: Node): ModifierDefinitions {

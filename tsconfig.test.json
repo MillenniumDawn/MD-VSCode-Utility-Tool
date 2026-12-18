@@ -21,7 +21,7 @@
 	},
 	"include": [
 		"src/**/*.ts",
-		"i18n/en.ts"
+		"i18n/*.ts"
 	],
 	"exclude": [
 		"src/test/webview"

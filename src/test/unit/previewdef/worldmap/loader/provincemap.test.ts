@@ -149,7 +149,6 @@ async function loadMapWith(
 	const provinceBmp = {
 		width: 2,
 		height: 2,
-		colorByPosition: new Uint32Array(4),
 		provinces: graphs,
 		colorToProvince: Object.fromEntries(graphs.map((g) => [g.color, g])),
 	};
@@ -204,6 +203,12 @@ describe("previewdef/worldmap/loader provincemap adjacency endpoints", () => {
 		assert.strictEqual(edgeTo(result.provinces[0], 2)?.through, undefined);
 		assert.strictEqual(edgeTo(result.provinces[2], 0)?.through, undefined);
 		assert.deepStrictEqual(adjacencyWarnings(warnings), []);
+	});
+
+	it("does not pass on the per-pixel color array", async () => {
+		const { result } = await loadMap([0, 1], []);
+
+		assert.strictEqual("colorByPosition" in result, false);
 	});
 
 	it("resolves endpoints by id when the definition ids skip a number", async () => {
