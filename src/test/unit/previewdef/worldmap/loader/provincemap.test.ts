@@ -11,6 +11,26 @@ import { DefaultMapLoader } from "../../../../../previewdef/worldmap/loader/prov
 import { LoaderSession } from "../../../../../util/loader/loader";
 import { handOver } from "../../../host";
 
+// The lookup assertions build a webview map class. Loading that module (and rxjs with it) the
+// first time used to happen inside the first case's timeout budget; load it once while this file is
+// being loaded instead, outside any test's clock.
+const WebviewWorldMapClass = (() => {
+	const previousWindow = (globalThis as any).window;
+	const previousApi = (globalThis as any).acquireVsCodeApi;
+	try {
+		(globalThis as any).window = { __i18ntable: {} };
+		(globalThis as any).acquireVsCodeApi = () => ({
+			postMessage() {},
+			getState() { return {}; },
+			setState() {},
+		});
+		return require("../../../../../../webviewsrc/worldmap/loader").FEWorldMapClass as typeof import("../../../../../../webviewsrc/worldmap/loader").FEWorldMapClass;
+	} finally {
+		(globalThis as any).window = previousWindow;
+		(globalThis as any).acquireVsCodeApi = previousApi;
+	}
+})();
+
 const defaultMapText = [
 	'definitions = "provinces.txt"',
 	'provinces = "provinces.bmp"',
@@ -442,25 +462,11 @@ describe("previewdef/worldmap/loader province warning sources", () => {
 		warned: Province,
 		unrelated: Province,
 	): void {
-		const previousWindow = (globalThis as any).window;
-		const previousApi = (globalThis as any).acquireVsCodeApi;
-		try {
-			(globalThis as any).window = { __i18ntable: {} };
-			(globalThis as any).acquireVsCodeApi = () => ({
-				postMessage() {},
-				getState() { return {}; },
-				setState() {},
-			});
-			const { FEWorldMapClass } = require("../../../../../../webviewsrc/worldmap/loader") as typeof import("../../../../../../webviewsrc/worldmap/loader");
-			const map = new FEWorldMapClass({ warnings } as any);
-			assert.deepStrictEqual(map.getProvinceWarnings(warned), warnings.map((warning) => warning.text));
-			assert.strictEqual(map.hasProvinceWarnings(warned), true);
-			assert.deepStrictEqual(map.getProvinceWarnings(unrelated), []);
-			assert.strictEqual(map.hasProvinceWarnings(unrelated), false);
-		} finally {
-			(globalThis as any).window = previousWindow;
-			(globalThis as any).acquireVsCodeApi = previousApi;
-		}
+		const map = new WebviewWorldMapClass({ warnings } as any);
+		assert.deepStrictEqual(map.getProvinceWarnings(warned), warnings.map((warning) => warning.text));
+		assert.strictEqual(map.hasProvinceWarnings(warned), true);
+		assert.deepStrictEqual(map.getProvinceWarnings(unrelated), []);
+		assert.strictEqual(map.hasProvinceWarnings(unrelated), false);
 	}
 
 	for (const originalId of [1, NaN, -5]) {
