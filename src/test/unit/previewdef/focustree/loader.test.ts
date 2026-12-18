@@ -1,9 +1,11 @@
 import * as assert from "assert";
 import { mock } from "node:test";
+import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
+import * as guiwindowindex from "../../../../util/guiwindowindex";
 import * as inlay from "../../../../previewdef/focustree/inlay";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
-import { CancellationLike, CancelledError, throwIfCancelled } from "../../../../util/common";
+import { CancellationLike, CancelledError, throwIfCancelled, UserError } from "../../../../util/common";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { FocusTreeLoader } from "../../../../previewdef/focustree/loader";
@@ -62,5 +64,29 @@ describe("previewdef/focustree/loader shared load", () => {
 		const loader = new FocusTreeLoader(file, async () => inlayTree);
 
 		await assert.rejects(loader.load(new LoaderSession(true, () => true)), CancelledError);
+	});
+
+	// A focus file that fails to load is skipped, but one that stopped because the load was
+	// cancelled must not leave a finished tree without that file's focuses.
+	it("rejects a cancelled load when a focus file it depends on stopped at its inlay scan", async () => {
+		handOver({
+			workspace: { getConfiguration: () => ({}) },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }) },
+		});
+		mock.method(guiwindowindex, "listGuiGfxFiles", async () => []);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
+		mock.method(fileloader, "readFileFromModOrHOI4", async () => [Buffer.from(inlayTree)]);
+		mock.method(inlay, "resolveInlayGfxFiles", async (_inlays: unknown, token?: CancellationLike) => {
+			throwIfCancelled(token);
+			return { resolvedFiles: [] };
+		});
+		const loader = new FocusTreeLoader(file, async () => `#!focus:common/national_focus/shared.txt
+focus_tree = {
+	id = main_tree
+	focus = { id = main_focus x = 0 y = 0 }
+}`);
+
+		await assert.rejects(loader.load(new LoaderSession(true, () => true)), (e: unknown) =>
+			e instanceof UserError && /cancelled/.test(e.message));
 	});
 });
