@@ -37,7 +37,6 @@ export interface WorldMapData {
 export interface ProvinceBmp {
 	width: number;
 	height: number;
-	colorByPosition: Uint32Array; // width * height
 	colorToProvince: Record<number, ProvinceGraph>;
 	provinces: ProvinceGraph[];
 }
@@ -45,7 +44,6 @@ export interface ProvinceBmp {
 export interface ProvinceMap {
 	width: number;
 	height: number;
-	colorByPosition: Uint32Array; // width * height
 	provinces: (Province | undefined | null)[]; // count of provinces
 	badProvincesCount: number; // non-negative count of synthetic "bad" provinces (ids -1 .. -N), 0 when none
 	continents: string[];
