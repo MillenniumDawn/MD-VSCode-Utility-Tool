@@ -35,7 +35,6 @@ function walk(node: Node, visit: (node: Node) => void): void {
 function tokensOf(node: Node): (Token | null)[] {
 	return [
 		node.nameToken,
-		node.operatorToken,
 		node.valueStartToken,
 		node.valueEndToken,
 		node.valueAttachmentToken,
@@ -197,14 +196,14 @@ describe("hoiformat/hoiparser", () => {
 					}
 				}
 			});
-			assert.ok(seen > 20, `only ${seen} tokens seen`);
+			// Three per node with a value, four with an attachment, one per bare name.
+			assert.strictEqual(seen, 20);
 		});
 
-		it("mark the name, the operator and both ends of a block", () => {
+		it("mark the name and both ends of a block", () => {
 			const node = (parseHoi4File("ab = { c = 12 }").value as Node[])[0];
 			assert.deepStrictEqual(tokensOf(node), [
 				{ value: "ab", start: 0, end: 2, type: "symbol" },
-				{ value: "=", start: 3, end: 4, type: "operator" },
 				{ value: "{", start: 5, end: 6, type: "operator" },
 				{ value: "}", start: 14, end: 15, type: "operator" },
 				null,
@@ -219,7 +218,7 @@ describe("hoiformat/hoiparser", () => {
 
 		it("are left out when keepTokens is false", () => {
 			walk(parse(source), (node) => {
-				assert.deepStrictEqual(tokensOf(node), [null, null, null, null, null]);
+				assert.deepStrictEqual(tokensOf(node), [null, null, null, null]);
 			});
 		});
 	});
