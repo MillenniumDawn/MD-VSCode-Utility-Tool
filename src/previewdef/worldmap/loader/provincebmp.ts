@@ -88,7 +88,6 @@ async function loadProvincesBmp(
 	return {
 		width,
 		height,
-		colorByPosition,
 		colorToProvince: byColor(provinces),
 		provinces,
 	};

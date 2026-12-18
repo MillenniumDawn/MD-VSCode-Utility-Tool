@@ -815,7 +815,6 @@ describe("previewdef/worldmap/loader provincemap", () => {
 					result: {
 						width: 10,
 						height: 10,
-						colorByPosition: new Uint32Array(100),
 						colorToProvince,
 						provinces: Object.values(colorToProvince),
 					},

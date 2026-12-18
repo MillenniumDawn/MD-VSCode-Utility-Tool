@@ -1,12 +1,50 @@
 import * as assert from 'assert';
+import { mock } from 'node:test';
 import { Point, ProvinceEdgeGraph, WorldMapWarning } from '../../../../../previewdef/worldmap/definitions';
 import {
+    ProvinceBmpLoader,
     concatEdges,
     fillEdges,
     getProvincesByPosition,
     validateProvince,
 } from '../../../../../previewdef/worldmap/loader/provincebmp';
+import * as fileloader from '../../../../../util/fileloader';
 import { localize } from '../../../../../util/i18n';
+import { LoaderSession } from '../../../../../util/loader/loader';
+
+describe('worldmap/provincebmp ProvinceBmpLoader', () => {
+    afterEach(() => {
+        mock.restoreAll();
+    });
+
+    it('returns the province graph and not the per-pixel color array', async () => {
+        // A 256x256 24-bit bitmap, red on the left half and blue on the right.
+        const size = 256;
+        const bytesPerRow = size * 3;
+        const dataOffset = 54;
+        const file = Buffer.alloc(dataOffset + bytesPerRow * size);
+        file.write('BM', 0, 'ascii');
+        file.writeUInt32LE(dataOffset, 10);
+        file.writeUInt32LE(40, 14);
+        file.writeUInt32LE(size, 18);
+        file.writeUInt32LE(size, 22);
+        file.writeUInt16LE(24, 28);
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                file.writeUIntLE(x < size / 2 ? 0x0000ff : 0xff0000, dataOffset + y * bytesPerRow + x * 3, 3);
+            }
+        }
+        mock.method(fileloader, 'readFileFromModOrHOI4', (async () => [file, '/tmp/map/provinces.bmp']) as never);
+        mock.method(fileloader, 'hoiFileExpiryToken', (async () => 'v1') as never);
+
+        const { result } = await new ProvinceBmpLoader('map/provinces.bmp').load(new LoaderSession(true));
+
+        assert.strictEqual(result.width, size);
+        assert.strictEqual(result.height, size);
+        assert.deepStrictEqual(result.provinces.map(p => p.color).sort((a, b) => a - b), [0x0000ff, 0xff0000]);
+        assert.strictEqual('colorByPosition' in result, false);
+    });
+});
 
 describe('worldmap/provincebmp getProvincesByPosition', () => {
     function bitmapWithDistinctColors(count: number) {
