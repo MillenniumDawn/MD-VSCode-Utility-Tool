@@ -6,6 +6,14 @@ interface Run {
 	images: { jobs: number };
 }
 
+// `result` is the launch's result file, which the suite writes its error into before it fails.
+export function launchFailure(phase: string, result: string | undefined, logs: string[]): string {
+	const reason = result === undefined ? undefined : (JSON.parse(result) as { error?: unknown }).error;
+	return typeof reason === "string"
+		? `The ${phase} launch failed: ${reason}`
+		: `The ${phase} editor failed without a reason from the benchmark suite. See ${logs.join(" and ")}.`;
+}
+
 // A second process is not evidence of a cache hit. The index timer counts files sent to the parser.
 export function verifyPair(cold: Run, cached: Run): void {
 	assert.deepEqual(cached.config, cold.config, "Preview settings changed between launches");
