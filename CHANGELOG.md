@@ -1,15 +1,22 @@
 Unreleased
 
   Functionality:
+- [ Focus Tree Previewer ] Focus tree icons now resolve in parallel, so the icon styles arrive sooner. Issue #935.
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
 - [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
 - [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.
 - [ Previews ] Uncompressed DDS pictures decode faster. Issue #944.
 - [ Character Previewer ] Opening a character preview, or refreshing it after a trait file changes, no longer pushes other previews' files out of the cache. Issue #960.
+- [ Focus Tree Previewer ] Editing a large focus tree updates its preview faster. Issue #941.
+- [ Focus Icon Catalog ] Saving several .gfx files or changing settings in quick succession no longer starts a full catalog reload for each change, only one more after the last. Issue #863.
 - [ Focus Icon Catalog ] Ctrl+clicking an icon whose definition can no longer be found now says so and offers to refresh the catalog, instead of doing nothing. Issue #868.
 
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
+- [ Previews ] A file replaced with different content of a different size but the same modified time is now re-read after a restart instead of showing stale data. Issue #880.
+- [ Previews ] When two folders link to the same directory, a directory walk now always picks the same path and warning, whichever one the disk resolves first. Issue #929.
+- [ World Map ] Editing a province now updates the state, strategic region and supply area overlays when the map reloads, instead of leaving them unchanged. Issue #861.
+- [ Previews ] After a preview fails to load a file, for example on a syntax error, refreshing it without an edit, such as by saving, no longer shows the file as it was before the error. Issue #975.
 
 v1.1.53
 
