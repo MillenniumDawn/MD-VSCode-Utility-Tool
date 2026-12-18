@@ -3,9 +3,9 @@ import { host } from './host';
 import { contextContainer } from '../context';
 import { Logger } from './logger';
 import { fnv1a64Hex } from './hash';
-import { readFile, writeFile, mkdirs, getLastModifiedAsync, getConfiguration, uriToFilePathWhenPossible } from './vsccommon';
+import { readFile, writeFile, mkdirs, getFileStampAsync, getConfiguration, uriToFilePathWhenPossible } from './vsccommon';
 import { getParentModUris } from './parentmods';
-import { createTimeSlicer, mapLimit } from './common';
+import { createTimeSlicer, FileStamp, mapLimit } from './common';
 import { pathIdentity } from './nodecommon';
 import { getEffectiveInstallPathUri } from './installpath';
 import { isRecord } from './messageguards';
@@ -17,9 +17,8 @@ interface CacheManifest {
     entries: CacheFileEntry[];
 }
 
-interface CacheFileEntry {
+interface CacheFileEntry extends FileStamp {
     filePath: string;
-    mtime: number;
 }
 
 export interface StalenessResult {
@@ -219,14 +218,17 @@ async function removeSingleDocumentCaches(dir: vscode.Uri): Promise<void> {
     }
 }
 
-export async function saveCacheManifest(indexName: string, filePaths: string[], mtimes: Map<string, number>, version: number, scope?: CacheScope): Promise<void> {
+export async function saveCacheManifest(indexName: string, filePaths: string[], stamps: Map<string, FileStamp>, version: number, scope?: CacheScope): Promise<void> {
     const dir = await ensureCacheDir(scope);
     if (!dir) { return; }
     try {
         const manifest: CacheManifest = {
             version,
             successfulReadsOnly: true,
-            entries: filePaths.map(fp => ({ filePath: fp, mtime: mtimes.get(fp) ?? 0 })),
+            entries: filePaths.map(fp => {
+                const stamp = stamps.get(fp);
+                return { filePath: fp, mtime: stamp?.mtime ?? 0, size: stamp?.size ?? 0 };
+            }),
         };
         const uri = host().Uri.joinPath(dir, `${indexName}.manifest.json`);
         await writeFile(uri, Buffer.from(JSON.stringify(manifest)));
@@ -253,7 +255,9 @@ export async function loadCacheManifest(indexName: string, expectedVersion: numb
 }
 
 function isCacheFileEntry(entry: unknown): entry is CacheFileEntry {
-    return isRecord(entry) && typeof entry.filePath === 'string' && Number.isFinite(entry.mtime);
+    // Manifests written before size joined the manifest fail here, so loading them returns null and
+    // the half is rebuilt cold rather than trusted on mtime alone.
+    return isRecord(entry) && typeof entry.filePath === 'string' && Number.isFinite(entry.mtime) && Number.isFinite(entry.size);
 }
 
 /*
@@ -341,23 +345,23 @@ export async function loadCacheRecords(indexName: string, scope?: CacheScope): P
     return lines;
 }
 
-export async function getFileMtimes(relativePaths: string[], resolveUri: (relativePath: string) => Promise<vscode.Uri | undefined>): Promise<Map<string, number>> {
+export async function getFileStamps(relativePaths: string[], resolveUri: (relativePath: string) => Promise<vscode.Uri | undefined>): Promise<Map<string, FileStamp>> {
     // A worker pool rather than fixed waves: a wave waited for its slowest stat before the next
     // one started, so one slow file idled the other 29 slots.
-    const mtimes = await mapLimit(relativePaths, MTIME_CONCURRENCY, async (relativePath) => {
+    const stamps = await mapLimit(relativePaths, MTIME_CONCURRENCY, async (relativePath) => {
         try {
             const uri = await resolveUri(relativePath);
-            return uri ? await getLastModifiedAsync(uri) : undefined;
+            return uri ? await getFileStampAsync(uri) : undefined;
         } catch {
             // File doesn't exist or is inaccessible
             return undefined;
         }
     });
-    const result = new Map<string, number>();
+    const result = new Map<string, FileStamp>();
     for (let i = 0; i < relativePaths.length; i++) {
-        const mtime = mtimes[i];
-        if (mtime !== undefined) {
-            result.set(relativePaths[i]!, mtime);
+        const stamp = stamps[i];
+        if (stamp !== undefined) {
+            result.set(relativePaths[i]!, stamp);
         }
     }
     return result;
@@ -463,7 +467,7 @@ export class IndexTimer {
     }
 }
 
-export function computeStaleFiles(manifest: CacheManifest, currentMtimes: Map<string, number>): StalenessResult {
+export function computeStaleFiles(manifest: CacheManifest, currentStamps: Map<string, FileStamp>): StalenessResult {
     const cachedPaths = new Set(manifest.entries.map(e => e.filePath));
 
     const stale: string[] = [];
@@ -471,17 +475,17 @@ export function computeStaleFiles(manifest: CacheManifest, currentMtimes: Map<st
     const added: string[] = [];
 
     for (const entry of manifest.entries) {
-        if (!currentMtimes.has(entry.filePath)) {
+        const currentStamp = currentStamps.get(entry.filePath);
+        if (!currentStamp) {
             removed.push(entry.filePath);
-        } else {
-            const currentMtime = currentMtimes.get(entry.filePath)!;
-            if (currentMtime !== entry.mtime) {
-                stale.push(entry.filePath);
-            }
+        } else if (currentStamp.mtime !== entry.mtime || currentStamp.size !== entry.size) {
+            // An edit that keeps both size and mtime (for example a same-length replacement with
+            // preserved timestamps) is still indistinguishable from no change.
+            stale.push(entry.filePath);
         }
     }
 
-    for (const filePath of currentMtimes.keys()) {
+    for (const filePath of currentStamps.keys()) {
         if (!cachedPaths.has(filePath)) {
             added.push(filePath);
         }

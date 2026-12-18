@@ -213,13 +213,14 @@ function mergeRegion<K extends string, T extends { [k in K]: number[] }>(
 
 	let result: T & Region;
 	if (regionsInInput.length > 0) {
-		result = Object.assign(input, mergeRegions(regionsInInput, width));
+		result = { ...input, ...mergeRegions(regionsInInput, width) };
 	} else {
-		result = Object.assign(input, {
+		result = {
+			...input,
 			boundingBox: { x: 0, y: 0, w: 0, h: 0 },
 			centerOfMass: { x: 0, y: 0 },
 			mass: 0,
-		});
+		};
 		if (input[subRegionIdType].length > 0) {
 			onNoRegion();
 		}

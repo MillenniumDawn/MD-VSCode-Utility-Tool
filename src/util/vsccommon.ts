@@ -2,7 +2,7 @@ import type * as vscode from 'vscode';
 import * as path from 'path';
 import { host } from './host';
 import { localize } from './i18n';
-import { UserError, mapLimit } from './common';
+import { UserError, mapLimit, FileStamp } from './common';
 import { pathIdentity } from './nodecommon';
 import { ConfigurationKey } from '../constants';
 import { defaultYmlSuffix, ymlSuffixBySettingName } from './locales';
@@ -48,6 +48,11 @@ export function filePathIdentity(fsPath: string): string {
 
 export async function getLastModifiedAsync(path: vscode.Uri): Promise<number> {
     return (await host().workspace.fs.stat(path)).mtime;
+}
+
+export async function getFileStampAsync(path: vscode.Uri): Promise<FileStamp> {
+    const stat = await host().workspace.fs.stat(path);
+    return { mtime: stat.mtime, size: stat.size };
 }
 
 export async function readDir(dir: vscode.Uri): Promise<string[]> {
