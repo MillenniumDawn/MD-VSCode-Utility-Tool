@@ -65,7 +65,7 @@ describe("util/characterTraits memo", () => {
 			}
 			return listing;
 		});
-		mock.method(fileloader, "parseAndResolveHoi4FileCached", async (path: string) => {
+		mock.method(fileloader, "parseHoi4FileUncached", async (path: string) => {
 			parsed.push(path);
 			const content = contents.get(path);
 			if (content === undefined) {

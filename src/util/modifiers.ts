@@ -5,7 +5,7 @@ import {
 	getFilePathFromModOrHOI4,
 	hoiFilesExpiryToken,
 	listFilesFromModOrHOI4,
-	parseHoi4FileCached,
+	parseHoi4FileUncached,
 } from "./fileloader";
 import { PromiseCache } from "./cache";
 import { getLocalisedTextQuick } from "./localisationIndex";
@@ -298,7 +298,8 @@ async function listModifierFormatFiles() {
  *
  * The result is shared between callers and must not be modified. It is kept until one of the files
  * it was read from changes, or the files the settings, the .mod file and the folders name do, so a
- * previewer opened beside another one parses nothing.
+ * previewer opened beside another one parses nothing. A rebuild parses the files without the shared
+ * parse cache, which would otherwise lose what other previews had cached to trees nothing reads again.
  */
 export async function loadModifierDefinitions(): Promise<LoadedModifierDefinitions> {
 	const [definitionFiles, formats] = await Promise.all([
@@ -338,7 +339,7 @@ async function readModifierDefinitionFiles(
 
 	for (const path of definitionFiles) {
 		try {
-			const node = await parseHoi4FileCached(path);
+			const node = await parseHoi4FileUncached(path);
 			Object.assign(definitions, readModifierDefinitions(node));
 		} catch (e) {
 			// One unparseable file must not cost the preview every other definition.
@@ -348,7 +349,7 @@ async function readModifierDefinitionFiles(
 
 	for (const path of formatFiles) {
 		try {
-			const node = await parseHoi4FileCached(path);
+			const node = await parseHoi4FileUncached(path);
 			for (const [key, format] of Object.entries(readModifierFormats(node))) {
 				definitions[key] = { ...resolveDefinition(key, definitions), ...format };
 			}

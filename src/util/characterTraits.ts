@@ -3,7 +3,7 @@ import {
 	getDescriptorCharacterTraitStructuralKeys,
 	hoiFilesExpiryToken,
 	listFilesFromModOrHOI4,
-	parseAndResolveHoi4FileCached,
+	parseHoi4FileUncached,
 } from "./fileloader";
 import { childNodes, readModifierPairsFromNode, readScalar } from "../hoiformat/rawblock";
 import { ModifierPair } from "../previewdef/sharedpayload";
@@ -181,14 +181,15 @@ export interface CharacterTraitsResult {
  * game ships wins, because listFilesFromModOrHOI4 lists the mod's copy and the later assignment
  * overwrites.
  *
- * Read through parseAndResolveHoi4FileCached rather than the plain one: Millennium Dawn writes
- * `@tier1 = 5` at the top of its advisor trait files and `command_cap_increase = @tier1` inside
- * them, and without the resolving pass the card shows the reader `@tier1` instead of the number.
+ * Read with the resolving pass: Millennium Dawn writes `@tier1 = 5` at the top of its advisor trait
+ * files and `command_cap_increase = @tier1` inside them, and without it the card shows the reader
+ * `@tier1` instead of the number.
  *
  * The result is shared between callers and must not be modified. It is kept until a trait file
- * changes, or the files listed or the mod's structural keys do. Without that, the roughly eighty
- * trait files of a big mod run through the parse cache in the same order on every load, and a cache
- * of sixty-four entries misses every one of them and pushes out what other previews had cached.
+ * changes, or the files listed or the mod's structural keys do. A rebuild parses every trait file
+ * again, but not through the shared parse cache: the roughly eighty trait files of a big mod would
+ * miss all sixty-four of its entries and push out what other previews had cached, for trees nothing
+ * reads once the result is built.
  */
 export async function loadCharacterTraits(): Promise<CharacterTraitsResult> {
 	// The structural keys and the listing go into the cache key rather than the expiry token: a
@@ -256,7 +257,7 @@ async function readCharacterTraits([extraKeys, files]: TraitsCacheKey): Promise<
 	// should bring the preview back for.
 	for (const { path, source } of files) {
 		try {
-			const node = await parseAndResolveHoi4FileCached(path);
+			const node = await parseHoi4FileUncached(path, { resolve: true });
 			Object.assign(result, readTraitFile(node, source, path, extraStructuralKeys));
 		} catch (e) {
 			// One unparseable file must not cost the preview every other trait.
