@@ -80,13 +80,29 @@ export function activate(context: vscode.ExtensionContext) {
 	}
 	const heartbeat = setInterval(tick, 10);
 	const start = performance.now();
-	const utilities = require("./utilities") as typeof import("../../../extension");
-	const loaded = performance.now();
-	utilities.activate(context);
-	const activated = performance.now();
-	const activation = { loadMs: loaded - start, registerMs: activated - loaded, before, after: memory() };
+	let loaded = start;
+	let activated = start;
+	let activation: { loadMs: number; registerMs: number; before: ReturnType<typeof memory>; after: ReturnType<typeof memory> } | undefined;
+	let activationError: unknown;
+	try {
+		const utilities = require("./utilities") as typeof import("../../../extension");
+		loaded = performance.now();
+		utilities.activate(context);
+		activated = performance.now();
+		activation = { loadMs: loaded - start, registerMs: activated - loaded, before, after: memory() };
+	} catch (error) {
+		activationError = error;
+		clearInterval(heartbeat);
+		console.error("Startup probe activation failed:", error);
+	}
 	return async (uri: vscode.Uri) => {
 		try {
+			if (activationError !== undefined) {
+				throw activationError;
+			}
+			if (activation === undefined) {
+				throw new Error("Startup probe activation produced no measurements");
+			}
 			await new Promise(resolve => setTimeout(resolve, 1000));
 			tick();
 			const idle = { maxGapMs, ...memory() };

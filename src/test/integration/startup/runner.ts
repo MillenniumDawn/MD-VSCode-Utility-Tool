@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import webpack from "webpack";
+import { failedLaunchReason, startupLaunchArgs } from "./launch";
 import { verifyPair } from "./verify";
 
 // Only the benchmark build observes the editor calls and worker messages.
@@ -65,18 +66,22 @@ export async function benchmarkStartup(version: string, root: string, focusFile:
 	}));
 	async function launch(phase: string) {
 		const result = path.join(directory, `${phase}.json`);
-		const log = fs.createWriteStream(path.join(directory, `${phase}.log`));
-		console.log(`${phase} editor log: ${log.path}`);
+		const logPath = path.join(directory, `${phase}.log`);
+		const log = fs.createWriteStream(logPath);
+		console.log(`${phase} editor log: ${logPath}`);
 		try {
 			await runTests({
 				version, stdout: log, stderr: log,
 				extensionDevelopmentPath: extension,
 				extensionTestsPath: path.join(__dirname, "suite"),
-				launchArgs: [workspace, "--disable-extensions", "--new-window", `--user-data-dir=${profile}`, `--extensions-dir=${directory}/extensions`],
+				launchArgs: startupLaunchArgs(workspace, profile, directory),
 				extensionTestsEnv: {
 					MD_BENCH_INPUTS: JSON.stringify(inputs), MD_BENCH_RESULT: result, MD_BENCH_PHASE: phase,
 				},
 			});
+		} catch (cause) {
+			const reason = failedLaunchReason(result) ?? (cause instanceof Error ? cause.message : String(cause));
+			throw new Error(`${phase} launch failed: ${reason}\nSee ${logPath}`, { cause });
 		} finally {
 			log.end();
 		}
