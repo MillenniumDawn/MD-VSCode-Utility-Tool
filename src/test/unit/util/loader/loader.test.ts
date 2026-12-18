@@ -61,3 +61,19 @@ describe("util/loader/FolderLoader script files", () => {
 		assert.ok(checked.every(file => file.toLowerCase().endsWith(".txt")));
 	});
 });
+
+describe("util/loader/LoaderSession cancellation", () => {
+	it("reports the cancelled callback's answer, on a child session too", () => {
+		let cancelled = false;
+		const session = new LoaderSession(false, () => cancelled);
+		const child = session.forChild();
+
+		assert.deepStrictEqual([session.isCancellationRequested, child.isCancellationRequested], [false, false]);
+		cancelled = true;
+		assert.deepStrictEqual([session.isCancellationRequested, child.isCancellationRequested], [true, true]);
+	});
+
+	it("is never cancelled when it was given no callback", () => {
+		assert.strictEqual(new LoaderSession(true).isCancellationRequested, false);
+	});
+});

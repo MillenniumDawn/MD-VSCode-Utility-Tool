@@ -95,8 +95,13 @@ export class LoaderSession {
 		return clone;
 	}
 
+	/** Lets a session stand where work polls a `CancellationLike`. */
+	public get isCancellationRequested(): boolean {
+		return this.cancelled?.call(this) ?? false;
+	}
+
 	public throwIfCancelled(): void {
-		if (this.cancelled?.call(this)) {
+		if (this.isCancellationRequested) {
 			throw new UserError("Load session cancelled.");
 		}
 	}
