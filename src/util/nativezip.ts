@@ -59,6 +59,8 @@ interface ZipEntryInfo {
 	name: string;
 	/** Name-based, like adm-zip's: a trailing `/` or `\`. Nothing reads the MS-DOS attribute bit. */
 	isDirectory: boolean;
+	/** Uncompressed bytes from the same directory record, so no entry needs another read. */
+	size: number;
 }
 
 export interface ZipIndex {
@@ -516,7 +518,7 @@ function readCentralDirectory(
 		);
 
 		onEntry(
-			{ name, isDirectory: isDirectoryName(name) },
+			{ name, isDirectory: isDirectoryName(name), size: sizes.uncompressedSize },
 			{
 				flags: centralDirectory.readUInt16LE(cursor + 8),
 				compressionMethod: centralDirectory.readUInt16LE(cursor + 10),
