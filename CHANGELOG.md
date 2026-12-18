@@ -3,7 +3,12 @@ Unreleased
   Functionality:
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
 - [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
+- [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.
+- [ Previews ] Uncompressed DDS pictures decode faster. Issue #944.
 - [ Character Previewer ] Opening a character preview, or refreshing it after a trait file changes, no longer pushes other previews' files out of the cache. Issue #960.
+
+  Bugfixes:
+- [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
 
 v1.1.53
 

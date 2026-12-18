@@ -1,4 +1,4 @@
-import { WorldMapData, ProvinceMap } from "../definitions";
+import { WorldMapData } from "../definitions";
 import { CountriesLoader } from "./countries";
 import { Loader, LoadResult, mergeInLoadResult } from "./common";
 import { StatesLoader } from "./states";
@@ -137,8 +137,6 @@ export class WorldMapLoader extends Loader<WorldMapData> {
 			supplyNodesCount: supplyNodes.result.supplyNodes.length,
 			warnings,
 		};
-
-		delete (worldMap as unknown as Partial<ProvinceMap>)["colorByPosition"];
 
 		const dependencies = mergeInLoadResult(subLoaderResults, "dependencies");
 		debug("World map dependencies", dependencies);

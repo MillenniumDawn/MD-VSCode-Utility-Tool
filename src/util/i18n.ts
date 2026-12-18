@@ -29,6 +29,26 @@ export function loadI18n(
 		{};
 }
 
+// A locale with no bundled table (an unsupported language, or a regional one like ko-kr whose base
+// table loads next) is not a failure and logs nothing. Only a table that is listed and throws is.
+export function findTable(
+	locale: string,
+	available: readonly string[],
+	load: (key: string) => { default: unknown },
+	report: (cause: unknown) => void = error,
+): Record<string, string> | undefined {
+	const key = "./" + locale + ".ts";
+	if (!available.includes(key)) {
+		return undefined;
+	}
+	try {
+		return load(key).default as Record<string, string>;
+	} catch (e) {
+		report(e);
+		return undefined;
+	}
+}
+
 function tryLoadTable(locale: string): Record<string, string> | undefined {
 	try {
 		// require.context is a webpack-only API. The build step replaces this call, but plain
@@ -40,13 +60,10 @@ function tryLoadTable(locale: string): Record<string, string> | undefined {
 					directory: string,
 					recursive: boolean,
 					regex: RegExp,
-				): (request: string) => { default: unknown };
+				): ((request: string) => { default: unknown }) & { keys(): string[] };
 			}
 		).context("../../i18n", false, /\/(?!template)[\w-]*\.ts$/);
-		return requireContext("./" + locale + ".ts").default as Record<
-			string,
-			string
-		>;
+		return findTable(locale, requireContext.keys(), requireContext);
 	} catch (e) {
 		error(e);
 	}
