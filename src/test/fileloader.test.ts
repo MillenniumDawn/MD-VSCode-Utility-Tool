@@ -189,9 +189,10 @@ describe("util/fileloader DlcZip", function () {
 	function makeIndex(files: [string, string][]) {
 		const data = new Map(files);
 		return {
-			entries: files.map(([name]) => ({
+			entries: files.map(([name, content]) => ({
 				name,
 				isDirectory: name.endsWith("/") || name.endsWith("\\"),
+				size: Buffer.byteLength(content),
 			})),
 			readEntry: async (name: string) => {
 				const content = data.get(name);
@@ -225,7 +226,7 @@ describe("util/fileloader DlcZip", function () {
 	it("hands each read to the index source and retains no buffer of its own", async function () {
 		let reads = 0;
 		const dlcZip = new DlcZip({
-			entries: [{ name: "a/b.dds", isDirectory: false }],
+			entries: [{ name: "a/b.dds", isDirectory: false, size: 7 }],
 			readEntry: async (name: string) => {
 				reads++;
 				return name === "a/b.dds" ? Buffer.from("payload") : null;
@@ -243,8 +244,8 @@ describe("util/fileloader DlcZip", function () {
 	it("builds its listing index without reading any entry data", function () {
 		const dlcZip = new DlcZip({
 			entries: [
-				{ name: "gfx/interface/foo.dds", isDirectory: false },
-				{ name: "gfx/interface/", isDirectory: true },
+				{ name: "gfx/interface/foo.dds", isDirectory: false, size: 3 },
+				{ name: "gfx/interface/", isDirectory: true, size: 0 },
 			],
 			readEntry: () => {
 				throw new Error("the index must not read entry data");
@@ -986,7 +987,7 @@ describe("util/fileloader listFileEntriesFromModOrHOI4", function () {
 			["shared.gfx", "sub/modonly.gfx"],
 		);
 		const shared = entries.find((e) => e.relativePath === "shared.gfx")!;
-		assert.strictEqual(shared.mtime, when.getTime());
+		assert.strictEqual(shared.stamp!.mtime, when.getTime());
 		assert.strictEqual(shared.uri.scheme, "file");
 		// The real path, so whoever reads it next goes straight to disk.
 		assert.strictEqual(
@@ -1025,7 +1026,7 @@ describe("util/fileloader listFileEntriesFromModOrHOI4", function () {
 			entries.map((e) => e.relativePath).sort(),
 			["shared.gfx", "vanilla.gfx"],
 		);
-		assert.ok(entries.every((e) => e.mtime === undefined));
+		assert.ok(entries.every((e) => e.stamp === undefined));
 	});
 
 	it("lists only the top level when not asked to recurse", async function () {
