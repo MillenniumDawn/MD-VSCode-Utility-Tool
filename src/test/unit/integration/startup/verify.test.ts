@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { verifyPair } from "../../../integration/startup/verify";
+import { launchFailure, verifyPair } from "../../../integration/startup/verify";
 
 describe("startup benchmark", () => {
 	function sample(parsed: number) {
@@ -29,5 +29,21 @@ describe("startup benchmark", () => {
 		assert.throws(() => verifyPair(sample(2), changed), /gfxIndex files from cache/);
 		assert.throws(() => verifyPair(sample(2), { ...sample(0), config: {} }), /settings changed/);
 		assert.throws(() => verifyPair(sample(2), { ...sample(0), images: { jobs: 0 } }), /image workloads/);
+	});
+
+	describe("a failed launch", () => {
+		const logs = ["/out/cached.log", "/out/profile/logs"];
+		for (const [name, result, expected] of [
+			["quotes the error the suite wrote", JSON.stringify({ phase: "cached", error: "Error: Expected startup without a restored preview" }),
+				"The cached launch failed: Error: Expected startup without a restored preview"],
+			["points at the logs when the suite wrote nothing", undefined,
+				"The cached editor failed without a reason from the benchmark suite. See /out/cached.log and /out/profile/logs."],
+			["points at the logs when the result holds no error", JSON.stringify({ phase: "cached", iconStylesMs: 1 }),
+				"The cached editor failed without a reason from the benchmark suite. See /out/cached.log and /out/profile/logs."],
+		] as const) {
+			it(name, () => {
+				assert.equal(launchFailure("cached", result, logs), expected);
+			});
+		}
 	});
 });

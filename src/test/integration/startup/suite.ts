@@ -4,7 +4,18 @@ import * as vscode from "vscode";
 import { waitFor } from "../../waitfor";
 import type { activate } from "./probe";
 
+// The runner only sees exit code 1, so the result file carries the reason to it.
 export async function run(): Promise<void> {
+	try {
+		await measure();
+	} catch (error) {
+		const reason = error instanceof Error ? error.stack ?? error.message : String(error);
+		fs.writeFileSync(process.env.MD_BENCH_RESULT!, JSON.stringify({ phase: process.env.MD_BENCH_PHASE, error: reason }, null, 2));
+		throw error;
+	}
+}
+
+async function measure(): Promise<void> {
 	const extension = vscode.extensions.getExtension<ReturnType<typeof activate>>("MilleniumDawnModTeam.hearts-of-iron-iv-utilities-2026");
 	assert.ok(extension);
 	await waitFor(() => extension.isActive, { timeout: 30000, message: "No automatic activation" });

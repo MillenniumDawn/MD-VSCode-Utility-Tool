@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import webpack from "webpack";
-import { verifyPair } from "./verify";
+import { launchFailure, verifyPair } from "./verify";
 
 // Only the benchmark build observes the editor calls and worker messages.
 async function buildProbe(root: string, extension: string): Promise<void> {
@@ -65,18 +65,23 @@ export async function benchmarkStartup(version: string, root: string, focusFile:
 	}));
 	async function launch(phase: string) {
 		const result = path.join(directory, `${phase}.json`);
-		const log = fs.createWriteStream(path.join(directory, `${phase}.log`));
-		console.log(`${phase} editor log: ${log.path}`);
+		const logPath = path.join(directory, `${phase}.log`);
+		const log = fs.createWriteStream(logPath);
+		console.log(`${phase} editor log: ${logPath}`);
 		try {
 			await runTests({
 				version, stdout: log, stderr: log,
 				extensionDevelopmentPath: extension,
 				extensionTestsPath: path.join(__dirname, "suite"),
-				launchArgs: [workspace, "--disable-extensions", "--new-window", `--user-data-dir=${profile}`, `--extensions-dir=${directory}/extensions`],
+				// Under xvfb-run on a Wayland desktop, Electron would otherwise open on the real session.
+				launchArgs: [workspace, "--ozone-platform=x11", "--disable-extensions", "--new-window", `--user-data-dir=${profile}`, `--extensions-dir=${directory}/extensions`],
 				extensionTestsEnv: {
 					MD_BENCH_INPUTS: JSON.stringify(inputs), MD_BENCH_RESULT: result, MD_BENCH_PHASE: phase,
 				},
 			});
+		} catch (error) {
+			const written = fs.existsSync(result) ? fs.readFileSync(result, "utf8") : undefined;
+			throw new Error(launchFailure(phase, written, [logPath, path.join(profile, "logs")]), { cause: error });
 		} finally {
 			log.end();
 		}
