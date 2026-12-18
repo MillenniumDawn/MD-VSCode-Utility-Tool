@@ -1,6 +1,7 @@
 Unreleased
 
   Functionality:
+- [ Focus Tree Previewer ] Editing a large focus tree now updates a little faster because the tree fingerprints are computed once per edit instead of twice. Issue #941.
 - [ Previews ] Opening a large file in a preview uses less memory. Issue #946.
 - [ Character Previewer ] Refreshing a character preview no longer re-reads every trait and modifier file, and no longer pushes other previews' files out of the cache. An edited trait file still shows on the next refresh. Issue #936.
 - [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.

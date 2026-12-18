@@ -494,9 +494,17 @@ export function importedPseudoTreesToShow(ownTrees: FocusTree[], imported: Focus
  * of their own. A file of only shared or joint focuses keeps its pseudo-trees, or it would show
  * nothing. The loader result keeps every tree, because other files merge from its pseudo-trees.
  */
+const displayTreesCache = new WeakMap<FocusTree[], FocusTree[]>();
+
 export function focusTreesToDisplay(trees: FocusTree[]): FocusTree[] {
+	const cached = displayTreesCache.get(trees);
+	if (cached !== undefined) {
+		return cached;
+	}
 	const ownTrees = trees.filter((tree) => !tree.isSharedFocues);
-	return ownTrees.length > 0 ? ownTrees : trees;
+	const display = ownTrees.length > 0 ? ownTrees : trees;
+	displayTreesCache.set(trees, display);
+	return display;
 }
 
 function getJointFocusTreeId(filePath: string): string {
