@@ -28,7 +28,7 @@ import { deferred, settle as waitForAsyncTasks } from "./unit/async";
 type ListedEntry = {
 	relativePath: string;
 	uri: unknown;
-	mtime: number | undefined;
+	stamp: { mtime: number; size: number } | undefined;
 };
 
 type SourceOptions = {
@@ -68,7 +68,7 @@ function toEntries(names: string[]): ListedEntry[] {
 	return names.map((relativePath) => ({
 		relativePath,
 		uri: undefined,
-		mtime: 1,
+		stamp: { mtime: 1, size: 1 },
 	}));
 }
 

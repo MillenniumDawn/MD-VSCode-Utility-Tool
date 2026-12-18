@@ -101,7 +101,9 @@ in Millennium Dawn. The second launch must reuse both workspace indexes without 
 Cold means an empty extension cache, not an empty OS file cache.
 
 `cold.json` and `cached.json` record both revisions, settings, index timers and memory in bytes.
-The matching `.log` files hold editor output. Activation measures loading the Utilities bundle
+A launch that fails writes its error there instead, and the runner prints it. The matching `.log`
+files hold editor output. The editor runs with `--ozone-platform=x11`, so on a Wayland desktop it
+stays on the `xvfb-run` display. Activation measures loading the Utilities bundle
 and registering it, not launching VS Code or searching for the workspace files. `idle.maxGapMs`
 is the longest gap between 10 ms heartbeat samples from activation through a second with no
 preview. `preview.maxGapMs` covers the preview request through posting the icon styles. Both

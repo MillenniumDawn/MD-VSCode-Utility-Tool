@@ -28,20 +28,20 @@ function uri(fsPath: string): vscode.Uri {
 
 /** A file the listing found but could not date, as the web build and remote installs report them. */
 function undated(relativePath: string, foundAt: string): ModOrHoi4FileEntry {
-	return { relativePath, uri: uri(foundAt), mtime: undefined };
+	return { relativePath, uri: uri(foundAt), stamp: undefined };
 }
 
 function uriless(relativePath: string): ModOrHoi4FileEntry {
 	return {
 		relativePath,
 		uri: undefined as unknown as vscode.Uri,
-		mtime: undefined,
+		stamp: undefined,
 	};
 }
 
 // A stat that really answers, so "the file is gone" is the filesystem's refusal rather than a mock
-// throwing: workspace.fs.stat rejects for a path that is not there, and getFileMtimes reads that as
-// no mtime at all.
+// throwing: workspace.fs.stat rejects for a path that is not there, and getFileStamps reads that as
+// no stamp at all.
 function handOverRealStats(): void {
 	handOver({
 		workspace: {
@@ -105,10 +105,12 @@ describe("util/indexListing listIndexFiles", function () {
 				},
 			});
 
-			// The same mtime for one call fewer: the stat is still needed, the resolve is not.
-			assert.strictEqual(resolveCalls, 0, "the listed URI is enough to stat");
-			assert.strictEqual(listing.mtimes.get("common/shared.txt"), parentMtime);
-			assert.notStrictEqual(parentMtime, workspaceMtime, "the two copies are distinguishable");
+					assert.strictEqual(resolveCalls, 0, "the listed URI is enough to stat");
+					assert.deepStrictEqual(listing.stamps.get("common/shared.txt"), {
+						mtime: parentMtime,
+						size: Buffer.byteLength(parentFile),
+					});
+					assert.notStrictEqual(parentMtime, workspaceMtime, "the two copies are distinguishable");
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 		}
@@ -133,9 +135,9 @@ describe("util/indexListing listIndexFiles", function () {
 
 			const listing = await listIndexFiles({ roots: ["common"], options: {} });
 
-			// computeStaleFiles reads an absent mtime as a file that is gone; zero would keep it.
+			// computeStaleFiles reads an absent stamp as a file that is gone; zero would keep it.
 			assert.strictEqual(resolveCalls, 0);
-			assert.strictEqual(listing.mtimes.has("common/gone.txt"), false);
+			assert.strictEqual(listing.stamps.has("common/gone.txt"), false);
 			assert.ok(listing.filePaths.includes("common/gone.txt"), "the manifest still records it");
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
@@ -181,11 +183,14 @@ describe("util/indexListing listIndexFiles", function () {
 				assert.strictEqual(options.hoi4, false);
 				assert.deepStrictEqual(options.parentModUris, parentModUris);
 			}
-			assert.strictEqual(
-				listing.mtimes.get("common/undated.txt"),
-				(await fs.stat(file)).mtimeMs,
+			assert.deepStrictEqual(
+				listing.stamps.get("common/undated.txt"),
+				{
+					mtime: (await fs.stat(file)).mtimeMs,
+					size: (await fs.stat(file)).size,
+				},
 			);
-			assert.strictEqual(listing.mtimes.has("common/gone.txt"), false);
+			assert.strictEqual(listing.stamps.has("common/gone.txt"), false);
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 		}

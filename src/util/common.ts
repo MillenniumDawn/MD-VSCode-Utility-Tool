@@ -11,6 +11,15 @@ export interface NumberPosition {
 	y: number;
 }
 
+/**
+ * What a listing can say about a file without reading it. Staleness compares both numbers: an edit
+ * that leaves size and mtime unchanged stays undetectable until the cache is rebuilt.
+ */
+export interface FileStamp {
+	mtime: number;
+	size: number;
+}
+
 export interface Warning<T> {
 	text: string;
 	source: T;
