@@ -31,6 +31,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 	const clipboard: string[] = [];
 	const statusMessages: string[] = [];
 	const opened: { document: unknown; options: any }[] = [];
+	const warnings: { message: string; actions: string[] }[] = [];
+	let warningChoice: string | undefined;
 	let loads: number;
 	let failLoad: Error | undefined;
 	let failCopy: Error | undefined;
@@ -42,6 +44,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		clipboard.length = 0;
 		statusMessages.length = 0;
 		opened.length = 0;
+		warnings.length = 0;
+		warningChoice = undefined;
 		loads = 0;
 		failLoad = undefined;
 		failCopy = undefined;
@@ -58,6 +62,10 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 				createOutputChannel: (() => ({ appendLine: () => undefined, dispose: () => undefined })) as any,
 				setStatusBarMessage: ((text: string) => { statusMessages.push(text); return { dispose: () => undefined }; }) as any,
 				showTextDocument: (async (document: unknown, options: unknown) => { opened.push({ document, options }); }) as any,
+				showWarningMessage: (async (message: string, ...actions: string[]) => {
+					warnings.push({ message, actions });
+					return warningChoice;
+				}) as any,
 			},
 			workspace: { getConfiguration: (() => ({})) as any, openTextDocument: (async (uri: unknown) => ({ uri, positionAt: (offset: number) => offset })) as any },
 			Range: class { constructor(readonly start: unknown, readonly end: unknown) {} } as any,
@@ -271,6 +279,45 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		assert.deepStrictEqual((opened[0].document as any).uri, { path: "interface/goals.gfx" });
 		assert.strictEqual(opened[0].options.selection.start, 10);
 		assert.strictEqual(opened[0].options.selection.end, 20);
+		assert.deepStrictEqual(warnings, []);
+	});
+
+	describe("a definition that cannot be opened", () => {
+		// The reload is not awaited by the catalog; let the mocked load finish and post.
+		const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+		it("says so for a name that is no longer in the catalog, and refreshes when asked", async () => {
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			warningChoice = "Refresh";
+			await catalog.onMessage({ command: "openDefinition", name: "GFX_goal_gone" });
+			await settle();
+			assert.deepStrictEqual(warnings, [{ message: "GFX_goal_gone is no longer in the catalog. The catalog may be out of date.", actions: ["Refresh"] }]);
+			assert.deepStrictEqual(opened, []);
+			assert.strictEqual(loads, 2);
+			assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
+		});
+
+		it("says so for a .gfx file that cannot be found, and refreshes when asked", async () => {
+			(fileloader.getFilePathFromModOrHOI4 as any).mock.mockImplementation(async () => undefined);
+			await catalog.onMessage({ command: "ready" });
+			posts.length = 0;
+			warningChoice = "Refresh";
+			await catalog.onMessage({ command: "openDefinition", name: "GFX_goal_a" });
+			await settle();
+			assert.deepStrictEqual(warnings, [{ message: "Cannot find interface/goals.gfx, which defines GFX_goal_a. The catalog may be out of date.", actions: ["Refresh"] }]);
+			assert.deepStrictEqual(opened, []);
+			assert.strictEqual(loads, 2);
+			assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
+		});
+
+		it("leaves the catalog as it is when the message is dismissed", async () => {
+			await catalog.onMessage({ command: "ready" });
+			await catalog.onMessage({ command: "openDefinition", name: "GFX_goal_gone" });
+			await settle();
+			assert.strictEqual(warnings.length, 1);
+			assert.strictEqual(loads, 1);
+		});
 	});
 
 	it("tells the page when the icons cannot be loaded", async () => {

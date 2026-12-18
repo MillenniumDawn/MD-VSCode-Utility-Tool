@@ -6,6 +6,7 @@ Unreleased
 - [ World Map ] An open world map uses much less memory once it has loaded. Issue #934.
 - [ Previews ] Uncompressed DDS pictures decode faster. Issue #944.
 - [ Character Previewer ] Opening a character preview, or refreshing it after a trait file changes, no longer pushes other previews' files out of the cache. Issue #960.
+- [ Focus Icon Catalog ] Ctrl+clicking an icon whose definition can no longer be found now says so and offers to refresh the catalog, instead of doing nothing. Issue #868.
 
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.

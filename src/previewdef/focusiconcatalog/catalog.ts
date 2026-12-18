@@ -212,10 +212,12 @@ export class FocusIconCatalog {
 	private async openDefinition(name: string): Promise<void> {
 		const icon = this.byName.get(name);
 		if (icon === undefined) {
+			await this.offerRefresh(localize("focusiconcatalog.unknownicon", "{0} is no longer in the catalog. The catalog may be out of date.", name));
 			return;
 		}
 		const uri = await getFilePathFromModOrHOI4(icon.gfxFile);
 		if (uri === undefined) {
+			await this.offerRefresh(localize("focusiconcatalog.gfxmissing", "Cannot find {0}, which defines {1}. The catalog may be out of date.", icon.gfxFile, name));
 			return;
 		}
 		const document = await host().workspace.openTextDocument(uri);
@@ -223,6 +225,13 @@ export class FocusIconCatalog {
 			? new (host().Range)(document.positionAt(icon.start), document.positionAt(icon.end))
 			: undefined;
 		await host().window.showTextDocument(document, { selection, viewColumn: host().ViewColumn.Beside, preview: true });
+	}
+
+	private async offerRefresh(message: string): Promise<void> {
+		const refresh = localize("common.topbar.refresh.title", "Refresh");
+		if (await host().window.showWarningMessage(message, refresh) === refresh) {
+			this.refresh();
+		}
 	}
 
 	public dispose(): void {
