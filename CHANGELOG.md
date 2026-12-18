@@ -11,6 +11,7 @@ v1.1.54
 
   Bugfixes:
 - [ Localisation ] The extension no longer writes an error to its output when the editor's language has no translation of its own, such as Korean with a region. A translation that is broken still does. Issue #869.
+- [ Previews ] A file replaced with different content of a different size but the same modified time is now re-read after a restart instead of showing stale data. Issue #880.
 
 v1.1.53
 
