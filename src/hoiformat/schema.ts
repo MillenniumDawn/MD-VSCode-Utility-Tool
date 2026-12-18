@@ -27,7 +27,6 @@ export interface DetailValue<T> extends TokenObject {
 	_attachment: string | undefined;
 	_attachmentToken: Token | undefined;
 	_operator: string | undefined;
-	_operatorToken: Token | undefined;
 	_startToken: Token | undefined;
 	_endToken: Token | undefined;
 	_value: T;
@@ -354,7 +353,6 @@ function convertDetailValue(
 		_attachment: node.valueAttachment?.name,
 		_attachmentToken: node.valueAttachmentToken ?? undefined,
 		_operator: node.operator ?? undefined,
-		_operatorToken: node.operatorToken ?? undefined,
 		_startToken: node.valueStartToken ?? undefined,
 		_endToken: node.valueEndToken ?? undefined,
 		_token: node.nameToken ?? undefined,
