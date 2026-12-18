@@ -8,7 +8,7 @@ import { stubVscode, restoreVscodeStubs } from './_vscode_stub';
 // The fileloader is patched in place because that is the seam the index reads through; the stub
 // `vscode.env` has no language, so the preview language is pinned to English.
 
-type ListedEntry = { relativePath: string; uri: unknown; mtime: number | undefined };
+type ListedEntry = { relativePath: string; uri: unknown; stamp: { mtime: number; size: number } | undefined };
 
 type FileloaderModule = {
     listFileEntriesFromModOrHOI4: (relativePath: string, options?: unknown) => Promise<ListedEntry[]>;
@@ -38,7 +38,7 @@ export function stubLocalisation(entries: Record<string, string>): void {
         listFileEntriesFromModOrHOI4: fileloader.listFileEntriesFromModOrHOI4,
         readFileFromModOrHOI4: fileloader.readFileFromModOrHOI4,
     };
-    fileloader.listFileEntriesFromModOrHOI4 = async () => [{ relativePath: 'test_l_english.yml', uri: undefined, mtime: 1 }];
+    fileloader.listFileEntriesFromModOrHOI4 = async () => [{ relativePath: 'test_l_english.yml', uri: undefined, stamp: { mtime: 1, size: 1 } }];
     fileloader.readFileFromModOrHOI4 = async () => [Buffer.from(yml), {}];
 }
 

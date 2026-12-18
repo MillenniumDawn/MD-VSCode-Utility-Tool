@@ -39,7 +39,7 @@ describe("util/sharedFocusIndex", () => {
 		assert.strictEqual(await findFileByFocusKey("nonexistent_key_123"), undefined);
 	});
 
-	// The web build and a remote install path both list without mtimes. The build has to fall back
+	// The web build and a remote install path both list without stamps. The build has to fall back
 	// to resolving and stat'ing each file, which is what it used to do for every file it listed.
 	it("still dates its files the old way when the listing cannot", async () => {
 		const resolved: string[] = [];
@@ -47,7 +47,7 @@ describe("util/sharedFocusIndex", () => {
 			resolved.push(relativePath);
 			return undefined;
 		});
-		world.list = () => listed(["shared.txt"]).map((entry) => ({ ...entry, mtime: undefined }));
+		world.list = () => listed(["shared.txt"]).map((entry) => ({ ...entry, stamp: undefined }));
 		world.read = () => sharedFocus;
 
 		assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
@@ -239,7 +239,7 @@ describe("util/sharedFocusIndex", () => {
 		const MANIFEST = JSON.stringify({
 			version: 3,
 			successfulReadsOnly: true,
-			entries: [FRESH, STALE, ...REMOVED].map((filePath) => ({ filePath, mtime: 1 })),
+			entries: [FRESH, STALE, ...REMOVED].map((filePath) => ({ filePath, mtime: 1, size: 1 })),
 		});
 
 		// One record per line, then the record count.

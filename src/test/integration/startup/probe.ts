@@ -90,8 +90,9 @@ export function activate(context: vscode.ExtensionContext) {
 			await new Promise(resolve => setTimeout(resolve, 1000));
 			tick();
 			const idle = { maxGapMs, ...memory() };
-			if (indexes.length || images.jobs || vscode.window.tabGroups.all.some(group => group.tabs.length)) {
-				throw new Error("Expected startup without a restored preview or index work");
+			const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs.map(tab => tab.label));
+			if (indexes.length || images.jobs || tabs.length) {
+				throw new Error(`Expected startup without a restored preview or index work: ${JSON.stringify({ tabs, indexes, images })}`);
 			}
 			maxGapMs = 0;
 			previewStart = last = performance.now();
@@ -99,7 +100,7 @@ export function activate(context: vscode.ExtensionContext) {
 			await iconsPosted;
 			tick();
 			if (!ready || iconStylesMs === undefined || images.jobs === 0 || images.failed) {
-				throw new Error(`Expected a ready focus tree, icon styles and successful worker decodes: ${JSON.stringify(images)}`);
+				throw new Error(`Expected a ready focus tree, icon styles and successful worker decodes: ${JSON.stringify({ ready, iconStylesMs, images })}`);
 			}
 			return { activation, idle, preview: { ready, iconStylesMs, maxGapMs, ...memory() }, indexes, images };
 		} finally {
