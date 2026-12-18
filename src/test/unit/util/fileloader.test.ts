@@ -5,6 +5,8 @@ import * as os from "os";
 import * as path from "path";
 import type * as vscode from "vscode";
 import { fresh, handOver } from "../host";
+import * as hoiparser from "../../../hoiformat/hoiparser";
+import * as sharedFileloader from "../../../util/fileloader";
 import { clearDlcZipCache } from "../../../util/fileloader";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import { __resetGfxIndexForTests, getGfxContainerFile, getIndexedGfxNames } from "../../../util/gfxindex";
@@ -326,6 +328,166 @@ describe("util/fileloader resolved read open-buffer substitution", () => {
 				assert.strictEqual(resolved.fragment, "");
 				assert.deepStrictEqual(diskReads, ["/mods/a/b.txt"]);
 			});
+	});
+});
+
+// The trait and modifier loads read dozens of files and keep their result, so they parse without the
+// shared parse cache, which holds sixty-four trees. These run the real fileloader over real files,
+// because a mock of one of its exports would not reach the calls it makes to itself.
+describe("util/fileloader trait and modifier loads", () => {
+	type TraitsModule = typeof import("../../../util/characterTraits");
+	type ModifiersModule = typeof import("../../../util/modifiers");
+
+	// More than the parse cache holds, so a load that went through it would push out what else it held.
+	const manyTraitFiles = 70;
+	const focusFile = "common/national_focus/focus.txt";
+	const leaders = "common/country_leader/leaders.txt";
+	const constants = "common/country_leader/constants.txt";
+	let root: string;
+	let documents: { uri: vscode.Uri; getText: () => string }[];
+	let diskReads: string[];
+	let parsed: string[];
+	let loadCharacterTraits: TraitsModule["loadCharacterTraits"];
+	let loadModifierDefinitions: ModifiersModule["loadModifierDefinitions"];
+
+	async function write(relativePath: string, text: string): Promise<void> {
+		const file = path.join(root, relativePath);
+		await fs.mkdir(path.dirname(file), { recursive: true });
+		await fs.writeFile(file, text);
+	}
+
+	function loadBoth() {
+		return Promise.all([loadModifierDefinitions(), loadCharacterTraits()]);
+	}
+
+	beforeEach(async () => {
+		root = await fs.mkdtemp(path.join(os.tmpdir(), "trait-loads-"));
+		documents = [];
+		diskReads = [];
+		parsed = [];
+
+		await write(focusFile, "focus_tree = { id = test_tree }");
+		await write(leaders, "leader_traits = { disk_trait = { army_attack_factor = 0.05 } }");
+		await write(constants, "@tier1 = 5\nleader_traits = { tier_trait = { command_cap_increase = @tier1 } }");
+		for (let index = 0; index < manyTraitFiles; index++) {
+			await write(
+				`common/country_leader/many_${index}.txt`,
+				`leader_traits = { many_${index} = { army_defence_factor = 0.1 } }`,
+			);
+		}
+		await write("common/unit_leader/commanders.txt", "leader_traits = { my_commander = { attack_skill = 1 } }");
+		await write("common/scientist_traits/scientists.txt", "my_scientist = { type = land }");
+		await write("common/modifier_definitions/base.txt", "growth = { precision = 1 }");
+
+		handOver({
+			Uri: {
+				file: (fsPath: string) => uri(fsPath),
+				parse: (value: string) => uri(value.replace(/^file:\/\//, "")),
+				joinPath: (base: vscode.Uri, ...parts: string[]) => uri(path.join(base.fsPath, ...parts)),
+			},
+			FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+			workspace: {
+				workspaceFolders: [{ uri: uri(root) }],
+				textDocuments: documents,
+				getConfiguration: () => ({ modFile: "", characterTraitStructuralKeys: [], modifierFormatFiles: [] }),
+				fs: {
+					stat: async (target: vscode.Uri) => {
+						const stat = await fs.stat(target.fsPath);
+						return { type: stat.isDirectory() ? 2 : 1, mtime: stat.mtimeMs, ctime: stat.ctimeMs, size: stat.size };
+					},
+					readDirectory: async (target: vscode.Uri) =>
+						(await fs.readdir(target.fsPath, { withFileTypes: true })).map((entry) => [entry.name, entry.isDirectory() ? 2 : 1]),
+					readFile: (target: vscode.Uri) => {
+						diskReads.push(target.fsPath);
+						return fs.readFile(target.fsPath);
+					},
+				},
+			},
+		});
+		mock.method(sharedFileloader, "getDescriptorCharacterTraitStructuralKeys", async () => []);
+		mock.method(sharedFileloader, "getDescriptorModifierFormatFiles", async () => []);
+		const parseFile = hoiparser.parseHoi4File;
+		mock.method(hoiparser, "parseHoi4File", (...args: Parameters<typeof parseFile>) => {
+			parsed.push(String(args[1]));
+			return parseFile(...args);
+		});
+		await sharedFileloader.clearDlcZipCache();
+		// The loaders' own memos start empty, and they share the one fileloader the test is looking at.
+		({ loadCharacterTraits } = fresh<TraitsModule>("../../util/characterTraits"));
+		({ loadModifierDefinitions } = fresh<ModifiersModule>("../../util/modifiers"));
+	});
+
+	afterEach(async () => {
+		mock.restoreAll();
+		mock.timers.reset();
+		await sharedFileloader.clearDlcZipCache();
+		await fs.rm(root, { recursive: true, force: true });
+	});
+
+	it("leaves a tree another preview cached in the parse cache", async () => {
+		const cached = await sharedFileloader.parseHoi4FileCached(focusFile);
+
+		const [modifiers, traits] = await loadBoth();
+		assert.ok(traits.files.length > 64, "the load must read more files than the parse cache holds");
+		// Every file was read once, so the cold load did the parsing it is supposed to.
+		assert.strictEqual(parsed.length, 1 + traits.files.length + modifiers.files.length);
+
+		parsed.length = 0;
+		assert.strictEqual(await sharedFileloader.parseHoi4FileCached(focusFile), cached);
+		assert.deepStrictEqual(parsed, []);
+	});
+
+	it("parses nothing on a second load and hands back the same results", async () => {
+		const first = await loadBoth();
+		assert.ok(parsed.length > 0);
+
+		parsed.length = 0;
+		const second = await loadBoth();
+		assert.deepStrictEqual(parsed, []);
+		assert.strictEqual(second[0], first[0]);
+		assert.strictEqual(second[1], first[1]);
+	});
+
+	it("still resolves a constant a trait file defines for itself", async () => {
+		const { traits } = await loadCharacterTraits();
+		assert.deepStrictEqual(traits["tier_trait"]?.modifiers, [{ key: "command_cap_increase", value: 5 }]);
+		assert.strictEqual((await loadModifierDefinitions()).definitions["growth"]?.precision, 1);
+	});
+
+	it("reads a trait file open in the editor from the live document", async () => {
+		mock.timers.enable({ apis: ["Date"], now: Date.now() });
+		let live = "leader_traits = { live_trait = { army_attack_factor = 0.05 } }";
+		documents.push({ uri: uri(path.join(root, leaders)), getText: () => live });
+
+		const first = await loadCharacterTraits();
+		assert.ok(first.traits["live_trait"]);
+		assert.strictEqual(first.traits["disk_trait"], undefined);
+		assert.ok(first.traits["many_0"], "files nobody has open are still read from disk");
+		assert.ok(!diskReads.includes(path.join(root, leaders)));
+
+		// An open file never looks unchanged, so the next load reads what the editor holds now.
+		live = "leader_traits = { edited_trait = { army_attack_factor = 0.05 } }";
+		mock.timers.tick(1);
+		const second = await loadCharacterTraits();
+		assert.ok(second.traits["edited_trait"]);
+		assert.strictEqual(second.traits["live_trait"], undefined);
+	});
+
+	it("hands each caller a tree of its own and resolves constants only on request", async () => {
+		const file = "common/constants_only.txt";
+		await write(file, "@A = 5\nx = @A");
+		const valueOfX = (node: hoiparser.Node) => (node.value as hoiparser.Node[]).find((child) => child.name === "x")?.value;
+
+		const plain = await sharedFileloader.parseHoi4FileUncached(file);
+		const resolved = await sharedFileloader.parseHoi4FileUncached(file, { resolve: true });
+		assert.notStrictEqual(await sharedFileloader.parseHoi4FileUncached(file), plain);
+		assert.strictEqual(valueOfX(resolved), 5);
+		assert.strictEqual((valueOfX(plain) as hoiparser.SymbolNode).name, "@A");
+
+		// Nothing above went into the parse cache, so this one still has to parse the file.
+		parsed.length = 0;
+		await sharedFileloader.parseHoi4FileCached(file);
+		assert.strictEqual(parsed.length, 1);
 	});
 });
 

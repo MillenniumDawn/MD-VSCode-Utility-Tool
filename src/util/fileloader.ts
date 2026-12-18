@@ -714,7 +714,9 @@ export async function readFileFromModOrHOI4AsJson<T>(
 // parseHoi4FileCachedImpl). Node trees run ~5-10x the file size, so this is bounded by entry count.
 // Sized for the files a preview reads by name, not for a walk: the interface-tree scans
 // (guiwindowindex, imagecache) keep name-only caches of their own and must not be routed through
-// this one, or a scan of several hundred files evicts everything the preview itself parsed.
+// this one, or a scan of several hundred files evicts everything the preview itself parsed. The
+// trait and modifier definition loads walk dozens of files too, but they keep the result rather
+// than the trees, so they read through parseHoi4FileUncached and leave this cache alone.
 const parseCache = new PromiseCache<Node>({
 	factory: parseHoi4FileForCache,
 	expireWhenChange: (key) => hoiFileExpiryToken((JSON.parse(key) as ParseCacheKey)[0]),
@@ -758,6 +760,16 @@ export function parseAndResolveHoi4FileCached(
 	relativePath: string,
 ): Promise<Node> {
 	return parseHoi4FileCachedImpl(relativePath, undefined, true);
+}
+
+// A fresh tree the caller owns, kept out of parseCache, for loads that walk many files and keep their
+// own result. The text still comes through readFileFromModOrHOI4, so an open editor is read live.
+export async function parseHoi4FileUncached(
+	relativePath: string,
+	{ resolve = false }: { resolve?: boolean } = {},
+): Promise<Node> {
+	const [buffer, realPath] = await readFileFromModOrHOI4(relativePath);
+	return parseHoi4Buffer(buffer, realPath, undefined, resolve);
 }
 
 async function parseHoi4FileCachedImpl(

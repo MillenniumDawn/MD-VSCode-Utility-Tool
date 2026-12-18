@@ -402,8 +402,8 @@ describe("util/characterTraits metadata and nested blocks", () => {
 
 	it("reads a modifier written as a constant defined in the same file", () => {
 		// MD writes `@tier1 = 5` at the top of every advisor trait file and
-		// `command_cap_increase = @tier1` inside it. loadCharacterTraits parses through
-		// parseAndResolveHoi4FileCached, which is this pass; without it the card shows `@tier1`.
+		// `command_cap_increase = @tier1` inside it. loadCharacterTraits parses with
+		// the resolving pass, which is this one; without it the card shows `@tier1`.
 		const node = resolveScriptVariables(
 			parseHoi4File(`
                 @tier1 = 5

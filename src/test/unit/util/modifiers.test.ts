@@ -50,7 +50,7 @@ describe("modifier discovery in previews", () => {
 				listed.push(folder);
 				return folder === definitions ? ["base.txt", "broken.txt"] : [formatFile, "notes.md", "broken.txt"];
 			});
-			mock.method(fileloader, "parseHoi4FileCached", async (file: string) => {
+			mock.method(fileloader, "parseHoi4FileUncached", async (file: string) => {
 				if (file.endsWith("/broken.txt")) {
 					throw new Error("incomplete edit");
 				}
@@ -137,7 +137,7 @@ describe("util/modifiers definition memo", () => {
 			}
 			return folder === formats ? folderListing : [];
 		});
-		mock.method(fileloader, "parseHoi4FileCached", async (path: string) => {
+		mock.method(fileloader, "parseHoi4FileUncached", async (path: string) => {
 			parsed.push(path);
 			return parse(contents.get(path) ?? "");
 		});
