@@ -134,17 +134,17 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
             ...inlayResolvedGfxFiles,
         ];
 
-        this.loadedLayoutMode = getFlags().focusTreeLayout;
+        const layoutMode = getFlags().focusTreeLayout;
         let layout: FocusTreeLayout | undefined = undefined;
         let shortcutGui: FocusShortcutGui | undefined = undefined;
         let layoutDependencies: string[] = [];
         const hasShortcuts = focusTrees.some(ft => (ft.shortcuts?.length ?? 0) > 0);
-        if (getFlags().focusTreeLayout === 'gui' || hasShortcuts) {
+        if (layoutMode === 'gui' || hasShortcuts) {
             // Loaded through the dependency loaders, so an edit to the gui reloads this tree. The
             // shortcut buttons are drawn from it whatever the layout setting says.
             const layoutGui = await this.loaderDependencies.loadMultiple([nationalFocusViewGuiFile], session, GuiFileLoader);
             const guiFiles = layoutGui.flatMap(r => r.result.guiFiles).map(g => g.data);
-            if (getFlags().focusTreeLayout === 'gui') {
+            if (layoutMode === 'gui') {
                 layout = buildFocusTreeLayout(guiFiles);
             }
             if (hasShortcuts) {
@@ -155,7 +155,7 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
 
         const overlayGfxFiles = await getFocusOverlayGfxFiles();
 
-        return {
+        const result: LoadResultOD<FocusTreeLoaderResult> = {
             result: {
                 focusTrees,
                 gfxFiles: uniq([...gfxDependencies, focusesGFX]),
@@ -177,6 +177,8 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
                 ...layoutDependencies,
             ]),
         };
+        this.loadedLayoutMode = layoutMode;
+        return result;
     }
 
     public override toString() {

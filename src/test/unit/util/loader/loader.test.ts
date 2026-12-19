@@ -139,6 +139,46 @@ describe("util/loader a load that threw", () => {
 	}
 });
 
+class FlakyFolderLoader extends FolderLoader<string[], string> {
+	public failMerge = false;
+	public merges = 0;
+
+	constructor() {
+		super("common/scripts", FlakyFileLoader);
+	}
+
+	protected async mergeFiles(files: LoadResult<string>[]): Promise<LoadResult<string[]>> {
+		this.merges++;
+		if (this.failMerge) {
+			throw new Error("merge failed");
+		}
+		return { result: files.map(file => file.result), dependencies: [this.folder + "/*"] };
+	}
+}
+
+describe("util/loader/FolderLoader failed merge", () => {
+	afterEach(() => mock.restoreAll());
+
+	it("retries a failed merge even when its changed child is now cached", async () => {
+		let text = "v1";
+		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["a.txt"]);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => text);
+		const read = mock.method(fileloader, "readFileFromModOrHOI4", async () => [Buffer.from(text)]);
+		const loader = new FlakyFolderLoader();
+		assert.deepStrictEqual((await loader.load(new LoaderSession(false))).result, ["v1"]);
+
+		text = "v2";
+		loader.failMerge = true;
+		await assert.rejects(loader.load(new LoaderSession(false)), /merge failed/);
+		loader.failMerge = false;
+
+		assert.deepStrictEqual((await loader.load(new LoaderSession(false))).result, ["v2"]);
+		assert.deepStrictEqual((await loader.load(new LoaderSession(false))).result, ["v2"]);
+		assert.strictEqual(loader.merges, 3);
+		assert.strictEqual(read.mock.callCount(), 2);
+	});
+});
+
 describe("util/loader/FolderLoader script files", () => {
 	let files: string[];
 	let checked: string[];
