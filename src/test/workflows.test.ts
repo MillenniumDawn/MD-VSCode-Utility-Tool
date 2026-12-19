@@ -226,18 +226,32 @@ describe('.github/workflows', function () {
         assert.strictEqual(pkg.devDependencies?.['@types/node'], `^${major}`);
     });
 
-    it('lints shared release helpers as TypeScript modules', async function () {
-        this.timeout(10_000);
+    describe('shared release helpers', function () {
         const root = path.join(workflowDir, '..', '..');
-        const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-        assert.match(pkg.scripts.lint, /\bscripts\b/);
-        const { ESLint } = require('eslint');
-        const eslint = new ESLint({ cwd: root, flags: ['unstable_native_nodejs_ts_config'] });
-        for (const file of ['actions-log', 'flags', 'github', 'openrouter']) {
-            const config = await eslint.calculateConfigForFile(path.join(root, 'scripts', 'lib', `${file}.ts`));
-            assert.strictEqual(config.languageOptions.sourceType, 'module');
-            assert.strictEqual(config.rules['@typescript-eslint/no-unused-vars'][0], 2);
-        }
+        const helperPath = (name: string) => path.join(root, 'scripts', 'lib', `${name}.ts`);
+        let eslint: import('eslint').ESLint;
+
+        before(async function () {
+            // Loading the flat config imports the TypeScript parser and its plugins on a cold
+            // worker. Bound that once in setup, not inside a test of the resolved settings.
+            this.timeout(30_000);
+            const { ESLint } = require('eslint');
+            eslint = new ESLint({ cwd: root, flags: ['unstable_native_nodejs_ts_config'] });
+            await eslint.calculateConfigForFile(helperPath('actions-log'));
+        });
+
+        it('lints shared release helpers as TypeScript modules', async function () {
+            const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+            assert.match(pkg.scripts.lint, /\bscripts\b/);
+            for (const file of ['actions-log', 'flags', 'github', 'openrouter']) {
+                const config = await eslint.calculateConfigForFile(helperPath(file));
+                assert.ok(config, file);
+                assert.strictEqual(config.languageOptions?.sourceType, 'module');
+                const unusedVars = config.rules?.['@typescript-eslint/no-unused-vars'];
+                assert.ok(Array.isArray(unusedVars), file);
+                assert.strictEqual(unusedVars[0], 2);
+            }
+        });
     });
 
     describe('release.yml', function () {
