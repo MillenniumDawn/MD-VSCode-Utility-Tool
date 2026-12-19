@@ -1,4 +1,5 @@
-import { UserError } from "../../../util/common";
+import { createTimeSlicer, UserError } from "../../../util/common";
+import type { LoaderSession } from "../../../util/loader/loader";
 import { readFileFromModOrHOI4 } from "../../../util/fileloader";
 import { localize } from "../../../util/i18n";
 import { BMP, parseBmp } from "../../../util/image/bmp/bmpparser";
@@ -12,16 +13,17 @@ import {
 	WorldMapWarning,
 	Zone,
 } from "../definitions";
-import { FileLoader, LoadResultOD, mergeRegions } from "./common";
+import { FileLoader, LoadResultOD, mapCheckpoint, mergeRegions } from "./common";
 
 export class ProvinceBmpLoader extends FileLoader<ProvinceBmp> {
-	protected async loadFromFile(): Promise<LoadResultOD<ProvinceBmp>> {
+	protected async loadFromFile(session: LoaderSession): Promise<LoadResultOD<ProvinceBmp>> {
 		const warnings: WorldMapWarning[] = [];
 		return {
 			result: await loadProvincesBmp(
 				this.file,
 				(e) => this.fireOnProgressEvent(e),
 				warnings,
+				mapCheckpoint(session),
 			),
 			warnings,
 		};
@@ -36,6 +38,7 @@ async function loadProvincesBmp(
 	provincesFile: string,
 	progressReporter: ProgressReporter,
 	warnings: WorldMapWarning[],
+	checkpoint: () => Promise<void>,
 ): Promise<ProvinceBmp> {
 	await progressReporter(
 		localize("worldmap.progress.loadingprovincebmp", "Loading province bmp..."),
@@ -55,17 +58,18 @@ async function loadProvincesBmp(
 	);
 
 	const { colorByPosition, provinces: colorOnlyProvinces } =
-		getProvincesByPosition(provinceMapImage);
+		await getProvincesByPosition(provinceMapImage, checkpoint);
 
 	const width = provinceMapImage.width;
 	const height = provinceMapImage.height;
-	const provincesWithZone = fillProvinceZones(
+	const provincesWithZone = await fillProvinceZones(
 		colorOnlyProvinces,
 		colorByPosition,
 		width,
 		height,
 		provincesFile,
 		warnings,
+		checkpoint,
 	);
 
 	await progressReporter(
@@ -76,14 +80,15 @@ async function loadProvincesBmp(
 	);
 
 	// The annotation is the check that the two stages add up to a ProvinceGraph.
-	const provinces: ProvinceGraph[] = fillEdges(
+	const provinces: ProvinceGraph[] = await fillEdges(
 		provincesWithZone,
 		colorByPosition,
 		width,
 		height,
+		checkpoint,
 	);
 
-	validateProvince(colorByPosition, width, height, provincesFile, warnings);
+	await validateProvince(colorByPosition, width, height, provincesFile, warnings, checkpoint);
 
 	return {
 		width,
@@ -106,10 +111,13 @@ function byColor<T extends ColorContainer>(provinces: T[]): Record<number, T> {
 	return result;
 }
 
-export function getProvincesByPosition(provinceMapImage: BMP): {
+export async function getProvincesByPosition(
+	provinceMapImage: BMP,
+	checkpoint = createTimeSlicer(),
+): Promise<{
 	colorByPosition: Uint32Array;
 	provinces: ColorContainer[];
-} {
+}> {
 	if (
 		provinceMapImage.width % 256 !== 0 ||
 		provinceMapImage.height % 256 !== 0
@@ -177,6 +185,7 @@ export function getProvincesByPosition(provinceMapImage: BMP): {
 			previousColor = color;
 			colorByPosition[dx] = color;
 		}
+		await checkpoint();
 	}
 
 	return {
@@ -186,81 +195,55 @@ export function getProvincesByPosition(provinceMapImage: BMP): {
 }
 
 type ProvinceWithZones = ColorContainer & Region & { coverZones: Zone[] };
-function fillProvinceZones(
+async function fillProvinceZones(
 	provincesWithoutCoverZones: ColorContainer[],
 	colorByPosition: Uint32Array,
 	width: number,
 	height: number,
 	file: string,
 	warnings: WorldMapWarning[],
-): ProvinceWithZones[] {
-	const blockStack: Zone[] = [];
-	const blockSize = 256;
-	for (let x = 0; x < width; x += blockSize) {
-		for (let y = 0; y < height; y += blockSize) {
-			blockStack.push({ x, y, w: blockSize, h: blockSize });
-		}
-	}
-
+	checkpoint: () => Promise<void>,
+): Promise<ProvinceWithZones[]> {
 	const coverZonesByColor = new Map<number, Zone[]>();
 	for (const province of provincesWithoutCoverZones) {
 		coverZonesByColor.set(province.color, []);
 	}
 
-	while (blockStack.length > 0) {
-		const block = blockStack.pop()!;
-		const t = block.y;
-		const l = block.x;
-		const b = block.y + block.h;
-		const r = block.x + block.w;
-		const color = colorByPosition[t * width + l] ?? 0;
-		let sameColor = true;
-		for (let y = t, yi = t * width; y < b; y++, yi += width) {
-			for (let x = l, xi = yi + l; x < r; x++, xi++) {
-				if (colorByPosition[xi] !== color) {
-					sameColor = false;
-					break;
+	// Visit bottom right first as the old stack did, allocating only the squares we keep.
+	function cover(x: number, y: number, size: number): void {
+		const color = colorByPosition[y * width + x] ?? 0;
+		for (let row = y; row < y + size; row++) {
+			const start = row * width + x;
+			for (let i = start; i < start + size; i++) {
+				if (colorByPosition[i] !== color) {
+					const half = size >> 1;
+					cover(x + half, y + half, half);
+					cover(x, y + half, half);
+					cover(x + half, y, half);
+					cover(x, y, half);
+					return;
 				}
 			}
-			if (!sameColor) {
-				break;
-			}
 		}
+		coverZonesByColor.get(color)?.push({ x, y, w: size, h: size });
+	}
 
-		if (sameColor) {
-			coverZonesByColor.get(color)?.push(block);
-		} else {
-			const blockSize = block.w >> 1;
-			blockStack.push({ ...block, w: blockSize, h: blockSize });
-			blockStack.push({
-				...block,
-				x: block.x + blockSize,
-				w: blockSize,
-				h: blockSize,
-			});
-			blockStack.push({
-				...block,
-				y: block.y + blockSize,
-				w: blockSize,
-				h: blockSize,
-			});
-			blockStack.push({
-				x: block.x + blockSize,
-				y: block.y + blockSize,
-				w: blockSize,
-				h: blockSize,
-			});
+	const blockSize = 256;
+	for (let x = width - blockSize; x >= 0; x -= blockSize) {
+		for (let y = height - blockSize; y >= 0; y -= blockSize) {
+			cover(x, y, blockSize);
+			await checkpoint();
 		}
 	}
 
-	const provinces: ProvinceWithZones[] = provincesWithoutCoverZones.map(
-		(province) => {
-			const coverZones = coverZonesByColor.get(province.color) ?? [];
-			return { ...province, coverZones, ...mergeRegions(coverZones, width) };
-		},
-	);
-
-	for (const province of provinces) {
+	const provinces: ProvinceWithZones[] = [];
+	for (const { color } of provincesWithoutCoverZones) {
+		const coverZones = coverZonesByColor.get(color) ?? [];
+		const province = { color, coverZones, ...mergeRegions(coverZones, width) };
+		provinces.push(province);
+		if (provinces.length % 128 === 0) {
+			await checkpoint();
+		}
 		if (
 			province.boundingBox.w > width / 2 ||
 			province.boundingBox.h > height / 2
@@ -282,102 +265,78 @@ function fillProvinceZones(
 }
 
 type EdgeDef = { edges: ProvinceEdgeGraph[] };
-export function fillEdges<T extends ColorContainer>(
+export async function fillEdges<T extends ColorContainer>(
 	provincesWithoutEdges: T[],
 	colorByPosition: Uint32Array,
 	width: number,
 	height: number,
-): (T & EdgeDef)[] {
+	checkpoint = createTimeSlicer(),
+): Promise<(T & EdgeDef)[]> {
 	const accessedPixels = new Uint8Array(colorByPosition.length);
 
-	const provinces: (T & EdgeDef)[] = provincesWithoutEdges.map((province) => ({
-		...province,
-		edges: [],
-	}));
-	const colorToProvince = new Map(
-		provinces.map((province) => [province.color, province]),
-	);
+	const provinces: (T & EdgeDef)[] = [];
+	const colorToProvince = new Map<number, T & EdgeDef>();
+	for (const source of provincesWithoutEdges) {
+		const province: T & EdgeDef = { ...source, edges: [] };
+		provinces.push(province);
+		colorToProvince.set(source.color, province);
+	}
 
-	for (let y = 0, yi = 0; y < height; y++, yi += width) {
-		for (let x = 0, xi = yi; x < width; x++, xi++) {
-			if (accessedPixels[xi]) {
-				continue;
-			}
-
-			fillEdgesOfProvince(
-				xi,
-				colorToProvince,
-				colorByPosition,
-				accessedPixels,
-				width,
-				height,
-			);
+	const pixelStack: number[] = [];
+	for (let i = accessedPixels.indexOf(0); i !== -1; i = accessedPixels.indexOf(0, i + 1)) {
+		const color = colorByPosition[i] ?? 0;
+		const edges = new Map<number, number[]>();
+		pixelStack.push(i);
+		while (pixelStack.length > 0) {
+			findEdgePixels(pixelStack, edges, accessedPixels, color, colorByPosition, width, height);
+			await checkpoint();
 		}
+		fillEdgesOfProvince(colorToProvince.get(color), edges, height);
 	}
 
 	return provinces;
 }
 
-function fillEdgesOfProvince<T extends EdgeDef>(
-	index: number,
-	colorToProvince: Map<number, T>,
-	colorByPosition: Uint32Array,
-	accessedPixels: Uint8Array,
-	width: number,
+function fillEdgesOfProvince(
+	province: EdgeDef | undefined,
+	edgePixelsByAdjecentProvince: Map<number, number[]>,
 	height: number,
 ): void {
-	const color = colorByPosition[index] ?? 0;
-	const edgePixelsByAdjecentProvince = findEdgePixels(
-		index,
-		accessedPixels,
-		color,
-		colorByPosition,
-		width,
-		height,
-	);
-
-	const province = colorToProvince.get(color);
 	if (province === undefined) {
 		return;
 	}
-	const edgeSetByColor = new Map<number, ProvinceEdgeGraph>();
-	for (const edgeSet of province.edges) {
-		edgeSetByColor.set(edgeSet.toColor, edgeSet);
-	}
+	// Only disconnected pieces of an existing province need to merge paths.
+	const existing = province.edges.length
+		? new Map(province.edges.map((edge) => [edge.toColor, edge]))
+		: undefined;
 	// Preserve numeric object-key order, with the off-map color (-1) last.
 	const sortedEdges = [...edgePixelsByAdjecentProvince].sort(
 		([a], [b]) => (a >>> 0) - (b >>> 0),
 	);
 	for (const [toColor, value] of sortedEdges) {
-		let edgeSet = edgeSetByColor.get(toColor);
-		const isNew = edgeSet === undefined;
-		if (edgeSet === undefined) {
-			edgeSet = { toColor, path: [] };
-		}
-		const concatedEdges = concatFlatEdges(value, height + 1);
-		edgeSet.path.push(...concatedEdges);
-		if (isNew) {
-			province.edges.push(edgeSet);
-			edgeSetByColor.set(toColor, edgeSet);
+		const edge = existing?.get(toColor);
+		const path = concatFlatEdges(value, height + 1);
+		if (edge) {
+			edge.path.push(...path);
+		} else {
+			province.edges.push({ toColor, path });
 		}
 	}
 }
 
-// Flood-fills the province under `index` and returns its boundary segments grouped by the colour
+// Flood-fills part of a province, grouping its boundary segments by the colour
 // on their far side (-1 past the top or bottom of the map). Each segment is four numbers
 // x0, y0, x1, y1 in its group's array rather than a pair of points: a world map has millions of
 // them, and an object per endpoint was most of what a load left for the garbage collector.
 function findEdgePixels(
-	index: number,
+	pixelStack: number[],
+	edgesByAdjecentColor: Map<number, number[]>,
 	accessedPixels: Uint8Array,
 	color: number,
 	colorByPosition: Uint32Array,
 	width: number,
 	height: number,
-): Map<number, number[]> {
-	const edgesByAdjecentColor = new Map<number, number[]>();
-	const pixelStack: number[] = [index];
-
+): void {
 	const addEdge = (
 		adjecentColor: number,
 		x0: number,
@@ -411,7 +370,8 @@ function findEdgePixels(
 		}
 	};
 
-	while (pixelStack.length > 0) {
+	// Bound the work even when one sea covers most of the map.
+	for (let steps = 0; steps < 16_384 && pixelStack.length > 0; steps++) {
 		const pixelIndex = pixelStack.pop()!;
 		if (accessedPixels[pixelIndex]) {
 			continue;
@@ -441,8 +401,6 @@ function findEdgePixels(
 
 		accessedPixels[pixelIndex] = 1;
 	}
-
-	return edgesByAdjecentColor;
 }
 
 export function concatEdges(edges: [Point, Point][]): Point[][] {
@@ -469,19 +427,25 @@ function concatFlatEdges(edges: number[], stride: number): Point[][] {
 	// and firstUnaccessed skips consumed edges to return the lowest-index unconsumed match.
 	const byTail = new Map<number, number>();
 	const byHead = new Map<number, number>();
-	const nextByTail = new Int32Array(edgeCount);
-	const nextByHead = new Int32Array(edgeCount);
+	const nextByTail: number[] = [];
+	const nextByHead: number[] = [];
 	for (let i = edgeCount - 1, j = i * 4; i >= 0; i--, j -= 4) {
 		const headKey = (edges[j] ?? 0) * stride + (edges[j + 1] ?? 0);
-		nextByHead[i] = byHead.get(headKey) ?? -1;
+		const nextHead = byHead.get(headKey);
+		if (nextHead !== undefined) {
+			nextByHead[i] = nextHead;
+		}
 		byHead.set(headKey, i);
 		const tailKey = (edges[j + 2] ?? 0) * stride + (edges[j + 3] ?? 0);
-		nextByTail[i] = byTail.get(tailKey) ?? -1;
+		const nextTail = byTail.get(tailKey);
+		if (nextTail !== undefined) {
+			nextByTail[i] = nextTail;
+		}
 		byTail.set(tailKey, i);
 	}
 	const firstUnaccessed = (
 		map: Map<number, number>,
-		next: Int32Array,
+		next: number[],
 		key: number,
 	): number => {
 		const first = map.get(key);
@@ -547,13 +511,10 @@ function concatFlatEdges(edges: number[], stride: number): Point[][] {
 			}
 		}
 
-		// Walk the path in order, dropping the middle points of straight runs. It is kept as
-		// coordinates until the end so only the points that survive become objects.
-		const kept: number[] = [];
+		// Extend the last segment in place through straight runs.
+		const path: Point[] = [];
 		const headLength = headPoints.length;
 		const pathLength = headLength + tailPoints.length;
-		let lastX = headX;
-		let lastY = headY;
 		for (let k = 0; k < pathLength; k += 2) {
 			const x =
 				(k < headLength
@@ -563,44 +524,41 @@ function concatFlatEdges(edges: number[], stride: number): Point[][] {
 				(k < headLength
 					? headPoints[headLength - 1 - k]
 					: tailPoints[k - headLength + 1]) ?? 0;
-			if (kept.length < 4) {
-				kept.push(x, y);
-			} else if (x === lastX || y === lastY) {
-				kept[kept.length - 2] = x;
-				kept[kept.length - 1] = y;
+			const start = path.at(-2);
+			const end = path.at(-1);
+			if (start && end && (x === start.x || y === start.y)) {
+				end.x = x;
+				end.y = y;
 			} else {
-				lastX = kept[kept.length - 2] ?? 0;
-				lastY = kept[kept.length - 1] ?? 0;
-				kept.push(x, y);
+				path.push({ x, y });
 			}
 		}
-
-		const newEdge: Point[] = [];
-		for (let k = 0; k < kept.length; k += 2) {
-			newEdge.push({ x: kept[k] ?? 0, y: kept[k + 1] ?? 0 });
-		}
-		result.push(newEdge);
+		result.push(path);
 	}
 
 	return result;
 }
 
-export function validateProvince(
+export async function validateProvince(
 	colorByPosition: Uint32Array,
 	width: number,
 	height: number,
 	file: string,
 	warnings: WorldMapWarning[],
-) {
-	for (let y = 1, y0 = width, index = width; y < height; y++, y0 += width) {
+	checkpoint = createTimeSlicer(),
+): Promise<void> {
+	for (let y = 1, index = width; y < height; y++) {
+		await checkpoint();
 		for (let x = 0; x < width; x++, index++) {
 			const i1 = index + (x === width - 1 ? -width : 0) + 1;
 			const c0 = colorByPosition[index] ?? 0;
 			const c1 = colorByPosition[i1] ?? 0;
+			if (c0 === c1) {
+				continue;
+			}
 			const c2 = colorByPosition[index - width] ?? 0;
 			const c3 = colorByPosition[i1 - width] ?? 0;
 			if (
-				c0 !== c1 &&
 				c0 !== c2 &&
 				c0 !== c3 &&
 				c1 !== c2 &&

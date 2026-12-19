@@ -184,15 +184,15 @@ function generateDds(size: number, fourCC?: string) {
 
 const results: Sample['results'] = [];
 
-function bench(name: string, detail: string, iterations: number, fn: () => void, options: { gc?: boolean } = {}) {
+async function bench(name: string, detail: string, iterations: number, fn: () => void | Promise<unknown>, options: { gc?: boolean } = {}) {
 	const firstCall = process.hrtime.bigint();
-	fn();
+	await fn();
 	const cold = Number(process.hrtime.bigint() - firstCall) / 1e6;
 	const profiler = options.gc ? new v8.GCProfiler() : undefined;
 	profiler?.start();
 	const started = process.hrtime.bigint();
 	for (let i = 0; i < iterations; i++) {
-		fn();
+		await fn();
 	}
 	const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
 	const gcStats = profiler?.stop();
@@ -200,12 +200,12 @@ function bench(name: string, detail: string, iterations: number, fn: () => void,
 	results.push({ name, detail, cold, warm: elapsedMs / iterations, gc });
 }
 
-function sample(): Sample {
+async function sample(): Promise<Sample> {
 	const focus = loadFocusSource();
 
 	// 1. Tokenizer + node tree. keepTokens:false is what the index builds use; the previews
 	//    keep tokens, so time the heavier of the two.
-	bench('parseHoi4File', `${(focus.text.length / 1024).toFixed(0)} KiB`, 5, () => {
+	await bench('parseHoi4File', `${(focus.text.length / 1024).toFixed(0)} KiB`, 5, () => {
 		parseHoi4File(focus.text, '');
 	});
 
@@ -213,7 +213,7 @@ function sample(): Sample {
 	//    exprs array -- the arrangement the preview schemas actually use.
 	const parsed = parseHoi4File(focus.text, '');
 	const triggerNodes = collectTriggerNodes(parsed);
-	bench('extractConditionValue', `${triggerNodes.length} trigger blocks`, 5, () => {
+	await bench('extractConditionValue', `${triggerNodes.length} trigger blocks`, 5, () => {
 		const exprs: unknown[] = [];
 		for (const node of triggerNodes) {
 			extractConditionValue(node.value, countryScope, exprs);
@@ -222,7 +222,7 @@ function sample(): Sample {
 
 	// 3. The render path: one big style table plus the escaping every content builder runs
 	//    over mod-supplied text.
-	bench('StyleTable.toRawCss', '10000 rules, called twice', 5, () => {
+	await bench('StyleTable.toRawCss', '10000 rules, called twice', 5, () => {
 		const table = new StyleTable();
 		for (let i = 0; i < 10000; i++) {
 			table.oneTimeStyle('bench-item', () => `\n    left: ${i}px;\n    top: ${i * 2}px;\n`);
@@ -236,7 +236,7 @@ function sample(): Sample {
 		{ length: 2000 },
 		(_, i) => `Focus <b>"bench_${i}"</b> & its 'tooltip' text\nwith a second line`,
 	);
-	bench('htmlEscape', `${escapeInput.length} strings`, 20, () => {
+	await bench('htmlEscape', `${escapeInput.length} strings`, 20, () => {
 		for (const value of escapeInput) {
 			htmlEscape(value);
 		}
@@ -244,20 +244,19 @@ function sample(): Sample {
 
 	// 4. The province bitmap pass: per-pixel flood fill plus border path assembly.
 	const grid = generateProvinceGrid(512, 512, 12);
-	bench('fillEdges', `512x512, ${grid.provinces.length} provinces`, 3, () => {
-		// fillEdges mutates province.edges, so hand it a fresh set each run.
+	await bench('fillEdges', `512x512, ${grid.provinces.length} provinces`, 3, () => {
 		const provinces = grid.provinces.map((p) => ({ color: p.color, warnings: [] }));
-		fillEdges(provinces, grid.colorByPosition, grid.width, grid.height);
+		return fillEdges(provinces, grid.colorByPosition, grid.width, grid.height);
 	}, { gc: true });
 
 	const provinceBmp = loadProvinceBmp();
-	bench('getProvincesByPosition', provinceBmp.label, 5, () => {
-		getProvincesByPosition(provinceBmp.image);
+	await bench('getProvincesByPosition', provinceBmp.label, 5, () => {
+		return getProvincesByPosition(provinceBmp.image);
 	}, { gc: true });
 
-	const fullGrid = getProvincesByPosition(provinceBmp.image);
-	bench('fillEdges (full map)', provinceBmp.label, 3, () => {
-		fillEdges(fullGrid.provinces, fullGrid.colorByPosition, provinceBmp.image.width, provinceBmp.image.height);
+	const fullGrid = await getProvincesByPosition(provinceBmp.image);
+	await bench('fillEdges (full map)', provinceBmp.label, 3, () => {
+		return fillEdges(fullGrid.provinces, fullGrid.colorByPosition, provinceBmp.image.width, provinceBmp.image.height);
 	}, { gc: true });
 
 	// A chain of states where only the border between consecutive states is passable.
@@ -268,7 +267,7 @@ function sample(): Sample {
 		const provinces = states.flatMap(state => state.provinces.map(id => ({
 			edges: [{ to: id - 1, type: '' }, { to: id + 1, type: '' }],
 		})));
-		bench('Supply area contiguity', `${count} states, ${provinces.length} provinces`, 15, () => {
+		await bench('Supply area contiguity', `${count} states, ${provinces.length} provinces`, 15, () => {
 			if (checkStatesContiguous(states, provinces)) {
 				throw new Error('Expected a connected supply area');
 			}
@@ -279,7 +278,7 @@ function sample(): Sample {
 	//    icons are saved as; A8R8G8B8 is the uncompressed format beside it.
 	for (const [label, fourCC] of [['DXT5', 'DXT5'], ['A8R8G8B8', undefined]]) {
 		const dds = generateDds(1024, fourCC);
-		bench(`DDS decode ${label}`, '1024x1024', 5, () => {
+		await bench(`DDS decode ${label}`, '1024x1024', 5, () => {
 			DDS.parse(dds.buffer, dds.byteOffset).images[0].getFullRgba();
 		});
 	}
@@ -322,7 +321,7 @@ function collectTriggerNodes(node: BenchNode | BenchValue, into: BenchNode[] = [
 }
 
 if (process.argv[2] === '--sample') {
-	process.stdout.write(JSON.stringify(sample()));
+	process.stdout.write(JSON.stringify(await sample()));
 } else {
 	// Run one at a time so the map passes do not compete for memory.
 	const samples = Array.from({ length: 3 }, () => {

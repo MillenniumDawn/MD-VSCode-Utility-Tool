@@ -528,9 +528,9 @@ function buildBmp(
 const lineRiverPixels = { "2,1": 0, "3,1": 5, "4,1": 3 };
 
 describe("previewdef/worldmap/loader river findRiverPointsList", () => {
-	it("returns the river's box with colours and ends relative to it", () => {
+	it("returns the river's box with colours and ends relative to it", async () => {
 		const buffer = buildBmp(6, 3, 8, lineRiverPixels);
-		const rivers = findRiverPointsList(parseBmp(buffer.buffer as ArrayBuffer, buffer.byteOffset));
+		const rivers = await findRiverPointsList(parseBmp(buffer.buffer as ArrayBuffer, buffer.byteOffset));
 		assert.deepStrictEqual(rivers, [
 			{
 				colors: { 0: 0, 1: 5, 2: 3 },
@@ -609,9 +609,9 @@ describe("previewdef/worldmap/loader river validateRivers", () => {
 	];
 
 	for (const row of rows) {
-		it(row.name, () => {
+		it(row.name, async () => {
 			const warnings: WorldMapWarning[] = [];
-			validateRivers("map/rivers.bmp", [row.river], warnings);
+			await validateRivers("map/rivers.bmp", [row.river], warnings);
 			assert.deepStrictEqual(
 				warnings.map((w) => ({ text: w.text, name: (w.source[0] as any).name })),
 				row.warnings,
@@ -623,9 +623,9 @@ describe("previewdef/worldmap/loader river validateRivers", () => {
 		});
 	}
 
-	it("indexes each river by its position in the list", () => {
+	it("indexes each river by its position in the list", async () => {
 		const warnings: WorldMapWarning[] = [];
-		validateRivers(
+		await validateRivers(
 			"map/rivers.bmp",
 			[at({ 0: 0, 1: 5, 2: 1 }, [0, 2]), at({ 0: 0, 1: 5, 2: 0 }, [0, 2])],
 			warnings,

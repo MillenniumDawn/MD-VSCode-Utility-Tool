@@ -9,7 +9,7 @@ import {
 	ProgressReporter,
 	Terrain,
 } from "../definitions";
-import { FileLoader, mergeInLoadResult, LoadResult, sortItems } from "./common";
+import { FileLoader, mapCheckpoint, mergeInLoadResult, LoadResult, sortItems } from "./common";
 import { SchemaDef } from "../../../hoiformat/schema";
 import { readFileFromModOrHOI4AsJson } from "../../../util/fileloader";
 import { TerrainDefinitionLoader } from "./terrain";
@@ -138,6 +138,7 @@ export class DefaultMapLoader extends FileLoader<ProvinceMap> {
 			),
 		);
 
+		const checkpoint = mapCheckpoint(session);
 		const { provinces, badProvinceId: badProvinceIdForMerge } = mergeProvinceDefinitions(
 			provinceDefinitions.result,
 			provinceBmp.result,
@@ -145,6 +146,7 @@ export class DefaultMapLoader extends FileLoader<ProvinceMap> {
 			warnings,
 		);
 
+		await checkpoint();
 		const { sortedProvinces, badProvinceId } = sortProvinces(
 			provinces,
 			badProvinceIdForMerge,
@@ -152,7 +154,8 @@ export class DefaultMapLoader extends FileLoader<ProvinceMap> {
 			warnings,
 		);
 
-		resolveProvinceWarningSources(provinces, warnings);
+		const finalIdByColor = new Map(provinces.map((province) => [province.color, province.id]));
+		resolveProvinceWarningSources(provinces, warnings, finalIdByColor);
 
 		validateProvinceContinents(
 			provinces,
@@ -167,7 +170,8 @@ export class DefaultMapLoader extends FileLoader<ProvinceMap> {
 			warnings,
 		);
 
-		fillBitmapEdges(provinces, provinceBmp.result);
+		await checkpoint();
+		await fillBitmapEdges(provinces, provinceBmp.result, finalIdByColor, checkpoint);
 
 		fillAdjacencyEdges(
 			provinces,
@@ -326,12 +330,17 @@ function sortProvinces(
 	};
 }
 
-function fillBitmapEdges(
+async function fillBitmapEdges(
 	provinces: Province[],
 	{ colorToProvince }: ProvinceBmp,
-): void {
-	const finalIdByColor = new Map(provinces.map((province) => [province.color, province.id]));
+	finalIdByColor: Map<number, number>,
+	checkpoint: () => Promise<void>,
+): Promise<void> {
+	let processed = 0;
 	for (const province of provinces) {
+		if (++processed % 512 === 0) {
+			await checkpoint();
+		}
 		const provinceInMap = colorToProvince[province.color];
 		if (provinceInMap) {
 			province.edges = provinceInMap.edges.map((edge) => ({
@@ -447,8 +456,8 @@ function mergeProvinceDefinitions(
 function resolveProvinceWarningSources(
 	provinces: Province[],
 	warnings: WorldMapWarning[],
+	finalIdByColor: Map<number, number>,
 ): void {
-	const finalIdByColor = new Map(provinces.map((province) => [province.color, province.id]));
 	const finalProvinceById = new Map(provinces.map((province) => [province.id, province]));
 	for (const warning of warnings) {
 		for (const source of warning.source) {
