@@ -3,6 +3,8 @@ Unreleased
   Bugfixes:
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
+- [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
+- [ Focus Icon Catalog ] Page reloads and file refreshes share one running build and one pending refresh. Issue #987.
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
 
 v1.1.54
