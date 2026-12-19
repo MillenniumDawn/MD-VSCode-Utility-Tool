@@ -1,5 +1,8 @@
 import { UserError } from "../util/common";
 
+/** A deterministic error in the supplied script text, not a missing or unreadable file. */
+export class HoiSyntaxError extends UserError {}
+
 export type NodeValue = string | number | Node[] | SymbolNode | null;
 
 export interface Node {
@@ -109,7 +112,7 @@ function tokenizer(
 		const line = sums.findIndex((v) => v > calculatePos);
 		const column =
 			line > 0 ? calculatePos - (sums[line - 1] ?? 0) : calculatePos;
-		throw new UserError(
+		throw new HoiSyntaxError(
 			errorMessagePrefix +
 				message +
 				` at (${line + 1}, ${column + 1}): ` +
