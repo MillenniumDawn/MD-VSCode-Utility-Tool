@@ -5,6 +5,7 @@ import * as path from "path";
 import { spawnSync } from "child_process";
 
 const wrapper = path.resolve(__dirname, "../../../../../scripts/smoke-webviews.ts");
+const { smokeWebviews }: { smokeWebviews(directory: string, output: Pick<Console, "log" | "error">): number } = require(wrapper);
 const { webviewEntryFiles: entries }: { webviewEntryFiles: string[] } = require("../../../../../scripts/webview-entries.ts");
 
 describe("scripts/smoke-webviews", () => {
@@ -25,11 +26,16 @@ describe("scripts/smoke-webviews", () => {
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 
-	function runSmoke(): ReturnType<typeof spawnSync> {
-		return spawnSync(process.execPath, [wrapper, "--static-dir", staticDir], {
-			encoding: "utf8",
-			timeout: 10_000,
+	// Use a fresh DOM for every bundle, but do not start a fresh Node and load jsdom for
+	// every fixture. One failing CLI invocation below also checks the actual process boundary.
+	function runSmoke() {
+		const out: string[] = [];
+		const err: string[] = [];
+		const status = smokeWebviews(staticDir, {
+			log: line => { out.push(String(line)); },
+			error: line => { err.push(String(line)); },
 		});
+		return { status, stdout: out.join("\n"), stderr: err.join("\n") };
 	}
 
 	it("fails when a declared entry bundle is missing", () => {
@@ -37,7 +43,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stderr), /Missing or invalid required webview file.*worldmap\.js/);
 	});
@@ -47,7 +52,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stderr), /Missing or invalid required webview file.*common\.js/);
 	});
@@ -58,7 +62,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stderr), /Missing or invalid required webview file.*worldmap\.js/);
 	});
@@ -67,7 +70,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 0, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /ok   focustree\.js/);
 		assert.doesNotMatch(String(result.stdout), /common\.js/);
@@ -89,18 +91,21 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 0, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /^ok   focustree\.js$/m);
 		assert.match(String(result.stdout), /^ok   miopreview\.js$/m);
 	});
 
-	it("fails the process for a missing binding in the jsdom realm", () => {
+	it("fails the process for a missing binding in the jsdom realm", function () {
+		this.timeout(12_000); // Covers one real child, including cold jsdom startup.
 		fs.writeFileSync(path.join(staticDir, "focustree.js"), "missingWebviewBinding;");
 
-		const result = runSmoke();
-
+		const result = spawnSync(process.execPath, [wrapper, "--static-dir", staticDir], {
+			encoding: "utf8",
+			timeout: 10_000,
+		});
 		assert.ifError(result.error);
+
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL focustree\.js: missingWebviewBinding is not defined/);
 		assert.match(String(result.stderr), /webview bundle\(s\) threw while evaluating/);
@@ -111,7 +116,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL gfx\.js: Cannot read properties of undefined \(reading 'value'\)/);
 		assert.match(String(result.stderr), /1 webview bundle\(s\) threw while evaluating/);
@@ -123,7 +127,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL focustree\.js: Cannot read properties of undefined \(reading 'value'\)/);
 		assert.match(String(result.stdout), /FAIL miopreview\.js: Cannot read properties of undefined \(reading 'value'\)/);
@@ -135,7 +138,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL focustree\.js: \{ name: 'ReferenceError', message: 'not an Error' \}/);
 		assert.match(String(result.stderr), /1 webview bundle\(s\) threw while evaluating/);
@@ -146,7 +148,6 @@ describe("scripts/smoke-webviews", () => {
 
 		const result = runSmoke();
 
-		assert.ifError(result.error);
 		assert.strictEqual(result.status, 1, String(result.stdout) + String(result.stderr));
 		assert.match(String(result.stdout), /FAIL focustree\.js: shared chunk common\.js threw: shared chunk exploded/);
 		assert.match(
