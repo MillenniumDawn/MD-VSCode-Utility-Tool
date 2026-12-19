@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { integrationLaunchArgs } from "../../../integration/launchArgs";
+import { integrationLaunchArgs } from "../../integration/launchArgs";
 
 describe("desktop integration launch arguments", () => {
 	it("uses X11 on Linux without changing other platforms", () => {
