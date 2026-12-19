@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
+
 v1.1.54
 
   Functionality:

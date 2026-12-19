@@ -5,7 +5,9 @@ import {
 	MapLoaderExtra,
 	WorldMapWarning,
 } from "../definitions";
-import { DetailValue, Enum } from "../../../hoiformat/schema";
+import { DetailValue, Enum, HOIPartial, SchemaDef } from "../../../hoiformat/schema";
+import { HoiSyntaxError } from "../../../hoiformat/hoiparser";
+import { readFileFromModOrHOI4AsJson } from "../../../util/fileloader";
 import { clipNumber, hsvToRgb } from "../../../util/common";
 import {
 	Loader as CommonLoader,
@@ -66,6 +68,24 @@ export function fileLoadFailureWarning(
 			error instanceof Error ? error.message : String(error),
 		),
 	};
+}
+
+/** A syntax warning belongs to this revision of the file. I/O or dependency failures must retry. */
+export async function loadMapDefinitions<T, R>(
+	file: string,
+	schema: SchemaDef<T>,
+	definitions: (data: HOIPartial<T>) => R[] | Promise<R[]>,
+): Promise<LoadResultOD<R[]>> {
+	let data: HOIPartial<T>;
+	try {
+		data = await readFileFromModOrHOI4AsJson<T>(file, schema);
+	} catch (err) {
+		if (!(err instanceof HoiSyntaxError)) {
+			throw err;
+		}
+		return { result: [], warnings: [fileLoadFailureWarning(file, err)] };
+	}
+	return { result: await definitions(data), warnings: [] };
 }
 
 export const mergeInLoadResult = commonMergeInLoadResult;
