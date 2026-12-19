@@ -8,6 +8,7 @@ import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { CancellationLike, CancelledError, throwIfCancelled, UserError } from "../../../../util/common";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
+import { GuiFileLoader } from "../../../../previewdef/gui/loader";
 import { FocusTreeLoader } from "../../../../previewdef/focustree/loader";
 import { handOver } from "../../host";
 
@@ -19,11 +20,22 @@ const inlayTree = `focus_tree = {
 }`;
 
 describe("previewdef/focustree/loader shared load", () => {
+	let failOverlay: boolean;
+	let overlays: number;
+
 	beforeEach(() => {
+		failOverlay = false;
+		overlays = 0;
 		handOver({ workspace: { getConfiguration: () => ({}) } });
 		refreshFeatureFlags();
 		mock.method(gfxindex, "getGfxContainerFiles", async () => []);
-		mock.method(titlebar, "getFocusOverlayGfxFiles", async () => []);
+		mock.method(titlebar, "getFocusOverlayGfxFiles", async () => {
+			overlays++;
+			if (failOverlay) {
+				throw new Error("overlay failed");
+			}
+			return [];
+		});
 		mock.method(inlay, "loadFocusInlayWindows", async () => ({ inlays: [], warnings: [] }));
 		mock.method(inlay, "resolveInlayGuiWindows", async () => ({ guiFiles: [], gfxFiles: [], warnings: [] }));
 	});
@@ -31,6 +43,25 @@ describe("previewdef/focustree/loader shared load", () => {
 	afterEach(() => {
 		mock.restoreAll();
 		refreshFeatureFlags();
+	});
+
+	it("retries a layout change if loading overlays failed before returning the new tree", async () => {
+		let focusTreeLayout: "standard" | "gui" = "standard";
+		handOver({ workspace: { getConfiguration: () => ({ focusTreeLayout }) } });
+		refreshFeatureFlags();
+		mock.method(GuiFileLoader.prototype, "load", async () => ({ result: { guiFiles: [] }, dependencies: [] }));
+		mock.method(inlay, "resolveInlayGfxFiles", async () => ({ resolvedFiles: [] }));
+		const loader = new FocusTreeLoader(file, async () => inlayTree);
+		await loader.load(new LoaderSession(false));
+
+		focusTreeLayout = "gui";
+		refreshFeatureFlags();
+		failOverlay = true;
+		await assert.rejects(loader.load(new LoaderSession(false)), /overlay failed/);
+
+		failOverlay = false;
+		await loader.load(new LoaderSession(false));
+		assert.strictEqual(overlays, 3);
 	});
 
 	// A session joins the load another session started and shares its outcome. Whatever the loader

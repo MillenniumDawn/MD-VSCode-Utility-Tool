@@ -264,6 +264,7 @@ export abstract class FolderLoader<T, TFile, E = {}, EFile = {}> extends Loader<
 	T,
 	E
 > {
+	private mergeSucceeded = false;
 	private fileCount: number = 0;
 	private subLoaders: Record<string, FileLoader<TFile, EFile>> = {};
 
@@ -282,6 +283,9 @@ export abstract class FolderLoader<T, TFile, E = {}, EFile = {}> extends Loader<
 	}
 
 	public override async shouldReloadImpl(session: LoaderSession): Promise<boolean> {
+		if (!this.mergeSucceeded) {
+			return true;
+		}
 		const files = await this.listFiles();
 		if (
 			this.fileCount !== files.length ||
@@ -300,6 +304,8 @@ export abstract class FolderLoader<T, TFile, E = {}, EFile = {}> extends Loader<
 	}
 
 	protected async loadImpl(session: LoaderSession): Promise<LoadResult<T, E>> {
+		// Children can be up to date even if the parent failed to merge their results.
+		this.mergeSucceeded = false;
 		const files = await this.listFiles();
 		this.fileCount = files.length;
 
@@ -342,7 +348,9 @@ export abstract class FolderLoader<T, TFile, E = {}, EFile = {}> extends Loader<
 			(r): r is LoadResult<TFile, EFile> => r !== undefined,
 		);
 
-		return this.mergeFiles(fileResults, session, failures);
+		const merged = await this.mergeFiles(fileResults, session, failures);
+		this.mergeSucceeded = true;
+		return merged;
 	}
 
 	protected abstract mergeFiles(

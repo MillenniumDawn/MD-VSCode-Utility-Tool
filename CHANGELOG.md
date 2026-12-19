@@ -1,5 +1,9 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
+- [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
+
 v1.1.54
 
   Functionality:
