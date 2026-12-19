@@ -37,6 +37,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 	let loads: number;
 	let failLoad: Error | undefined;
 	let failCopy: Error | undefined;
+	let failOpen: Error | undefined;
+	let failShow: Error | undefined;
 	let copying: Promise<void> | undefined;
 	let catalog: FocusIconCatalog;
 
@@ -50,6 +52,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		loads = 0;
 		failLoad = undefined;
 		failCopy = undefined;
+		failOpen = undefined;
+		failShow = undefined;
 		copying = undefined;
 		handOver({
 			env: { clipboard: { writeText: async (text: string) => {
@@ -62,13 +66,26 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			window: {
 				createOutputChannel: (() => ({ appendLine: () => undefined, dispose: () => undefined })) as any,
 				setStatusBarMessage: ((text: string) => { statusMessages.push(text); return { dispose: () => undefined }; }) as any,
-				showTextDocument: (async (document: unknown, options: unknown) => { opened.push({ document, options }); }) as any,
+				showTextDocument: (async (document: unknown, options: unknown) => {
+					if (failShow) {
+						throw failShow;
+					}
+					opened.push({ document, options });
+				}) as any,
 				showWarningMessage: (async (message: string, ...actions: string[]) => {
 					warnings.push({ message, actions });
 					return warningChoice;
 				}) as any,
 			},
-			workspace: { getConfiguration: (() => ({})) as any, openTextDocument: (async (uri: unknown) => ({ uri, positionAt: (offset: number) => offset })) as any },
+			workspace: {
+				getConfiguration: (() => ({})) as any,
+				openTextDocument: (async (uri: unknown) => {
+					if (failOpen) {
+						throw failOpen;
+					}
+					return { uri, positionAt: (offset: number) => offset };
+				}) as any,
+			},
 			Range: class { constructor(readonly start: unknown, readonly end: unknown) {} } as any,
 			ViewColumn: { Beside: -2 } as any,
 		});
@@ -111,18 +128,28 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		assert.deepStrictEqual(posts.map(post => post.type), ["catalog", "catalog"]);
 	});
 
-	it("keeps the newest load when an older one finishes last", async () => {
+	it("coalesces mixed page reloads and host refreshes and posts only the newest catalog", async () => {
 		const finish: ((data: loader.CatalogData) => void)[] = [];
-		// Mocking the method a second time would leave the first mock in place after restoreAll.
 		(loader.loadFocusIconCatalog as any).mock.mockImplementation(
 			() => new Promise<loader.CatalogData>(resolve => finish.push(resolve)));
-		const first = catalog.onMessage({ command: "ready" });
-		const second = catalog.onMessage({ command: "reload" });
-		finish[1]!({ icons: [], gfxFiles: [] });
-		await second;
-		finish[0]!({ icons, gfxFiles: [] });
-		await first;
-		assert.deepStrictEqual(posts, [{ type: "catalog", data: { icons: [], gfxFiles: [] } }]);
+		const ready = catalog.onMessage({ command: "ready" });
+		const reloadedPage = catalog.onMessage({ command: "ready" });
+		catalog.refresh();
+		const firstReload = catalog.onMessage({ command: "reload" });
+		catalog.refresh();
+		const secondReload = catalog.onMessage({ command: "reload" });
+		assert.strictEqual(finish.length, 1);
+
+		finish[0]!({ icons: [], gfxFiles: [] });
+		await settle();
+		assert.strictEqual(finish.length, 2);
+		assert.deepStrictEqual(posts, []);
+
+		const fresh = { icons, gfxFiles: [] };
+		finish[1]!(fresh);
+		await Promise.all([ready, reloadedPage, firstReload, secondReload]);
+		assert.strictEqual(finish.length, 2);
+		assert.deepStrictEqual(posts, [{ type: "catalog", data: fresh }]);
 	});
 
 	it("refreshes when a setting changes during the first load", async () => {
@@ -303,7 +330,7 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			assert.deepStrictEqual(posts, [{ type: "catalog", data: reloaded }]);
 		});
 
-		it("does not load again for a refresh when the page reloaded after it", async () => {
+		it("uses the same follow-up build for a waiting refresh and a later page reload", async () => {
 			await catalog.onMessage({ command: "ready" });
 			posts.length = 0;
 			holdLoads();
@@ -311,7 +338,11 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			catalog.refresh();
 			const reload = catalog.onMessage({ command: "reload" });
 
+			assert.strictEqual(finishLoad.length, 1);
 			finishLoad[0]!({ icons: [], gfxFiles: [] });
+			await settle();
+			assert.strictEqual(finishLoad.length, 2);
+			assert.deepStrictEqual(posts, []);
 			finishLoad[1]!(reloaded);
 			await reload;
 			await settle();
@@ -386,6 +417,25 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			assert.strictEqual(loads, 2);
 			assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
 		});
+
+		for (const failure of ["open", "show"] as const) {
+			it(`says so when the editor cannot ${failure} the .gfx file, and refreshes when asked`, async () => {
+				await catalog.onMessage({ command: "ready" });
+				posts.length = 0;
+				warningChoice = "Refresh";
+				if (failure === "open") {
+					failOpen = new Error("definition disappeared");
+				} else {
+					failShow = new Error("editor could not display the definition");
+				}
+				await catalog.onMessage({ command: "openDefinition", name: "GFX_goal_a" });
+				await settle();
+				assert.deepStrictEqual(warnings, [{ message: "Cannot open interface/goals.gfx, which defines GFX_goal_a. The catalog may be out of date.", actions: ["Refresh"] }]);
+				assert.deepStrictEqual(opened, []);
+				assert.strictEqual(loads, 2);
+				assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
+			});
+		}
 
 		it("leaves the catalog as it is when the message is dismissed", async () => {
 			await catalog.onMessage({ command: "ready" });
