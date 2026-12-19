@@ -88,15 +88,17 @@ function isStringArray(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every(v => typeof v === "string");
 }
 
+type CatalogMessage = { type: "catalog"; data: CatalogData } | { type: "catalogError"; message: string };
+
 /**
  * One open catalog. It loads the icons when the page says it is ready, sends their names first and
  * the pictures only for the tiles the page asks for, and does what a click on a tile means.
  */
 export class FocusIconCatalog {
 	private byName = new Map<string, CatalogIcon>();
-	private loading: Promise<CatalogData> | undefined;
-	// The newest load is still running, and a refresh came in meanwhile: one more load follows it.
-	private building = false;
+	private lastCatalogMessage: CatalogMessage | undefined;
+	private loading: Promise<void> | undefined;
+	// A refresh arrived during a build; run another build before posting its result.
 	private stale = false;
 	private disposed = false;
 	private readonly subscriptions: vscode.Disposable[] = [];
@@ -117,10 +119,16 @@ export class FocusIconCatalog {
 		}
 		switch (msg.command) {
 			case "ready":
-				await this.sendCatalog(false);
+				if (this.loading) {
+					await this.loading;
+				} else if (this.lastCatalogMessage) {
+					await this.post(this.lastCatalogMessage);
+				} else {
+					await this.reloadCatalog();
+				}
 				break;
 			case "reload":
-				await this.sendCatalog(true);
+				await this.reloadCatalog();
 				break;
 			case "requestImages":
 				if (isStringArray(msg.names)) {
@@ -142,13 +150,8 @@ export class FocusIconCatalog {
 
 	/** Reloads the icons when something they come from changed, if the page has asked for them. */
 	public refresh(): void {
-		if (this.loading === undefined) {
-			return;
-		}
-		if (this.building) {
-			this.stale = true;
-		} else {
-			void this.sendCatalog(true).catch(error);
+		if (this.loading || this.lastCatalogMessage) {
+			void this.reloadCatalog().catch(error);
 		}
 	}
 
@@ -173,38 +176,47 @@ export class FocusIconCatalog {
 		return true;
 	}
 
-	private async sendCatalog(reload: boolean): Promise<void> {
-		if (reload || this.loading === undefined) {
-			this.loading = loadFocusIconCatalog();
-			this.building = true;
-			this.stale = false;
+	private reloadCatalog(): Promise<void> {
+		if (this.disposed) {
+			return Promise.resolve();
 		}
-		const loading = this.loading;
-		try {
-			const data = await loading;
-			// A newer load answers the page instead.
-			if (this.loading !== loading || this.rebuildIfStale()) {
-				return;
-			}
-			this.byName = new Map(data.icons.map(icon => [icon.name, icon]));
-			await this.post({ type: "catalog", data });
-		} catch (e) {
-			if (this.loading !== loading || this.rebuildIfStale()) {
-				return;
-			}
-			error(e);
-			await this.post({ type: "catalogError", message: forceError(e).message });
+		if (this.loading) {
+			this.stale = true;
+			return this.loading;
 		}
+
+		this.loading = this.buildCatalogUntilCurrent();
+		return this.loading;
 	}
 
-	/** Ends the running load. Refreshes that came in while it ran get one more load, which starts now. */
-	private rebuildIfStale(): boolean {
-		this.building = false;
-		if (!this.stale) {
-			return false;
+	/** Page reloads and host refreshes share a single build; a burst queues one more. */
+	private async buildCatalogUntilCurrent(): Promise<void> {
+		try {
+			do {
+				this.stale = false;
+				let message: CatalogMessage;
+				try {
+					message = { type: "catalog", data: await loadFocusIconCatalog() };
+				} catch (e) {
+					if (this.disposed || this.stale) {
+						continue;
+					}
+					error(e);
+					message = { type: "catalogError", message: forceError(e).message };
+				}
+
+				if (this.disposed || this.stale) {
+					continue;
+				}
+				if (message.type === "catalog") {
+					this.byName = new Map(message.data.icons.map(icon => [icon.name, icon]));
+				}
+				this.lastCatalogMessage = message;
+				await this.post(message);
+			} while (!this.disposed && this.stale);
+		} finally {
+			this.loading = undefined;
 		}
-		void this.sendCatalog(true).catch(error);
-		return true;
 	}
 
 	private async sendImages(names: string[]): Promise<void> {
@@ -240,11 +252,16 @@ export class FocusIconCatalog {
 			await this.offerRefresh(localize("focusiconcatalog.gfxmissing", "Cannot find {0}, which defines {1}. The catalog may be out of date.", icon.gfxFile, name));
 			return;
 		}
-		const document = await host().workspace.openTextDocument(uri);
-		const selection = icon.start !== undefined && icon.end !== undefined
-			? new (host().Range)(document.positionAt(icon.start), document.positionAt(icon.end))
-			: undefined;
-		await host().window.showTextDocument(document, { selection, viewColumn: host().ViewColumn.Beside, preview: true });
+		try {
+			const document = await host().workspace.openTextDocument(uri);
+			const selection = icon.start !== undefined && icon.end !== undefined
+				? new (host().Range)(document.positionAt(icon.start), document.positionAt(icon.end))
+				: undefined;
+			await host().window.showTextDocument(document, { selection, viewColumn: host().ViewColumn.Beside, preview: true });
+		} catch (e) {
+			error(e);
+			await this.offerRefresh(localize("focusiconcatalog.gfxopenfailed", "Cannot open {0}, which defines {1}. The catalog may be out of date.", icon.gfxFile, name));
+		}
 	}
 
 	private async offerRefresh(message: string): Promise<void> {
@@ -256,8 +273,6 @@ export class FocusIconCatalog {
 
 	public dispose(): void {
 		this.disposed = true;
-		// A load still running sees that it is no longer the current one and stops there.
-		this.loading = undefined;
 		this.subscriptions.forEach(s => s.dispose());
 		this.subscriptions.length = 0;
 	}
