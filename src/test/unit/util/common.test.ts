@@ -215,6 +215,16 @@ describe("util/common", () => {
 	});
 
 	describe("createTimeSlicer", () => {
+		it("yields in web workers without setImmediate", async () => {
+			const immediate = globalThis.setImmediate;
+			try {
+				Reflect.deleteProperty(globalThis, "setImmediate");
+				await createTimeSlicer(0)();
+			} finally {
+				globalThis.setImmediate = immediate;
+			}
+		});
+
 		it("yields the event loop only once the budget has passed", async () => {
 			mock.timers.enable({ apis: ["Date"] });
 			const slicer = createTimeSlicer(8);

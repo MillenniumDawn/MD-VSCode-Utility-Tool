@@ -8,7 +8,7 @@ import {
 import { DetailValue, Enum, HOIPartial, SchemaDef } from "../../../hoiformat/schema";
 import { HoiSyntaxError } from "../../../hoiformat/hoiparser";
 import { readFileFromModOrHOI4AsJson } from "../../../util/fileloader";
-import { clipNumber, hsvToRgb } from "../../../util/common";
+import { clipNumber, createTimeSlicer, hsvToRgb } from "../../../util/common";
 import {
 	Loader as CommonLoader,
 	FileLoader as CommonFileLoader,
@@ -20,6 +20,14 @@ import {
 	LoadResultOD as CommonLoadResultOD,
 } from "../../../util/loader/loader";
 import { localize } from "../../../util/i18n";
+
+export function mapCheckpoint(session: LoaderSession): () => Promise<void> {
+	const slice = createTimeSlicer();
+	return async () => {
+		await slice();
+		session.throwIfCancelled();
+	};
+}
 
 export abstract class Loader<T> extends CommonLoader<T, MapLoaderExtra> {}
 export abstract class FileLoader<T> extends CommonFileLoader<
@@ -286,9 +294,10 @@ export function mergeRegions(
 	const oneFourthWidth = 0.25 * width;
 	const halfWidth = 0.5 * width;
 	const threeFourthWidth = 0.75 * width;
-	const nearBorder = regions
-		.map((r) => ("mass" in r ? r.boundingBox : r))
-		.every((z) => z.w + z.x < oneFourthWidth || z.x > threeFourthWidth);
+	const nearBorder = regions.every((region) => {
+		const z = "mass" in region ? region.boundingBox : region;
+		return z.w + z.x < oneFourthWidth || z.x > threeFourthWidth;
+	});
 
 	let massX = 0;
 	let massY = 0;

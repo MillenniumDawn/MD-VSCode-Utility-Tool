@@ -17,7 +17,7 @@ describe('worldmap/provincebmp ProvinceBmpLoader', () => {
         mock.restoreAll();
     });
 
-    it('returns the province graph and not the per-pixel color array', async () => {
+    function mockProvinceFile() {
         // A 256x256 24-bit bitmap, red on the left half and blue on the right.
         const size = 256;
         const bytesPerRow = size * 3;
@@ -36,13 +36,36 @@ describe('worldmap/provincebmp ProvinceBmpLoader', () => {
         }
         mock.method(fileloader, 'readFileFromModOrHOI4', (async () => [file, '/tmp/map/provinces.bmp']) as never);
         mock.method(fileloader, 'hoiFileExpiryToken', (async () => 'v1') as never);
+        return size;
+    }
 
+    it('stops a cancelled border calculation without caching a partial map', async () => {
+        mockProvinceFile();
+        const loader = new ProvinceBmpLoader('map/provinces.bmp');
+        let cancelled = false;
+        loader.onProgress(message => {
+            if (message === 'Calculating province edges...') {
+                cancelled = true;
+            }
+        });
+        await assert.rejects(loader.load(new LoaderSession(true, () => cancelled)), /Load session cancelled/);
+        const { result } = await loader.load(new LoaderSession(false));
+        assert.strictEqual(result.provinces.length, 2);
+        assert.ok(result.provinces.every(p => p.edges.length > 0));
+    });
+
+    it('returns the province graph and not the per-pixel color array', async () => {
+        const size = mockProvinceFile();
         const { result } = await new ProvinceBmpLoader('map/provinces.bmp').load(new LoaderSession(true));
 
         assert.strictEqual(result.width, size);
         assert.strictEqual(result.height, size);
         assert.deepStrictEqual(result.provinces.map(p => p.color).sort((a, b) => a - b), [0x0000ff, 0xff0000]);
         assert.strictEqual('colorByPosition' in result, false);
+        assert.deepStrictEqual(result.colorToProvince[0x0000ff].coverZones, [
+            { x: 0, y: 128, w: 128, h: 128 },
+            { x: 0, y: 0, w: 128, h: 128 },
+        ]);
     });
 });
 
@@ -57,7 +80,7 @@ describe('worldmap/provincebmp getProvincesByPosition', () => {
         return { width, height, bitsPerPixel: 24, bytesPerRow: width * 3, data };
     }
 
-    it('lists each color once in the order read, and turns the bottom-up rows the right way up', () => {
+    it('lists each color once in the order read, and turns the bottom-up rows the right way up', async () => {
         // Quadrants, with the top-left color again at the bottom right, so a color comes back
         // after another one was read.
         const size = 256;
@@ -73,18 +96,18 @@ describe('worldmap/provincebmp getProvincesByPosition', () => {
             }
         }
 
-        const result = getProvincesByPosition({ width: size, height: size, bitsPerPixel: 24, bytesPerRow: size * 3, data });
+        const result = await getProvincesByPosition({ width: size, height: size, bitsPerPixel: 24, bytesPerRow: size * 3, data });
         assert.deepStrictEqual(result.colorByPosition, expected);
         assert.deepStrictEqual(result.provinces, [{ color: 0x998877 }, { color: 0x332211 }, { color: 0x665544 }]);
     });
 
-    it('accepts the preview limit of distinct province colors', () => {
-        const result = getProvincesByPosition(bitmapWithDistinctColors(65_536));
+    it('accepts the preview limit of distinct province colors', async () => {
+        const result = await getProvincesByPosition(bitmapWithDistinctColors(65_536));
         assert.strictEqual(result.provinces.length, 65_536);
     });
 
-    it('stops after finding more than the preview limit of distinct province colors', () => {
-        assert.throws(
+    it('stops after finding more than the preview limit of distinct province colors', async () => {
+        await assert.rejects(
             () => getProvincesByPosition(bitmapWithDistinctColors(65_537)),
             /more than 65536 distinct colors, exceeding the preview limit/,
         );
@@ -220,14 +243,33 @@ describe('worldmap/provincebmp edge joining', function () {
     });
 
     describe('fillEdges', function () {
-        it('preserves ordered paths around a loop and a disconnected region', function () {
+        it('lets pending I/O run while tracing a single large province', async () => {
+            let now = 0;
+            const clock = mock.method(Date, 'now', () => now += 10);
+            let serviced = false;
+            let pending = setImmediate(() => {
+                pending = setImmediate(() => { serviced = true; });
+            });
+            try {
+                const result = await fillEdges([{ color: 0 }], new Uint32Array(256 * 256), 256, 256);
+                assert.ok(serviced);
+                assert.deepStrictEqual(result[0].edges, [
+                    { toColor: -1, path: [[pt(0, 0), pt(256, 0)], [pt(256, 256), pt(0, 256)]] },
+                ]);
+            } finally {
+                clearImmediate(pending);
+                clock.mock.restore();
+            }
+        });
+
+        it('preserves ordered paths around a loop and a disconnected region', async function () {
             const grid = buildGrid([
                 [1, 1, 1, 2],
                 [1, 2, 1, 2],
                 [1, 1, 1, 2],
                 [2, 2, 2, 2],
             ]);
-            const provinces = fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
+            const provinces = await fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
             assert.deepStrictEqual(edgesOf(provinces, 1), [
                 { toColor: 2, path: [
                     [pt(3, 0), pt(3, 3), pt(0, 3), pt(0, 0)],
@@ -247,14 +289,14 @@ describe('worldmap/provincebmp edge joining', function () {
 
         // Horizontal wrap-around (cylinder map): the left column of A borders B, so
         // A<->B appears on both x=0 and x=2. Top/bottom border edges carry toColor -1.
-        it('buckets edges by toColor for two provinces sharing a border', function () {
+        it('buckets edges by toColor for two provinces sharing a border', async function () {
             const A = 0xaa0000; // 11141120
             const B = 0x0000bb; // 187
             const grid = buildGrid([
                 [A, A, B, B],
                 [A, A, B, B],
             ]);
-            const provinces = fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
+            const provinces = await fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
 
             assert.deepStrictEqual(edgesOf(provinces, A), [
                 { toColor: B, path: [[pt(0, 2), pt(0, 0)], [pt(2, 0), pt(2, 2)]] },
@@ -266,7 +308,7 @@ describe('worldmap/provincebmp edge joining', function () {
             ]);
         });
 
-        it('produces full toColor-bucketed edge sets for a 3-province grid', function () {
+        it('produces full toColor-bucketed edge sets for a 3-province grid', async function () {
             const A = 0x111111; // 1118481
             const B = 0x222222; // 2236962
             const C = 0x333333; // 3355443
@@ -276,7 +318,7 @@ describe('worldmap/provincebmp edge joining', function () {
                 [C, C, C, C],
                 [C, C, C, C],
             ]);
-            const provinces = fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
+            const provinces = await fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
 
             assert.deepStrictEqual(edgesOf(provinces, A), [
                 { toColor: B, path: [[pt(0, 2), pt(0, 0)], [pt(2, 0), pt(2, 2)]] },
@@ -397,15 +439,15 @@ describe('worldmap/provincebmp edge joining', function () {
         }
 
         for (const [width, height] of [[23, 11], [6, 19], [2, 9], [17, 1]]) {
-            it(`matches the reference on a ragged ${width}x${height} grid`, function () {
+            it(`matches the reference on a ragged ${width}x${height} grid`, async function () {
                 const colors = raggedColors(width, height);
                 const grid = buildGrid(colors);
-                const provinces = fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
+                const provinces = await fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
                 assert.deepStrictEqual(provinces, fillEdgesReference(colors));
             });
         }
 
-        it('matches the reference where a province touches itself at a corner', function () {
+        it('matches the reference where a province touches itself at a corner', async function () {
             // The two B pixels meet only diagonally, so A's border to B passes through (1, 2) twice.
             const A = 1, B = 2;
             const colors = [
@@ -414,7 +456,7 @@ describe('worldmap/provincebmp edge joining', function () {
                 [B, A, A],
             ];
             const grid = buildGrid(colors);
-            const provinces = fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
+            const provinces = await fillEdges(grid.provinces, grid.colorByPosition, grid.width, grid.height);
             assert.deepStrictEqual(provinces, fillEdgesReference(colors));
         });
     });
@@ -449,17 +491,17 @@ describe('worldmap/provincebmp X-crossing validation', function () {
         return warnings;
     }
 
-    function run(colors: number[][], file = 'map/provinces.bmp'): WorldMapWarning[] {
+    async function run(colors: number[][], file = 'map/provinces.bmp'): Promise<WorldMapWarning[]> {
         const grid = buildGrid(colors);
         const warnings: WorldMapWarning[] = [];
-        validateProvince(grid.colorByPosition, grid.width, grid.height, file, warnings);
+        await validateProvince(grid.colorByPosition, grid.width, grid.height, file, warnings);
         return warnings;
     }
 
     // bg is uniform; A/B over C/D form a single 2x2 block of four distinct colors.
     const bg = 1, A = 10, B = 11, C = 12, D = 13;
 
-    it('matches the reference on an interior X-crossing plus uniform pixels', function () {
+    it('matches the reference on an interior X-crossing plus uniform pixels', async function () {
         const colors = [
             [bg, A, B, bg],
             [bg, C, D, bg],
@@ -467,10 +509,10 @@ describe('worldmap/provincebmp X-crossing validation', function () {
             [bg, bg, bg, bg],
         ];
         const grid = buildGrid(colors);
-        assert.deepStrictEqual(run(colors), validateProvinceReference(grid.colorByPosition, grid.width, grid.height, 'map/provinces.bmp'));
+        assert.deepStrictEqual(await run(colors), validateProvinceReference(grid.colorByPosition, grid.width, grid.height, 'map/provinces.bmp'));
     });
 
-    it('matches the reference on a wrap-around X-crossing at the last column', function () {
+    it('matches the reference on a wrap-around X-crossing at the last column', async function () {
         // Column x=3 wraps to x=0: the four corner colors W/X/Y/Z are all distinct.
         const W = 20, X = 21, Y = 22, Z = 23;
         const colors = [
@@ -478,11 +520,11 @@ describe('worldmap/provincebmp X-crossing validation', function () {
             [Y, bg, bg, Z],
         ];
         const grid = buildGrid(colors);
-        assert.deepStrictEqual(run(colors), validateProvinceReference(grid.colorByPosition, grid.width, grid.height, 'map/provinces.bmp'));
+        assert.deepStrictEqual(await run(colors), validateProvinceReference(grid.colorByPosition, grid.width, grid.height, 'map/provinces.bmp'));
     });
 
-    it('produces exactly one warning with the expected source and coords for a lone crossing', function () {
-        const warnings = run([
+    it('produces exactly one warning with the expected source and coords for a lone crossing', async function () {
+        const warnings = await run([
             [bg, A, B, bg],
             [bg, C, D, bg],
             [bg, bg, bg, bg],

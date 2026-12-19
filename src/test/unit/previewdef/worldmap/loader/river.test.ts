@@ -120,16 +120,24 @@ describe("previewdef/worldmap/loader river", () => {
 		);
 	});
 
-	it("leaves the supplied BMP view unchanged across extractions", () => {
+	it("stops a river scan when the map closes", async () => {
+		mockRiverFile(buildBmp(3, 3, 8));
+		const loader = new RiverLoader("map/rivers.bmp");
+		let closed = false;
+		loader.onProgress(() => { closed = true; });
+		await assert.rejects(loader.load(new LoaderSession(true, () => closed)), /Load session cancelled/);
+	});
+
+	it("leaves the supplied BMP view unchanged across extractions", async () => {
 		const buffer = buildBmp(3, 1, 8, { "0,0": 0, "1,0": 5, "2,0": 1 });
 		const image = parseBmp(buffer.buffer as ArrayBuffer, buffer.byteOffset);
 		const data = image.data;
 		const bytes = Buffer.from(buffer);
-		const first = findRiverPointsList(image);
+		const first = await findRiverPointsList(image);
 		assert.strictEqual(image.data, data);
 		assert.deepStrictEqual(buffer, bytes);
 		assert.strictEqual(first.length, 1);
-		assert.deepStrictEqual(findRiverPointsList(image), first);
+		assert.deepStrictEqual(await findRiverPointsList(image), first);
 	});
 
 	it("preserves cached bytes, rivers and warnings through forced reloads", async () => {
