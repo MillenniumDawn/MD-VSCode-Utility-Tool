@@ -1,7 +1,6 @@
 import { CustomMap, DetailValue, Enum, SchemaDef } from "../../../hoiformat/schema";
-import { FileLoader, convertColor, LoadResultOD, FolderLoader, mergeByNameWithDuplicateWarning } from "./common";
+import { FileLoader, convertColor, LoadResultOD, FolderLoader, loadMapDefinitions, mergeByNameWithDuplicateWarning } from "./common";
 import { MapLoaderExtra, Terrain } from "../definitions";
-import { readFileFromModOrHOI4AsJson } from "../../../util/fileloader";
 import { LoadResult, LoaderSession } from '../../../util/loader/loader';
 import { localize } from '../../../util/i18n';
 
@@ -54,23 +53,17 @@ export class TerrainDefinitionLoader extends FolderLoader<Terrain[], Terrain[]> 
 
 class TerrainFileLoader extends FileLoader<Terrain[]> {
     protected async loadFromFile(): Promise<LoadResultOD<Terrain[]>> {
-        return {
-            result: await loadTerrains(this.file),
-            warnings: [],
-        };
+        return loadMapDefinitions<TerrainFile, Terrain>(this.file, terrainFileSchema, data =>
+            Object.values(data.categories._map).map(v => ({
+                name: v._key,
+                color: convertColor(v._value.color),
+                isNaval: v._value.naval_terrain ?? false,
+                file: this.file,
+            })),
+        );
     }
 
     public override toString() {
         return `[TerrainFileLoader ${this.file}]`;
     }
-}
-
-async function loadTerrains(file: string): Promise<Terrain[]> {
-    const data = await readFileFromModOrHOI4AsJson<TerrainFile>(file, terrainFileSchema);
-    return Object.values(data.categories._map).map<Terrain>(v => {
-        const name = v._key;
-        const color = convertColor(v._value.color);
-        const isNaval = v._value.naval_terrain ?? false;
-        return { name, color, isNaval, file };
-    });
 }

@@ -1,7 +1,7 @@
 import { CustomMap, SchemaDef } from "../../../hoiformat/schema";
-import { FileLoader, FolderLoader, LoadResultOD, mergeByNameWithDuplicateWarning, mergeInLoadResult } from "./common";
+import { FileLoader, FolderLoader, LoadResultOD, loadMapDefinitions, mergeByNameWithDuplicateWarning, mergeInLoadResult } from "./common";
 import { MapLoaderExtra, Resource } from "../definitions";
-import { hoiFilesExpiryToken, readFileFromModOrHOI4AsJson } from "../../../util/fileloader";
+import { hoiFilesExpiryToken } from "../../../util/fileloader";
 import { LoadResult, LoaderSession } from '../../../util/loader/loader';
 import { localize } from '../../../util/i18n';
 import { getFlags } from "../../../util/featureflags";
@@ -80,26 +80,20 @@ class ResourceFileLoader extends FileLoader<Resource[]> {
     protected async loadFromFile(): Promise<LoadResultOD<Resource[]>> {
         const sources = await resourceSpriteSources();
         // Snapshot before reading so an edit during the load remains retryable.
-        this.spriteSourcesToken = await hoiFilesExpiryToken(sources);
-        return {
-            result: await loadResources(this.file),
-            warnings: [],
-            dependencies: sources,
-        };
+        const spriteSourcesToken = await hoiFilesExpiryToken(sources);
+        const result = await loadMapDefinitions<ResourceFile, Resource>(this.file, resourceFileSchema, async data => {
+            const image = await getSpriteByGfxName(resourceSpriteName, resourceGfxFile);
+            return Object.values(data.resources._map).map(v => {
+                const iconFrame = v._value.icon_frame ?? 0;
+                const imageUri = image?.frame(iconFrame - 1)?.uri ?? image?.frame(0)?.uri ?? '';
+                return { name: v._key, iconFrame, imageUri, file: this.file };
+            });
+        });
+        this.spriteSourcesToken = spriteSourcesToken;
+        return { ...result, dependencies: sources };
     }
 
     public override toString() {
         return `[ResourceFileLoader ${this.file}]`;
     }
-}
-
-async function loadResources(file: string): Promise<Resource[]> {
-    const data = await readFileFromModOrHOI4AsJson<ResourceFile>(file, resourceFileSchema);
-    const image = await getSpriteByGfxName(resourceSpriteName, resourceGfxFile);
-    return Object.values(data.resources._map).map<Resource>(v => {
-        const name = v._key;
-        const iconFrame = v._value.icon_frame ?? 0;
-        const imageUri = image?.frame(iconFrame - 1)?.uri ?? image?.frame(0)?.uri ?? '';
-        return { name, iconFrame, imageUri, file };
-    });
 }
