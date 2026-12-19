@@ -2,11 +2,12 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
+import { integrationLaunchArgs } from "./launchArgs";
 
 // Pinned so the build under test only changes with a commit. The cache step in
 // .github/workflows/test.yml hashes this file, so moving the pin is what fetches a new build.
 const version = "1.138.0";
-const launchArgs = ["--disable-extensions"];
+const launchArgs = integrationLaunchArgs(process.platform);
 const previewFiles = [
 	"common/national_focus/sov.txt",
 	"common/characters/sov.txt",
