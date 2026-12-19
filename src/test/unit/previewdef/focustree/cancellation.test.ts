@@ -133,7 +133,7 @@ function flush(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
 
-function makePreview() {
+function installPreviewHost() {
 	const disposable = { dispose: () => undefined };
 	handOver({
 		EventEmitter: class {
@@ -157,6 +157,11 @@ function makePreview() {
 		},
 	} as any);
 	refreshFeatureFlags();
+	return disposable;
+}
+
+function makePreview() {
+	const disposable = installPreviewHost();
 	const panel = {
 		webview: {
 			html: "",
@@ -197,6 +202,8 @@ class SharedFocusLoader extends Loader<{ focusTrees: Record<string, unknown>[]; 
 }
 
 describe("previewdef/focustree build cancellation", () => {
+	beforeEach(() => { installPreviewHost(); });
+
 	afterEach(() => {
 		mock.restoreAll();
 	});
