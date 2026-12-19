@@ -63,9 +63,9 @@ function evaluate(name: string, directory = staticDir): string | undefined {
 	}
 }
 
-function main(directory = staticDir) {
+export function smokeWebviews(directory = staticDir, output: Pick<Console, "log" | "error"> = console) {
 	if (!fs.existsSync(directory)) {
-		console.error(
+		output.error(
 			`No ${directory}. Build the webview bundles first: npm run webpack`,
 		);
 		return 1;
@@ -81,7 +81,7 @@ function main(directory = staticDir) {
 		}
 	});
 	if (invalidFiles.length > 0) {
-		console.error(
+		output.error(
 			`Missing or invalid required webview file(s) in ${directory}: ${invalidFiles.join(", ")}. ` +
 				"Run: npm run webpack",
 		);
@@ -93,14 +93,14 @@ function main(directory = staticDir) {
 		const failure = evaluate(name, directory);
 		if (failure !== undefined) {
 			failures.push(name);
-			console.log(`FAIL ${name}: ${failure}`);
+			output.log(`FAIL ${name}: ${failure}`);
 		} else {
-			console.log(`ok   ${name}`);
+			output.log(`ok   ${name}`);
 		}
 	}
 
 	if (failures.length > 0) {
-		console.error(
+		output.error(
 			`\n${failures.length} webview bundle(s) threw while evaluating. ` +
 				"An entry that throws while loading aborts before it registers a listener, " +
 				"so a preview built from one of these draws its toolbar and nothing else.",
@@ -110,11 +110,13 @@ function main(directory = staticDir) {
 	return 0;
 }
 
-const directoryArgument = process.argv.indexOf("--static-dir");
-const selectedStaticDir = directoryArgument === -1 ? undefined : process.argv[directoryArgument + 1];
-if (directoryArgument !== -1 && (!selectedStaticDir || selectedStaticDir.startsWith("--"))) {
-	console.error("--static-dir requires a directory path");
-	process.exitCode = 1;
-} else {
-	process.exitCode = main(selectedStaticDir ? path.resolve(selectedStaticDir) : staticDir);
+if (process.argv[1] === import.meta.filename) {
+	const directoryArgument = process.argv.indexOf("--static-dir");
+	const selectedStaticDir = directoryArgument === -1 ? undefined : process.argv[directoryArgument + 1];
+	if (directoryArgument !== -1 && (!selectedStaticDir || selectedStaticDir.startsWith("--"))) {
+		console.error("--static-dir requires a directory path");
+		process.exitCode = 1;
+	} else {
+		process.exitCode = smokeWebviews(selectedStaticDir ? path.resolve(selectedStaticDir) : staticDir);
+	}
 }
