@@ -2,6 +2,9 @@ Unreleased
 
 v1.1.55
 
+  Functionality:
+- [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+
   Bugfixes:
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.

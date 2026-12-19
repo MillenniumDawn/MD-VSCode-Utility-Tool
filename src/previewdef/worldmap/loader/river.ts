@@ -1,4 +1,6 @@
+import { createTimeSlicer } from "../../../util/common";
 import { readFileFromModOrHOI4 } from "../../../util/fileloader";
+import type { LoaderSession } from "../../../util/loader/loader";
 import { localize } from "../../../util/i18n";
 import { BMP, parseBmp } from "../../../util/image/bmp/bmpparser";
 import {
@@ -8,16 +10,17 @@ import {
 	WorldMapWarning,
 	Zone,
 } from "../definitions";
-import { FileLoader, LoadResultOD, addPointToZone } from "./common";
+import { FileLoader, LoadResultOD, addPointToZone, mapCheckpoint } from "./common";
 
 export class RiverLoader extends FileLoader<RiverBmp> {
-	protected async loadFromFile(): Promise<LoadResultOD<RiverBmp>> {
+	protected async loadFromFile(session: LoaderSession): Promise<LoadResultOD<RiverBmp>> {
 		const warnings: WorldMapWarning[] = [];
 		return {
 			result: await loadRivers(
 				this.file,
 				(e) => this.fireOnProgressEvent(e),
 				warnings,
+				mapCheckpoint(session),
 			),
 			warnings,
 		};
@@ -32,6 +35,7 @@ export async function loadRivers(
 	file: string,
 	progressReporter: ProgressReporter,
 	warnings: WorldMapWarning[],
+	checkpoint = createTimeSlicer(),
 ): Promise<RiverBmp> {
 	await progressReporter(
 		localize("worldmap.progress.loadingrivers", "Loading rivers..."),
@@ -62,28 +66,25 @@ export async function loadRivers(
 		return result;
 	}
 
-	const rivers = findRiverPointsList(riversImage);
-	result.rivers = rivers;
-
-	validateRivers(file, rivers, warnings);
+	result.rivers = await findRiverPointsList(riversImage, checkpoint);
+	await validateRivers(file, result.rivers, warnings, checkpoint);
 
 	return result;
 }
 
-export function findRiverPointsList(riversImage: BMP): River[] {
+export async function findRiverPointsList(riversImage: BMP, checkpoint = createTimeSlicer()): Promise<River[]> {
 	// Flood-fill visitation must not overwrite the caller's pixel view or cached bytes.
 	riversImage = { ...riversImage, data: new Uint8Array(riversImage.data) };
 
 	const result: River[] = [];
 
 	for (
-		let y = riversImage.height - 1,
-			sy = 0,
-			dy = (riversImage.height - 1) * riversImage.width;
+		let y = riversImage.height - 1, sy = 0;
 		y >= 0;
-		y--, sy += riversImage.bytesPerRow, dy -= riversImage.width
+		y--, sy += riversImage.bytesPerRow
 	) {
-		for (let x = 0, sx = sy, dx = dy; x < riversImage.width; x++, sx++, dx++) {
+		await checkpoint();
+		for (let x = 0, sx = sy; x < riversImage.width; x++, sx++) {
 			const color = riversImage.data[sx] ?? 255;
 			if (color > 11) {
 				continue;
@@ -101,7 +102,7 @@ function findRiverPoints(
 	startY: number,
 	riversImage: BMP,
 ): River {
-	const colors: Record<number, number> = {};
+	const colors = new Map<number, number>();
 	const ends: number[] = [];
 	const boundingBox: Zone = { x: startX, y: startY, w: 1, h: 1 };
 	const stack: { x: number; y: number }[] = [];
@@ -114,7 +115,7 @@ function findRiverPoints(
 		const si = (riversImage.height - 1 - y) * riversImage.bytesPerRow + x;
 		const di = y * riversImage.width + x;
 		const color = riversImage.data[si] ?? 255;
-		colors[di] = color;
+		colors.set(di, color);
 		riversImage.data[si] = 255;
 		let adjecents = 0;
 		if (x > 0 && (riversImage.data[si - 1] ?? 255) <= 11) {
@@ -147,12 +148,7 @@ function findRiverPoints(
 	}
 
 	const convertedColors: Record<number, number> = {};
-	for (const key in colors) {
-		const value = colors[key];
-		if (value === undefined) {
-			continue;
-		}
-		const di = parseInt(key, 10);
+	for (const [di, value] of colors) {
 		const x = di % riversImage.width;
 		const y = Math.floor(di / riversImage.width);
 		convertedColors[(y - boundingBox.y) * boundingBox.w + (x - boundingBox.x)] =
@@ -175,12 +171,14 @@ function findRiverPoints(
 	};
 }
 
-export function validateRivers(
+export async function validateRivers(
 	file: string,
 	rivers: River[],
 	warnings: WorldMapWarning[],
-) {
+	checkpoint = createTimeSlicer(),
+): Promise<void> {
 	for (let i = 0; i < rivers.length; i++) {
+		await checkpoint();
 		const river = rivers[i];
 		if (river) {
 			validateRiver(file, i, river, warnings);
@@ -262,7 +260,7 @@ function validateJoiningRiver(
 	}
 
 	let current = end;
-	const searched: Record<number, boolean> = {};
+	const searched = new Set<number>();
 
 	const candidates = [];
 	while (true) {
@@ -280,12 +278,12 @@ function validateJoiningRiver(
 			candidates.push(current + river.boundingBox.w);
 		}
 
-		searched[current] = true;
+		searched.add(current);
 
 		let next = -1;
 		let adjecentToMark = false;
 		for (const candidate of candidates) {
-			if (searched[candidate]) {
+			if (searched.has(candidate)) {
 				continue;
 			}
 

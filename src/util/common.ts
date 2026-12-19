@@ -340,7 +340,12 @@ export async function mapLimit<T, R>(
  */
 export function yieldToEventLoop(): Promise<void> {
 	return new Promise((resolve) => {
-		setImmediate(resolve);
+		if (typeof setImmediate === "function") {
+			setImmediate(resolve);
+		} else {
+			// Web extension workers have timers but no Node immediates.
+			setTimeout(resolve, 0);
+		}
 	});
 }
 
