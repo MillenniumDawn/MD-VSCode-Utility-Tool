@@ -179,6 +179,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focusiconcatalog.file": "File:",
 	"focusiconcatalog.file.all": "All files",
 	"focusiconcatalog.gfxmissing": "Cannot find {0}, which defines {1}. The catalog may be out of date.",
+	"focusiconcatalog.gfxopenfailed": "Cannot open {0}, which defines {1}. The catalog may be out of date.",
 	"focusiconcatalog.hideshine": "Hide shine sprites",
 	"focusiconcatalog.hint": "Click an icon to copy its name. Ctrl+click opens where it is defined.",
 	"focusiconcatalog.loading": "Loading focus icons...",
