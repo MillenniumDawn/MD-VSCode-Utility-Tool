@@ -14,12 +14,18 @@ describe("previewdef/gfx GfxPreview pictures", () => {
 	let decoded: string[];
 	// Texture -> the modified time its token carries. A texture left out does not exist.
 	let files: Record<string, number>;
+	// Textures whose load, or whose time, fails. The mocks are made once a test: restoreAll leaves a
+	// method mocked twice in place for the files that follow.
+	let unloadable: string[];
+	let unreadable: boolean;
 	let receive: (message: unknown) => void;
 
 	beforeEach(() => {
 		posts.length = 0;
 		decoded = [];
 		files = { "a.dds": 1, "b.dds": 1 };
+		unloadable = [];
+		unreadable = false;
 		handOver({
 			EventEmitter: class { event = () => ({ dispose: () => undefined }); fire() {} dispose() {} } as any,
 			Disposable: { from: () => ({ dispose: () => undefined }) } as any,
@@ -27,8 +33,16 @@ describe("previewdef/gfx GfxPreview pictures", () => {
 		});
 		mock.method(fileloader, "getFilePathFromModOrHOI4", async (path: string) =>
 			path in files ? ({ toString: () => `file:///mod/${path}` }) as any : undefined);
-		mock.method(fileloader, "expiryToken", async (path: any) => path ? `${path}@${files[String(path).slice("file:///mod/".length)]}` : "");
+		mock.method(fileloader, "expiryToken", async (path: any) => {
+			if (unreadable) {
+				throw new Error("gone");
+			}
+			return path ? `${path}@${files[String(path).slice("file:///mod/".length)]}` : "";
+		});
 		mock.method(imagecache, "getImageByPath", async (path: string) => {
+			if (unloadable.includes(path)) {
+				throw new Error("broken");
+			}
 			decoded.push(path);
 			return path in files ? new Image(Buffer.from([files[path]!]), 4, 4, `file:///mod/${path}` as any) : undefined;
 		});
@@ -126,6 +140,43 @@ describe("previewdef/gfx GfxPreview pictures", () => {
 		posts.length = 0;
 		await preview.onDocumentChange(document());
 		assert.deepStrictEqual(posts, []);
+	});
+
+	it("decodes nothing for a request it cannot answer", async () => {
+		open();
+		receive({ command: "requestPictures", textures: [{ texture: "a.dds" }] });
+		receive({ command: "requestPictures", id: "1", textures: "a.dds" });
+		await settle();
+		assert.deepStrictEqual(decoded, []);
+		assert.strictEqual(posts.length, 0);
+	});
+
+	it("follows the .dds that stands in for a missing .png or .tga", async () => {
+		const preview = open();
+		await preview.onDocumentChange(document());
+		const answer = await request("1", [{ texture: "a.png" }, { texture: "b.tga" }]);
+		assert.deepStrictEqual(answer.pictures.map((p: any) => p.token), ["file:///mod/a.dds@1", "file:///mod/b.dds@1"]);
+
+		posts.length = 0;
+		files["a.dds"] = 2;
+		await preview.onDocumentChange(document());
+		assert.deepStrictEqual(posts.map((p) => p.type), ["updateBody"]);
+	});
+
+	it("answers the rest of a request when one texture throws", async () => {
+		unloadable = ["a.dds"];
+		open();
+		const answer = await request("1", [{ texture: "a.dds" }, { texture: "b.dds" }]);
+		assert.strictEqual(answer.pictures[0].picture, null);
+		assert.strictEqual(answer.pictures[1].picture.uri, "data:image/png;base64,AQ==");
+	});
+
+	it("still answers for a file deleted before its time could be read", async () => {
+		unreadable = true;
+		open();
+		const answer = await request("1", [{ texture: "a.dds" }]);
+		assert.strictEqual(answer.pictures[0].token, "");
+		assert.ok(answer.pictures[0].picture);
 	});
 
 	it("sends nothing to a panel closed while it decoded", async () => {

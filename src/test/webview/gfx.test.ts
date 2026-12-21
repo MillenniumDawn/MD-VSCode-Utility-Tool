@@ -1,10 +1,10 @@
+import { takePostedMessages, recordedPosts, loadEntrypoint, resetWebviewState, installWindowClock, EntrypointListeners } from "./setup";
 import * as assert from "assert";
-import { JSDOM } from "jsdom";
 import type * as vscode from "vscode";
-import { renderGfxFile } from "../../../previewdef/gfx/contentbuilder";
-import { renderedHtml } from "../../../previewdef/updateablepreview";
-import type { PictureAnswer } from "../../../previewdef/gfx/protocol";
-import { handOver } from "../host";
+import { renderGfxFile } from "../../previewdef/gfx/contentbuilder";
+import { renderedHtml } from "../../previewdef/updateablepreview";
+import type { PictureAnswer } from "../../previewdef/gfx/protocol";
+import { handOverHost, Host } from "../../util/host";
 
 // The GFX preview's page as the host builds it, wired to the webview script.
 
@@ -15,7 +15,6 @@ ${entries.map(([name, texture, frames]) => `spriteType = { name = "${name}" text
 }
 
 async function render(content: string) {
-	handOver({ workspace: { getConfiguration: (() => ({})) as any } });
 	const webview = { asWebviewUri: (uri: unknown) => uri, cspSource: "" } as unknown as vscode.Webview;
 	const uri = { toString: () => "file:///ws/interface/test.gfx" } as vscode.Uri;
 	return renderGfxFile(content, uri, webview);
@@ -27,60 +26,37 @@ const picture = (texture: string, token = "1"): PictureAnswer => ({
 	picture: { uri: `data:image/png;base64,${token}`, width: 200, height: 40, path: `/mod/${texture}` },
 });
 
+const observed = new Set<Element>();
+let report: (entries: { target: Element; isIntersecting: boolean }[]) => void = () => undefined;
+let listeners: EntrypointListeners | undefined;
+let clock: ReturnType<typeof installWindowClock>;
+
+// A fresh copy of the script for each page, since it remembers pictures and open requests.
 async function open(content: string) {
-	const rendered = await render(content);
-	const dom = new JSDOM(renderedHtml(rendered));
-	const window = dom.window as any;
-	await new Promise((resolve) => window.addEventListener("load", resolve));
+	const rendered = renderedHtml(await render(content));
+	const parsed = new (window as any).DOMParser().parseFromString(rendered, "text/html") as Document;
+	document.head.innerHTML = parsed.head.innerHTML;
+	document.body.innerHTML = parsed.body.innerHTML;
+	delete require.cache[require.resolve("../../../webviewsrc/gfx")];
+	listeners = loadEntrypoint(() => require("../../../webviewsrc/gfx")).listeners;
+	listeners.attach();
+	window.dispatchEvent(new Event("load"));
 
-	const posted: any[] = [];
-	let timers: (() => void)[] = [];
-	const observed = new Set<HTMLElement>();
-	let report: (entries: { target: Element; isIntersecting: boolean }[]) => void = () => undefined;
-	window.setTimeout = (callback: () => void) => timers.push(callback);
-	window.scroll = () => undefined;
-	Object.assign(globalThis, {
-		window,
-		document: window.document,
-		acquireVsCodeApi: () => ({ postMessage: (m: unknown) => posted.push(m), getState: () => undefined, setState: () => undefined }),
-		IntersectionObserver: class {
-			constructor(callback: typeof report) { report = callback; }
-			observe(card: HTMLElement) { observed.add(card); }
-			disconnect() { observed.clear(); }
-		},
-	});
-	for (const key of Object.keys(require.cache)) {
-		if (/[\\/]webviewsrc[\\/](?!.*\.test\.js$)/.test(key)) {
-			delete require.cache[key];
-		}
-	}
-	// The type is what puts the script in the compiled test project.
-	require("../../../../webviewsrc/gfx") as typeof import("../../../../webviewsrc/gfx");
-	window.dispatchEvent(new window.Event("load"));
-
-	const card = (name: string) => window.document.getElementById(name) as HTMLElement;
-	const tick = () => {
-		const due = timers;
-		timers = [];
-		due.forEach((callback) => callback());
-	};
-	const send = (data: unknown) => window.dispatchEvent(new window.MessageEvent("message", { data }));
-	const requests = () => posted.filter((m) => m.command === "requestPictures");
+	const card = (name: string) => document.getElementById(name) as HTMLElement;
+	const send = (data: unknown) => window.dispatchEvent(new (window as any).MessageEvent("message", { data }));
+	const requests = () => recordedPosts().filter((m) => m.command === "requestPictures");
 	return {
-		window,
-		posted,
-		observed,
 		card,
 		requests,
-		send,
+		tick: () => clock.advance(30),
 		scroll(names: string[], isIntersecting = true) {
 			report(names.map((name) => ({ target: card(name), isIntersecting })));
-			tick();
+			clock.advance(30);
 		},
 		filter(text: string) {
-			const input = window.document.getElementById("filter") as HTMLInputElement;
+			const input = document.getElementById("filter") as HTMLInputElement;
 			input.value = text;
-			input.dispatchEvent(new window.Event("input"));
+			input.dispatchEvent(new Event("input"));
 		},
 		answer(request: { id: string }, pictures: PictureAnswer[]) {
 			send({ type: "pictures", id: request.id, pictures });
@@ -90,17 +66,41 @@ async function open(content: string) {
 			send({ type: "updateBody", ...update });
 			await new Promise((resolve) => setImmediate(resolve));
 		},
-		rules: () => [...window.document.querySelectorAll("head style:not([nonce])")].map((s: any) => s.textContent as string),
+		rules: () => [...document.querySelectorAll("head style:not([nonce])")].map((s) => s.textContent as string),
 		holder: (name: string) => card(name).querySelector(".gfxPicture") as HTMLElement,
-		tick,
 	};
 }
 
 describe("webviewsrc/gfx pictures", () => {
+	before(() => {
+		// The host modules compiled for this project are not the ones the vscode stub handed itself to.
+		handOverHost({ workspace: { getConfiguration: () => ({}) } } as unknown as Host);
+		(globalThis as any).IntersectionObserver = class {
+			constructor(callback: typeof report) { report = callback; }
+			observe(card: Element) { observed.add(card); }
+			disconnect() { observed.clear(); }
+		};
+	});
+
+	after(() => {
+		handOverHost(undefined);
+		delete (globalThis as any).IntersectionObserver;
+	});
+
+	beforeEach(() => {
+		resetWebviewState();
+		takePostedMessages();
+		observed.clear();
+		(window as any).scroll = () => undefined;
+		clock = installWindowClock();
+	});
+
 	afterEach(() => {
-		for (const key of ["window", "document", "acquireVsCodeApi", "IntersectionObserver"]) {
-			delete (globalThis as any)[key];
-		}
+		listeners?.detach();
+		listeners = undefined;
+		clock.restore();
+		document.head.innerHTML = "";
+		document.body.innerHTML = "";
 	});
 
 	const two = gfx([["GFX_a", "gfx/a.dds", 2], ["GFX_b", "gfx/b.dds"], ["GFX_a2", "gfx/a.dds"]]);
@@ -109,7 +109,7 @@ describe("webviewsrc/gfx pictures", () => {
 		const page = await open(two);
 		page.tick();
 		assert.deepStrictEqual(page.requests(), []);
-		assert.strictEqual(page.observed.size, 3);
+		assert.strictEqual(observed.size, 3);
 
 		page.scroll(["GFX_a", "GFX_a2"]);
 		assert.deepStrictEqual(page.requests().map((r) => r.textures), [[{ texture: "gfx/a.dds" }]]);
@@ -169,8 +169,8 @@ describe("webviewsrc/gfx pictures", () => {
 
 	it("navigates from a card still waiting for its picture", async () => {
 		const page = await open(two);
-		page.holder("GFX_b").dispatchEvent(new page.window.MouseEvent("click", { bubbles: true }));
-		const navigations = page.posted.filter((m) => m.command === "navigate");
+		page.holder("GFX_b").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const navigations = recordedPosts().filter((m) => m.command === "navigate");
 		assert.strictEqual(navigations.length, 1);
 		assert.strictEqual(typeof navigations[0].start, "number");
 	});
