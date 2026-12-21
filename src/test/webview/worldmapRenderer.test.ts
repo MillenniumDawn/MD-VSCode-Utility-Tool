@@ -50,7 +50,7 @@ function province(overrides: Partial<Province> = {}): Province {
 		terrain: "plains",
 		continent: 1,
 		boundingBox: { x: 0, y: 0, w: 2, h: 2 },
-		coverZones: [{ x: 0, y: 0, w: 2, h: 2 }],
+		coverZones: [0, 0, 2, 2],
 		centerOfMass: { x: 1, y: 1 },
 		edges: [],
 		...overrides,
@@ -141,7 +141,7 @@ function sharedEdge(
 	const b = province({
 		id: 2,
 		boundingBox: { x: 2, y: 0, w: 2, h: 2 },
-		coverZones: [{ x: 2, y: 0, w: 2, h: 2 }],
+		coverZones: [2, 0, 2, 2],
 		centerOfMass: { x: 3, y: 1 },
 		edges: [{ to: 1, type, path } as any],
 	});
@@ -642,7 +642,7 @@ describe("webview/worldmap/Renderer.renderMapImpl", function () {
 		const land = province({
 			id: 1,
 			color: 0xff0000,
-			coverZones: [{ x: 1, y: 2, w: 3, h: 4 }],
+			coverZones: [1, 2, 3, 4],
 			boundingBox: { x: 1, y: 2, w: 3, h: 4 },
 			edges: [],
 		});
@@ -1242,22 +1242,19 @@ describe("webview/worldmap/provinceLayer fills", function () {
 
 	it("fills a zone from its own corner, not shifted towards the top left", function () {
 		// Unset precision is what the hover and selection overlays use: 4 at scale 1.
-		assert.deepStrictEqual(fills(viewPointAt(0, 0, 1), [{ x: 4, y: 4, w: 4, h: 4 }]), [[4, 4, 4, 4]]);
+		assert.deepStrictEqual(fills(viewPointAt(0, 0, 1), [4, 4, 4, 4]), [[4, 4, 4, 4]]);
 	});
 
 	it("fills a grid-aligned small zone's block from that zone's corner", function () {
 		assert.deepStrictEqual(
-			fills(viewPointAt(0, 0, 1), [
-				{ x: 8, y: 0, w: 1, h: 1 },
-				{ x: 9, y: 0, w: 1, h: 1 },
-			]),
+			fills(viewPointAt(0, 0, 1), [8, 0, 1, 1, 9, 0, 1, 1]),
 			[[8, 0, 4, 4]],
 		);
 	});
 
 	it("ends a fill on the canvas pixel its border is drawn on", function () {
 		const viewPoint = viewPointAt(0.3, 0.3, 1.5);
-		const [[left, top, width, height]] = fills(viewPoint, [{ x: 2, y: 2, w: 3, h: 3 }], 1) as number[][];
+		const [[left, top, width, height]] = fills(viewPoint, [2, 2, 3, 3], 1) as number[][];
 		assert.strictEqual(left, viewPoint.convertX(2));
 		assert.strictEqual(top, viewPoint.convertY(2));
 		assert.strictEqual(left + width, viewPoint.convertX(5));
@@ -1547,11 +1544,11 @@ describe("webview/worldmap/overlayLayer", function () {
 	it("fills the selected province in green and the hovered one in white", function () {
 		const selected = province({
 			id: 1,
-			coverZones: [{ x: 0, y: 0, w: 2, h: 2 }],
+			coverZones: [0, 0, 2, 2],
 		});
 		const hovered = province({
 			id: 2,
-			coverZones: [{ x: 4, y: 0, w: 2, h: 2 }],
+			coverZones: [4, 0, 2, 2],
 			boundingBox: { x: 4, y: 0, w: 2, h: 2 },
 			edges: [],
 		});
@@ -1596,7 +1593,7 @@ describe("webview/worldmap/overlayLayer", function () {
 		// province was painted twice on every frame it was hovered.
 		const selected = province({
 			id: 1,
-			coverZones: [{ x: 0, y: 0, w: 2, h: 2 }],
+			coverZones: [0, 0, 2, 2],
 		});
 		const { canvasContext, calls } = recordingCanvasContext();
 		renderHoverSelectionByViewMode({
@@ -1626,7 +1623,7 @@ describe("webview/worldmap/overlayLayer", function () {
 	it("does not hover-highlight when mousehighlight is off", function () {
 		const hovered = province({
 			id: 2,
-			coverZones: [{ x: 3, y: 0, w: 2, h: 2 }],
+			coverZones: [3, 0, 2, 2],
 		});
 		const { canvasContext, calls } = recordingCanvasContext();
 		renderHoverSelectionByViewMode({
@@ -1687,11 +1684,11 @@ describe("webview/worldmap/overlayLayer", function () {
 	it("fills every province in the selected state", function () {
 		const p1 = province({
 			id: 1,
-			coverZones: [{ x: 0, y: 0, w: 2, h: 2 }],
+			coverZones: [0, 0, 2, 2],
 		});
 		const p2 = province({
 			id: 2,
-			coverZones: [{ x: 4, y: 0, w: 2, h: 2 }],
+			coverZones: [4, 0, 2, 2],
 			boundingBox: { x: 4, y: 0, w: 2, h: 2 },
 		});
 		const { canvasContext, calls } = recordingCanvasContext();
@@ -1727,11 +1724,11 @@ describe("webview/worldmap/overlayLayer", function () {
 	it("fills adjacent provinces at a lower alpha when hovering", function () {
 		const neighbour = province({
 			id: 1,
-			coverZones: [{ x: 0, y: 0, w: 2, h: 2 }],
+			coverZones: [0, 0, 2, 2],
 		});
 		const hovered = province({
 			id: 2,
-			coverZones: [{ x: 4, y: 0, w: 2, h: 2 }],
+			coverZones: [4, 0, 2, 2],
 			boundingBox: { x: 4, y: 0, w: 2, h: 2 },
 			edges: [{ to: 1, type: "", path: [] } as any],
 		});

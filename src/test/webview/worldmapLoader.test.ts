@@ -4,7 +4,6 @@ import { WorldMapData, isWorldMapHostMessage } from "../../previewdef/worldmap/d
 import { buildWorldMapChangeMessages } from "../../previewdef/worldmap/worldmapchanges";
 import { Loader, FEWorldMapClass } from "../../../webviewsrc/worldmap/loader";
 import { inBBox } from "../../../webviewsrc/worldmap/graphutils";
-import { Zone } from "../../../webviewsrc/worldmap/definitions";
 import { vscode } from "../../../webviewsrc/util/vscode";
 
 function buildMap() {
@@ -76,7 +75,7 @@ describe("webview/worldmap/FEWorldMapClass reverse maps", function () {
 					{
 						id: 1,
 						boundingBox: { x: 0, y: 0, w: 3, h: 3 },
-						coverZones: [{ x: 1, y: 1, w: 1, h: 1 }],
+						coverZones: [1, 1, 1, 1],
 					},
 				],
 				provincesCount: 1,
@@ -94,17 +93,17 @@ describe("webview/worldmap/FEWorldMapClass reverse maps", function () {
 			provinces[-1] = {
 				id: -1,
 				boundingBox: { x: 100, y: 100, w: 10, h: 10 },
-				coverZones: [{ x: 105, y: 105, w: 5, h: 5 }],
+				coverZones: [105, 105, 5, 5],
 			};
 			provinces[1] = {
 				id: 1,
 				boundingBox: { x: 100, y: 100, w: 10, h: 10 },
-				coverZones: [{ x: 100, y: 100, w: 10, h: 10 }],
+				coverZones: [100, 100, 10, 10],
 			};
 			provinces[2] = {
 				id: 2,
 				boundingBox: { x: 100, y: 100, w: 10, h: 10 },
-				coverZones: [{ x: 100, y: 100, w: 10, h: 10 }],
+				coverZones: [100, 100, 10, 10],
 			};
 			const map = new FEWorldMapClass({
 				provinces,
@@ -123,12 +122,12 @@ describe("webview/worldmap/FEWorldMapClass reverse maps", function () {
 					{
 						id: 1,
 						boundingBox: { x: 10, y: 10, w: 200, h: 150 },
-						coverZones: [{ x: 10, y: 10, w: 200, h: 150 }],
+						coverZones: [10, 10, 200, 150],
 					},
 					{
 						id: 2,
 						boundingBox: { x: 500, y: 500, w: 8, h: 8 },
-						coverZones: [{ x: 500, y: 500, w: 8, h: 8 }],
+						coverZones: [500, 500, 8, 8],
 					},
 				],
 				provincesCount: 3,
@@ -159,7 +158,7 @@ describe("webview/worldmap/FEWorldMapClass reverse maps", function () {
 						id: provinces.length,
 						boundingBox: { x, y, w: tile, h: tile },
 						// Leave a one-pixel gutter uncovered so some lookups miss.
-						coverZones: [{ x: x + 1, y: y + 1, w: tile - 2, h: tile - 2 }],
+						coverZones: [x + 1, y + 1, tile - 2, tile - 2],
 					});
 				}
 			}
@@ -181,10 +180,8 @@ describe("webview/worldmap/FEWorldMapClass reverse maps", function () {
 			const bruteForce = (x: number, y: number): number | undefined => {
 				for (let i = 1; i < provinces.length; i++) {
 					const p = provinces[i];
-					if (
-						inBBox({ x, y }, p.boundingBox) &&
-						p.coverZones.some((z: Zone) => inBBox({ x, y }, z))
-					) {
+					const [zx, zy, w, h] = p.coverZones;
+					if (inBBox({ x, y }, p.boundingBox) && inBBox({ x, y }, { x: zx, y: zy, w, h })) {
 						return p.id;
 					}
 				}

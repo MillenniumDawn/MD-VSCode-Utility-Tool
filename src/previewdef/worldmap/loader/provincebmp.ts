@@ -11,9 +11,8 @@ import {
 	ProvinceGraph,
 	Region,
 	WorldMapWarning,
-	Zone,
 } from "../definitions";
-import { FileLoader, LoadResultOD, mapCheckpoint, mergeRegions } from "./common";
+import { FileLoader, LoadResultOD, mapCheckpoint, mergeCoverZones } from "./common";
 
 export class ProvinceBmpLoader extends FileLoader<ProvinceBmp> {
 	protected async loadFromFile(session: LoaderSession): Promise<LoadResultOD<ProvinceBmp>> {
@@ -194,7 +193,7 @@ export async function getProvincesByPosition(
 	};
 }
 
-type ProvinceWithZones = ColorContainer & Region & { coverZones: Zone[] };
+type ProvinceWithZones = ColorContainer & Region & { coverZones: number[] };
 async function fillProvinceZones(
 	provincesWithoutCoverZones: ColorContainer[],
 	colorByPosition: Uint32Array,
@@ -204,7 +203,7 @@ async function fillProvinceZones(
 	warnings: WorldMapWarning[],
 	checkpoint: () => Promise<void>,
 ): Promise<ProvinceWithZones[]> {
-	const coverZonesByColor = new Map<number, Zone[]>();
+	const coverZonesByColor = new Map<number, number[]>();
 	for (const province of provincesWithoutCoverZones) {
 		coverZonesByColor.set(province.color, []);
 	}
@@ -225,7 +224,7 @@ async function fillProvinceZones(
 				}
 			}
 		}
-		coverZonesByColor.get(color)?.push({ x, y, w: size, h: size });
+		coverZonesByColor.get(color)?.push(x, y, size, size);
 	}
 
 	const blockSize = 256;
@@ -238,8 +237,9 @@ async function fillProvinceZones(
 
 	const provinces: ProvinceWithZones[] = [];
 	for (const { color } of provincesWithoutCoverZones) {
-		const coverZones = coverZonesByColor.get(color) ?? [];
-		const province = { color, coverZones, ...mergeRegions(coverZones, width) };
+		// The copy drops the spare capacity push() left behind.
+		const coverZones = coverZonesByColor.get(color)?.slice() ?? [];
+		const province = { color, coverZones, ...mergeCoverZones(coverZones, width) };
 		provinces.push(province);
 		if (provinces.length % 128 === 0) {
 			await checkpoint();

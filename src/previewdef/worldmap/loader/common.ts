@@ -287,17 +287,50 @@ export function mergeRegionWithWarnings<
 	);
 }
 
-export function mergeRegions(
-	regions: (Zone | Region)[],
+export function mergeRegions(regions: Region[], width: number): Region {
+	return mergeParts(regions.length, (i) => regions[i]!, width);
+}
+
+// mergeRegions for a province's packed x, y, w, h cover zones.
+export function mergeCoverZones(zones: readonly number[], width: number): Region {
+	// One part refilled per zone, so nothing is allocated per zone.
+	const boundingBox: Zone = { x: 0, y: 0, w: 0, h: 0 };
+	const centerOfMass: Point = { x: 0, y: 0 };
+	const part: Region = { boundingBox, centerOfMass, mass: 0 };
+	return mergeParts(
+		zones.length / 4,
+		(i) => {
+			const x = zones[i * 4]!;
+			const y = zones[i * 4 + 1]!;
+			const w = zones[i * 4 + 2]!;
+			const h = zones[i * 4 + 3]!;
+			boundingBox.x = x;
+			boundingBox.y = y;
+			boundingBox.w = w;
+			boundingBox.h = h;
+			centerOfMass.x = x + w / 2;
+			centerOfMass.y = y + h / 2;
+			part.mass = h * w;
+			return part;
+		},
+		width,
+	);
+}
+
+// partAt may reuse one object, so no part is held across calls.
+function mergeParts(
+	count: number,
+	partAt: (index: number) => Region,
 	width: number,
 ): Region {
 	const oneFourthWidth = 0.25 * width;
 	const halfWidth = 0.5 * width;
 	const threeFourthWidth = 0.75 * width;
-	const nearBorder = regions.every((region) => {
-		const z = "mass" in region ? region.boundingBox : region;
-		return z.w + z.x < oneFourthWidth || z.x > threeFourthWidth;
-	});
+	let nearBorder = true;
+	for (let i = 0; i < count && nearBorder; i++) {
+		const z = partAt(i).boundingBox;
+		nearBorder = z.w + z.x < oneFourthWidth || z.x > threeFourthWidth;
+	}
 
 	let massX = 0;
 	let massY = 0;
@@ -308,27 +341,15 @@ export function mergeRegions(
 	let maxX = -1e10;
 	let maxY = -1e10;
 
-	for (const region of regions) {
-		let regionBondingBox: Zone;
-		if ("mass" in region) {
-			massX +=
-				(region.centerOfMass.x +
-					(nearBorder && region.centerOfMass.x > halfWidth ? -width : 0)) *
-				region.mass;
-			massY += region.centerOfMass.y * region.mass;
-			mass += region.mass;
-			regionBondingBox = region.boundingBox;
-		} else {
-			const regionMass = region.h * region.w;
-			massX +=
-				(region.x +
-					region.w / 2 +
-					(nearBorder && region.x + region.w / 2 > halfWidth ? -width : 0)) *
-				regionMass;
-			massY += (region.y + region.h / 2) * regionMass;
-			mass += regionMass;
-			regionBondingBox = region;
-		}
+	for (let i = 0; i < count; i++) {
+		const region = partAt(i);
+		massX +=
+			(region.centerOfMass.x +
+				(nearBorder && region.centerOfMass.x > halfWidth ? -width : 0)) *
+			region.mass;
+		massY += region.centerOfMass.y * region.mass;
+		mass += region.mass;
+		const regionBondingBox = region.boundingBox;
 
 		minX = Math.min(
 			minX,
