@@ -68,8 +68,8 @@ export const api = Object.create(vscode, {
 });
 
 function memory() {
-	const { rss, heapUsed, external } = process.memoryUsage();
-	return { rss, heapUsed, external };
+	const { rss, heapTotal, heapUsed, external } = process.memoryUsage();
+	return { rss, heapTotal, heapUsed, external };
 }
 
 // A thread that has exited has no id. Heap statistics need Node 24, so an older editor reports only
