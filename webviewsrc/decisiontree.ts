@@ -4,6 +4,7 @@ import {
 	initCommon,
 	getState,
 	setState,
+	takePayload,
 } from "./util/common";
 import { SearchBox } from "./util/searchbox";
 import { applyNav, badge } from "./util/card";
@@ -72,7 +73,7 @@ const emptyPayload: DecisionGraphPayload = {
 	},
 };
 
-let payload = window.decisionGraph ?? emptyPayload;
+let payload = takePayload("decisionGraph", emptyPayload);
 
 let showLocalisation: boolean = getState().decShowLocalisation ?? true;
 let showIcon: boolean = getState().decShowIcon ?? true;

@@ -1,4 +1,4 @@
-import { tryRun, subscribeNavigators, initCommon, getState, setState } from "./util/common";
+import { tryRun, subscribeNavigators, initCommon, getState, setState, takePayload } from "./util/common";
 import { SearchBox } from "./util/searchbox";
 import { appendGroups, applyNav, badge, modifierSection } from "./util/card";
 import {
@@ -41,7 +41,7 @@ const emptyPayload: IdeaPreviewPayload = {
 	},
 };
 
-let payload = window.ideaPreview ?? emptyPayload;
+let payload = takePayload("ideaPreview", emptyPayload);
 
 let showLocalisation: boolean = getState().showLocalisation ?? true;
 let showIcon: boolean = getState().ideaShowIcon ?? true;

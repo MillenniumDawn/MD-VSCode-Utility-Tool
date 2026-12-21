@@ -407,6 +407,10 @@ describe("webview/characterpreview traitToDom", () => {
 });
 
 describe("webview/characterpreview rendering", () => {
+	it("leaves no copy of the first payload on the window", () => {
+		assert.strictEqual("characterPreview" in window, false);
+	});
+
 	useEntrypoint(listeners);
 
 	function content(): HTMLElement {

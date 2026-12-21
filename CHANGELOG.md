@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+- [ Previews ] Panning a preview and opening large character files do less repeated work, and card and graph previews no longer keep their first contents in memory after an edit. Issue #947.
 
   Bugfixes:
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.

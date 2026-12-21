@@ -1,4 +1,4 @@
-import { tryRun, subscribeNavigators, initCommon, getState, setState } from "./util/common";
+import { tryRun, subscribeNavigators, initCommon, getState, setState, takePayload } from "./util/common";
 import { SearchBox } from "./util/searchbox";
 import { appendGroups, applyNav, badge, modifierSection } from "./util/card";
 import {
@@ -39,7 +39,7 @@ const emptyPayload: CharacterPreviewPayload = {
 	},
 };
 
-let payload = window.characterPreview ?? emptyPayload;
+let payload = takePayload("characterPreview", emptyPayload);
 
 let showLocalisation: boolean = getState().showLocalisation ?? true;
 let showPortrait: boolean = getState().characterShowPortrait ?? true;
