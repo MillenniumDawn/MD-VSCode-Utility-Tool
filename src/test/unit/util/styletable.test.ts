@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { StyleTable, normalizeForStyle } from "../../../util/styletable";
+import { StyleTable, normalizeForStyle, sameStyleRules } from "../../../util/styletable";
 
 describe("util/styletable", () => {
 	it("builds a rule once per name and pseudo-class, and returns the class name", async () => {
@@ -49,6 +49,28 @@ describe("util/styletable", () => {
 		assert.strictEqual(table.oneTimeStyle("node", () => "top: 1px;", ":hover"), "st-node-1");
 		assert.strictEqual(await table.oneTimeStyle("node", async () => "top: 2px;"), "st-node-2");
 		assert.deepStrictEqual(Object.keys(table.styleRecords), ["st-node-0", "st-node-1:hover", "st-node-2"]);
+	});
+
+	it("can name a one-time style after its rule, whatever order the rules are built in", async () => {
+		const top = () => "top: 0;";
+		const left = () => Promise.resolve("left: 0;");
+		const first = new StyleTable(true);
+		const names = [first.oneTimeStyle("node", top), await first.oneTimeStyle("node", left)];
+		const second = new StyleTable(true);
+		const reversed = [await second.oneTimeStyle("node", left), second.oneTimeStyle("node", top)];
+
+		assert.deepStrictEqual(reversed, [names[1], names[0]]);
+		assert.notStrictEqual(names[0], names[1]);
+		assert.match(names[0]!, /^st-node-[0-9a-f]{16}$/);
+		assert.strictEqual(first.oneTimeStyle("node", top), names[0]);
+		assert.strictEqual(Object.keys(first.styleRecords).length, 2);
+		assert.ok(sameStyleRules(first.toRawCss(), second.toRawCss()));
+		assert.notStrictEqual(first.toRawCss(), second.toRawCss());
+	});
+
+	it("tells stylesheets with different rules apart", () => {
+		assert.strictEqual(sameStyleRules(".a { top: 0; }\n", ".a { top: 1; }\n"), false);
+		assert.strictEqual(sameStyleRules(".a { top: 0; }\n", ".a { top: 0; }\n.b { top: 0; }\n"), false);
 	});
 
 	for (const [name, expected] of [["GFX_focus_1", "GFX_focus_1"], ["gfx/a b.dds", "gfx_47a_32b_46dds"], ["", ""]]) {
