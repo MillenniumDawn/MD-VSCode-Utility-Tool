@@ -182,6 +182,77 @@ describe("previewdef/focustree contentbuilder", () => {
 		});
 	});
 
+	describe("name bars", () => {
+		beforeEach(() => {
+			mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({ gold: "GFX_gold" }));
+			mock.method(imagecache, "getSpriteByGfxName", async (name: string) =>
+				({ image: { uri: `cache://${name}`, width: 164, height: 40 }, width: 164, height: 40, frame: () => undefined }));
+		});
+
+		function loader(defaultTitlebarSprite: string | undefined, focuses: Record<string, unknown>) {
+			return {
+				file,
+				load: async () => ({ result: { focusTrees: [tree({ focuses })], gfxFiles: [], overlayGfxFiles: [], defaultTitlebarSprite } }),
+			} as never;
+		}
+
+		const plain = { focus_a: focus(), focus_b: focus({ id: "focus_b" }), focus_c: focus({ id: "focus_c", textIcon: "unknown" }) };
+
+		/** The CSS of the titlebar class the focus carries, and whether it says it has a bar. */
+		function bar(css: string, markup: string): { rule: string; has: boolean } {
+			const cls = /focus-titlebar-layer (st-focus-titlebar-[\w-]+)/.exec(markup)![1]!;
+			return { rule: new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)![1]!, has: markup.includes('data-has-titlebar="true"') };
+		}
+
+		it("draws the default bar, once, behind every focus without a bar of its own", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", plain), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const css = payload.styleTable.toRawCss();
+
+			for (const id of Object.keys(plain)) {
+				const { rule, has } = bar(css, payload.renderedFocus[id]!);
+				assert.ok(has && rule.includes("url(cache://GFX_default)"), rule);
+			}
+			assert.strictEqual(css.split("cache://GFX_default").length, 2);
+			assert.strictEqual(payload.toolbarFlags.hasTitlebar, true);
+		});
+
+		it("keeps a focus's own style over the default", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", { focus_a: focus({ textIcon: "gold" }) }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(bar(payload.styleTable.toRawCss(), payload.renderedFocus["focus_a"]!).rule.includes("url(cache://GFX_gold)"));
+		});
+
+		it("draws none when no default resolves", async () => {
+			const payload = await buildFocusTreePayload(loader(undefined, plain), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const { rule, has } = bar(payload.styleTable.toRawCss(), payload.renderedFocus["focus_a"]!);
+
+			assert.ok(!has && rule.includes("display: none"), rule);
+			assert.strictEqual(payload.toolbarFlags.hasTitlebar, false);
+		});
+
+		it("sends the default bar with the icon pass, over a page that had none", async () => {
+			const icons = await buildFocusTreeIconStyles(loader("GFX_default", plain));
+			assert.ok(icons);
+			const rule = /\.st-focus-titlebar-[\w-]+ \{([^}]*)\}/.exec(icons.styleTable.toRawCss())![1]!;
+
+			assert.ok(rule.includes("url(cache://GFX_default)") && rule.includes("display: block"), rule);
+		});
+
+		// The link sits 33px under the slot's middle and the icons 18px over it.
+		it("moves the exclusive link up to the icons while the bars are off, on both passes", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", plain), undefined, { resolveIcons: false });
+			const icons = await buildFocusTreeIconStyles(loader("GFX_default", plain));
+			assert.ok(payload && icons);
+
+			for (const table of [payload.styleTable, icons.styleTable]) {
+				assert.match(table.toRawCss(), /\.st-focus-exclusive-link:where\(\.no-name-bars \*\) \{\s*transform: translateY\(-51px\);/);
+			}
+		});
+	});
+
 	describe("localised label", () => {
 		const hostile = '"quoted" <img src=x onerror=1> </style>';
 		// [where the label comes from, the localisation of the focus itself, the focus's text key]

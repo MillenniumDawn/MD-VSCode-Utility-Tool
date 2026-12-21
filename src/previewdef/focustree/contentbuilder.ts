@@ -13,13 +13,13 @@ import { StyleTable, normalizeForStyle } from '../../util/styletable';
 import { getFlags } from '../../util/featureflags';
 import flatMap from 'lodash/flatMap';
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
-import { getFocusTitlebarImage, getFocusOverlayImage, loadFocusTitlebarStyles } from "./titlebar";
+import { getDefaultTitlebarImage, getFocusTitlebarImage, getFocusOverlayImage, loadFocusTitlebarStyles } from "./titlebar";
 import { renderContainerWindow, RenderChildTypeMap } from "../../util/hoi4gui/containerwindow";
 import { calculateBBox, ParentInfo } from "../../util/hoi4gui/common";
 import { renderInstantTextBox } from "../../util/hoi4gui/instanttextbox";
 import { renderSprite } from "../../util/hoi4gui/nodecommon";
 import { registerTraceStyles } from "../../util/hoi4gui/tracestyles";
-import { registerExclusiveLinkStyles } from "../../util/hoi4gui/exclusivelink";
+import { exclusiveLinkClass, registerExclusiveLinkStyles } from "../../util/hoi4gui/exclusivelink";
 import { loadExclusiveLinkImages, nationalFocusViewGfxFile } from "../../util/hoi4gui/exclusivelinkimages";
 import { registerFocusLinkStyles } from "../../util/hoi4gui/focuslink";
 import { loadFocusLinkImages } from "../../util/hoi4gui/focuslinkimages";
@@ -74,6 +74,10 @@ async function registerTreeLinkStyles(styleTable: StyleTable, layout: FocusTreeL
         gapUnderMid: true,
         clampToCentre: true,
     });
+    // With no name bar to run between, the link crosses the middle of the icons.
+    styleTable.raw(`.${exclusiveLinkClass}:where(.no-name-bars *)`, `
+        transform: translateY(${layout.item.iconOffsetY - layout.exclusive.offsetY}px);
+    `);
 
     const state = getFlags().focusTreePrerequisiteLines;
     const images = resolveIcons ? await loadFocusLinkImages(gui?.prerequisiteLink.sprites, files, state) : undefined;
@@ -108,7 +112,7 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
         const renderedFocus: Record<string, string> = {};
         const renderedInlayWindows: Record<string, string> = {};
 
-        const titlebarStyles = await loadFocusTitlebarStyles();
+        const titlebars = await loadTitlebars(loadResult.result);
 
         await registerTreeLinkStyles(styleTable, layout, loadResult.result.gfxFiles, resolveIcons);
 
@@ -122,7 +126,7 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
             // Throwing, not returning: mapLimit keeps taking items until a callback throws, so a
             // check that only returned would leave the other workers rendering for a dead build.
             throwIfCancelled(token);
-            renderedFocus[focus.id] = (await renderFocus(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, loader.file, titlebarStyles, layout.item, resolveIcons)).replace(/\s\s+/g, ' ');
+            renderedFocus[focus.id] = (await renderFocus(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, loader.file, titlebars, layout.item, resolveIcons)).replace(/\s\s+/g, ' ');
             renderedFocusCount++;
             if (progress) {
                 progress(focusMessage, renderedFocusCount, allFocuses.length);
@@ -158,7 +162,8 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
             `imageDecodes=${iconResolveStats.imageDecodes} decodeTime=${iconResolveStats.imageDecodeMs}ms`);
 
         const toolbarFlags: ToolbarFlags = {
-            hasCustomTitlebar: focusTrees.some(ft => Object.values(ft.focuses).some(f => f.textIcon !== undefined && titlebarStyles[f.textIcon] !== undefined)),
+            hasTitlebar: titlebars.defaultImage !== undefined ||
+                allFocuses.some(f => f.textIcon !== undefined && titlebars.styles[f.textIcon] !== undefined),
             hasFocusOverlay: focusTrees.some(ft => Object.values(ft.focuses).some(f => f.overlay !== undefined)),
             hasInlayWindows: focusTrees.some(ft => ft.inlayWindows.length > 0),
             // The warnings button is part of the baked-in shell, so a 0 -> 1+ transition must take
@@ -245,11 +250,11 @@ export async function buildFocusTreeIconStyles(
 
         await registerTreeLinkStyles(styleTable, layout, loadResult.result.gfxFiles, true);
 
-        const titlebarStyles = await loadFocusTitlebarStyles();
+        const titlebars = await loadTitlebars(loadResult.result);
         const allFocuses = flatMap(focusTrees, tree => Object.values(tree.focuses));
         await mapLimit(allFocuses, renderConcurrency, async (focus) => {
             throwIfCancelled(token);
-            await registerFocusIconAndLayerStyles(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, titlebarStyles, true);
+            await registerFocusIconAndLayerStyles(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, titlebars, true);
         });
 
         await prepareInlayGfxStyles(focusTrees, styleTable);
@@ -433,7 +438,7 @@ function renderFocusTreeShell(focusTrees: FocusTree[], styleTable: StyleTable, t
 }
 
 interface ToolbarFlags {
-    hasCustomTitlebar: boolean;
+    hasTitlebar: boolean;
     hasFocusOverlay: boolean;
     hasInlayWindows: boolean;
     hasWarnings: boolean;
@@ -455,11 +460,11 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
         styleTable.style('searchbox', () => `margin-right:10px`),
     );
 
-    const customTitlebars = !flags.hasCustomTitlebar ? '' : `
-        <div class="${styleTable.style('customTitlebarsContainer', () => `margin-right:10px; display:flex; align-items:center;`)}">
-            <label for="show-custom-titlebars">${localize('focustree.customtitlebars', 'Custom titlebars')}</label>
+    const nameBars = !flags.hasTitlebar ? '' : `
+        <div class="${styleTable.style('nameBarsContainer', () => `margin-right:10px; display:flex; align-items:center;`)}">
+            <label for="show-name-bars">${localize('focustree.namebars', 'Name bars')}</label>
             <input
-                id="show-custom-titlebars"
+                id="show-name-bars"
                 type="checkbox"
             />
         </div>`;
@@ -538,7 +543,7 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
     return toolbarWrapper(styleTable, () => `${getFlags().useConditionInFocus ? conditions + inlayConditions : allowbranch}
             ${focuses}
             ${searchbox}
-            ${customTitlebars}
+            ${nameBars}
             ${focusOverlays}
             ${inlayWindowsToggle}
             ${inlayWindows}
@@ -929,12 +934,12 @@ async function renderFocus(
     gfxFiles: string[],
     overlayGfxFiles: string[],
     file: string,
-    titlebarStyles: Record<string, string>,
+    titlebars: Titlebars,
     item: FocusItemLayout,
     resolveIcons: boolean = true,
 ): Promise<string> {
     const { titlebarClass, overlayClass, titlebarObject, overlayObject } =
-        await registerFocusIconAndLayerStyles(focus, styleTable, gfxFiles, overlayGfxFiles, titlebarStyles, resolveIcons);
+        await registerFocusIconAndLayerStyles(focus, styleTable, gfxFiles, overlayGfxFiles, titlebars, resolveIcons);
 
     let textContent = htmlEscape(focus.id);
     if (getFlags().localisationIndex) {
@@ -984,7 +989,7 @@ async function renderFocus(
             pointer-events: none;
             z-index: 0;
         `)}"
-        data-has-custom-titlebar="${titlebarObject ? 'true' : 'false'}"></div>
+        data-has-titlebar="${titlebarObject ? 'true' : 'false'}"></div>
         <div
         class="focus-overlay-layer ${overlayClass} ${styleTable.style('focus-overlay-layer', () => `
             position: absolute;
@@ -1014,6 +1019,20 @@ async function renderFocus(
     </div>`;
 }
 
+interface Titlebars {
+    // Style name to sprite name, from the titlebar styles file.
+    styles: Record<string, string>;
+    // The bar of every focus without one of its own, resolved once per pass.
+    defaultImage: Image | undefined;
+}
+
+async function loadTitlebars(result: { defaultTitlebarSprite?: string; gfxFiles: string[] }): Promise<Titlebars> {
+    return {
+        styles: await loadFocusTitlebarStyles(),
+        defaultImage: await getDefaultTitlebarImage(result.defaultTitlebarSprite, result.gfxFiles),
+    };
+}
+
 /**
  * Registers the styleTable classes of one focus's icons and titlebar/overlay layers, shared by
  * renderFocus (the payload build) and buildFocusTreeIconStyles (the icon-only pass), so both mint
@@ -1025,7 +1044,7 @@ async function registerFocusIconAndLayerStyles(
     styleTable: StyleTable,
     gfxFiles: string[],
     overlayGfxFiles: string[],
-    titlebarStyles: Record<string, string>,
+    titlebars: Titlebars,
     resolveIcons: boolean,
 ): Promise<{ titlebarClass: string; overlayClass: string; titlebarObject: Image | undefined; overlayObject: Image | undefined }> {
     // Skips the expensive per-texture DDS->PNG conversions in the structure-only pass and registers a neutral placeholder.
@@ -1043,9 +1062,12 @@ async function registerFocusIconAndLayerStyles(
 
     styleTable.style('focus-icon-' + normalizeForStyle('-empty'), () => 'background: grey;');
 
-    const titlebarObject = await getFocusTitlebarImage(focus.textIcon, titlebarStyles);
-    const titlebarClass = styleTable.style('focus-titlebar-' + normalizeForStyle(focus.textIcon ?? '-empty'), () =>
+    const ownImage = await getFocusTitlebarImage(focus.textIcon, titlebars.styles);
+    const titlebarObject = ownImage ?? titlebars.defaultImage;
+    // `display` is stated both ways: a pushed rule only adds to the one already on the page.
+    const titlebarClass = styleTable.style('focus-titlebar-' + normalizeForStyle((ownImage && focus.textIcon) || '-empty'), () =>
         titlebarObject ? `
+            display: block;
             background-image: url(${titlebarObject.uri});
             width: ${titlebarObject.width}px;
             height: ${titlebarObject.height}px;

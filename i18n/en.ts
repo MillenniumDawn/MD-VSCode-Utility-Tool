@@ -206,7 +206,6 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focustree.continuousstale": "The focus tree changed since the preview was drawn. Drag the continuous focus box again.",
 	"focustree.copywarnings.done": "Copied {0} warnings.",
 	"focustree.copywarnings.none": "This focus tree has no warnings.",
-	"focustree.customtitlebars": "Custom titlebars",
 	"focustree.editcontinuous": "Drag the continuous focus box to set its position",
 	"focustree.focusconditions": "Focus conditions: ",
 	"focustree.focusoverlays": "Focus overlays",
@@ -228,7 +227,8 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focustree.loading.slow_title":
 		"The focus tree is taking too long to render (large file or low memory).",
 	"focustree.loading.start": "Preparing focus tree...",
-	"focustree.nofocustree": "No focus tree.",
+	"focustree.namebars": "Name bars",
+	"focustree.nofocustree":"No focus tree.",
 	"focustree.reload": "Reload",
 	"focustree.resetcheckboxes": "Reset focus checkboxes",
 	"focustree.search": "Search: ",

@@ -110,8 +110,18 @@ export interface FocusShortcutGui {
     toggle?: HOIPartial<ButtonType>;
 }
 
+function topWindows(guiFiles: HOIPartial<GuiFile>[]): Window[] {
+    return guiFiles.flatMap(f => f.guitypes).flatMap(t => [...t.containerwindowtype, ...t.windowtype]);
+}
+
+/** The sprite of the `bg` button the game draws a focus name on. */
+export function findFocusNameBarSprite(guiFiles: HOIPartial<GuiFile>[]): string | undefined {
+    const bg = byName(findWindow(topWindows(guiFiles), 'national_focus_item')?.buttontype, 'bg');
+    return bg?.quadtexturesprite ?? bg?.spritetype;
+}
+
 export function findFocusShortcutGui(guiFiles: HOIPartial<GuiFile>[]): FocusShortcutGui {
-    const windows = guiFiles.flatMap(f => f.guitypes).flatMap(t => [...t.containerwindowtype, ...t.windowtype]);
+    const windows = topWindows(guiFiles);
     return {
         item: findWindow(windows, 'focus_tree_shortcut_item'),
         toggle: byName(findWindow(windows, 'nationalfocusview')?.buttontype, 'toggle_shortcuts'),
