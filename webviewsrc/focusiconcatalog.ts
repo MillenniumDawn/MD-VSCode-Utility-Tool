@@ -1,8 +1,12 @@
+import { pictureRequests } from "./util/picturerequests";
 import { vscode } from "./util/vscode";
 
 // The page of the Focus Icon Catalog. The host sends every icon's name first; a tile asks for its
 // picture when it scrolls into view, so a mod with thousands of icons opens at once. A click asks the
 // host to copy the name, because a webview cannot reach the clipboard reliably on its own.
+
+// The host decodes a request's pictures at once, so this and the limit on open requests bound its queue.
+const maxNamesPerRequest = 16;
 
 interface CatalogIcon {
 	name: string;
@@ -51,10 +55,7 @@ function fill(template: string, ...values: (string | number)[]): string {
 
 const tiles = new Map<string, HTMLElement>();
 const requested = new Set<string>();
-let pending = new Set<string>();
-let flushTimer: number | undefined;
 let icons: CatalogIcon[] = [];
-let observer: IntersectionObserver | undefined;
 let toastTimer: number | undefined;
 // The failed copy the status line may still show; a copy that works clears that and nothing else.
 let copyFailure = "";
@@ -112,27 +113,30 @@ function applyFilters(): void {
 		}
 	}
 	element("catalog-count").textContent = fill(strings.count, shown, icons.length);
+	// Without an observer nothing else says that a hidden tile is shown now.
+	requests.schedule();
 }
 
-function requestImage(name: string): void {
-	if (requested.has(name)) {
-		return;
+const requests = pictureRequests((id, wanted) => {
+	const names: string[] = [];
+	for (const tile of wanted) {
+		if (names.length === maxNamesPerRequest) {
+			break;
+		}
+		const name = tile.dataset.name;
+		// The observer reports a tile the filter just hid a frame late.
+		if (name === undefined || requested.has(name) || tile.hidden) {
+			continue;
+		}
+		requested.add(name);
+		names.push(name);
 	}
-	requested.add(name);
-	pending.add(name);
-	if (flushTimer === undefined) {
-		flushTimer = window.setTimeout(flushRequests, 30);
+	if (names.length === 0) {
+		return false;
 	}
-}
-
-function flushRequests(): void {
-	flushTimer = undefined;
-	const names = [...pending];
-	pending = new Set();
-	for (let i = 0; i < names.length; i += 64) {
-		vscode.postMessage({ command: "requestImages", names: names.slice(i, i + 64) });
-	}
-}
+	vscode.postMessage({ command: "requestImages", id, names });
+	return true;
+});
 
 function showToast(text: string): void {
 	const toast = element("catalog-toast");
@@ -193,19 +197,6 @@ function renderCatalog(data: CatalogData): void {
 	icons = data.icons;
 	tiles.clear();
 	requested.clear();
-	pending.clear();
-	observer?.disconnect();
-	observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
-		for (const entry of entries) {
-			if (entry.isIntersecting) {
-				const name = (entry.target as HTMLElement).dataset.name;
-				if (name) {
-					requestImage(name);
-				}
-				observer?.unobserve(entry.target);
-			}
-		}
-	}, { rootMargin: "400px" });
 
 	const fileSelect = element<HTMLSelectElement>("catalog-file");
 	const selectedFile = savedFilters().file;
@@ -228,13 +219,7 @@ function renderCatalog(data: CatalogData): void {
 		fragment.append(tile);
 	}
 	grid.replaceChildren(fragment);
-	for (const [name, tile] of tiles) {
-		if (observer) {
-			observer.observe(tile);
-		} else {
-			requestImage(name);
-		}
-	}
+	requests.watch(tiles.values());
 
 	element("catalog-status").textContent = icons.length === 0 ? strings.empty : "";
 	element<HTMLButtonElement>("refresh").disabled = false;
@@ -265,7 +250,7 @@ window.addEventListener("message", event => {
 	if (message?.type === "catalog") {
 		renderCatalog(message.data as CatalogData);
 	} else if (message?.type === "images") {
-		showImages(message.images ?? {});
+		requests.answered(String(message.id), () => showImages(message.images ?? {}));
 	} else if (message?.type === "copyResult") {
 		showCopyResult(String(message.name), message.copied === true);
 	} else if (message?.type === "catalogError") {

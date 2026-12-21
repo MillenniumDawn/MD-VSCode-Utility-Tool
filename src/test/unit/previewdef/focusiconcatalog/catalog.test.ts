@@ -207,7 +207,7 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 		const finishImage = new Map<string, (uri: string) => void>();
 		const finishLoad: ((data: loader.CatalogData) => void)[] = [];
 		const reloaded: loader.CatalogData = { icons: [{ ...icons[0]!, texture: "new.dds" }], gfxFiles: [] };
-		const requestImage = { command: "requestImages", names: ["GFX_goal_a"] };
+		const requestImage = { command: "requestImages", id: "old", names: ["GFX_goal_a"] };
 
 		// From here on a picture or a load finishes when the test says so.
 		function holdImages(): void {
@@ -227,14 +227,17 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			const old = catalog.onMessage(requestImage);
 			(loader.loadFocusIconCatalog as any).mock.mockImplementation(async () => reloaded);
 			await catalog.onMessage({ command: "reload" });
-			const fresh = catalog.onMessage(requestImage);
+			const fresh = catalog.onMessage({ ...requestImage, id: "new" });
 			posts.length = 0;
 
 			finishImage.get("new.dds")!("new picture");
 			await fresh;
 			finishImage.get("a.dds")!("old picture");
 			await old;
-			assert.deepStrictEqual(posts, [{ type: "images", images: { GFX_goal_a: "new picture" } }]);
+			assert.deepStrictEqual(posts, [
+				{ type: "images", id: "new", images: { GFX_goal_a: "new picture" } },
+				{ type: "images", id: "old", images: {} },
+			]);
 		});
 
 		it("drops a picture asked for while the reload was running", async () => {
@@ -249,7 +252,8 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 			await reload;
 			finishImage.get("a.dds")!("old picture");
 			await old;
-			assert.deepStrictEqual(posts.map(post => post.type), ["catalog"]);
+			assert.deepStrictEqual(posts.map(post => post.type), ["catalog", "images"]);
+			assert.deepStrictEqual(posts[1], { type: "images", id: "old", images: {} });
 		});
 
 		it("posts nothing after the panel closed, and leaves a new catalog working", async () => {
@@ -368,14 +372,15 @@ describe("previewdef/focusiconcatalog/catalog", () => {
 	it("answers an image request with a picture, or null when the texture cannot be read", async () => {
 		await catalog.onMessage({ command: "ready" });
 		posts.length = 0;
-		await catalog.onMessage({ command: "requestImages", names: ["GFX_goal_a", "GFX_goal_missing", "GFX_unknown"] });
-		assert.deepStrictEqual(posts, [{ type: "images", images: { GFX_goal_a: "data:image/png;base64,AAAA", GFX_goal_missing: null } }]);
+		await catalog.onMessage({ command: "requestImages", id: "1", names: ["GFX_goal_a", "GFX_goal_missing", "GFX_unknown"] });
+		assert.deepStrictEqual(posts, [{ type: "images", id: "1", images: { GFX_goal_a: "data:image/png;base64,AAAA", GFX_goal_missing: null } }]);
 	});
 
-	it("ignores an image request that is not a list of names", async () => {
+	it("ignores an image request without an id or a list of names", async () => {
 		await catalog.onMessage({ command: "ready" });
 		posts.length = 0;
-		await catalog.onMessage({ command: "requestImages", names: "GFX_goal_a" });
+		await catalog.onMessage({ command: "requestImages", id: "1", names: "GFX_goal_a" });
+		await catalog.onMessage({ command: "requestImages", names: ["GFX_goal_a"] });
 		assert.deepStrictEqual(posts, []);
 	});
 

@@ -1,6 +1,7 @@
 Unreleased
 
   Functionality:
+- [ Focus Icon Catalog ] Pictures for the icons on screen now load first when you scroll quickly through a large catalog, and icons you have already passed no longer hold them up. Issue #893.
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
 - [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
 
