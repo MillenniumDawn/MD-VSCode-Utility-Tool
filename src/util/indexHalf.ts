@@ -12,7 +12,7 @@ import {
 } from "./indexCache";
 import { indexParseQueue, IndexProgress } from "./indexBuild";
 import { IndexFile, IndexListing, toIndexFiles } from "./indexListing";
-import { FileSourceOptions, readFileFromModOrHOI4 } from "./fileloader";
+import { FileSourceOptions, isUnsavedRead, readFileFromModOrHOI4 } from "./fileloader";
 import { createTimeSlicer, FileStamp } from "./common";
 import { localize } from "./i18n";
 import { describeParseFailure, Logger } from "./logger";
@@ -226,10 +226,11 @@ async function buildIndexHalfWithTimer<TRecord>(
 		try {
 			const records = await loadCacheRecords(cacheName, cacheScope);
 			if (records) {
-				const skipFiles = new Set([...staleness.stale, ...staleness.removed, ...staleness.added]);
+				// A listed file with no stamp cannot be vouched for, whether or not the manifest names it.
+				const reparse = new Set([...staleness.stale, ...staleness.added, ...filePaths.filter((path) => !stamps.has(path))]);
+				const skipFiles = new Set([...reparse, ...staleness.removed]);
 				const slice = createTimeSlicer();
 				const currentFiles = new Set(filePaths);
-				const reparse = new Set([...staleness.stale, ...staleness.added]);
 				for (const record of records) {
 					// Older failed/retried builds could save entries absent from their manifest.
 					if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
@@ -254,14 +255,15 @@ async function buildIndexHalfWithTimer<TRecord>(
 
 	timer.begin("parse");
 	let parsed = 0;
-	const failedFiles = new Set<string>();
+	// Left out of the manifest, so the next start parses them again.
+	const uncached = new Set<string>();
 	const toParse = toIndexFiles(filesToParse, uris);
 	progress.report(0, toParse.length);
 	await indexParseQueue.map(
 		toParse,
 		async (file) => {
-			if (!(await spec.parseFile(file))) {
-				failedFiles.add(file.path);
+			if (!(await spec.parseFile(file)) || file.unsaved) {
+				uncached.add(file.path);
 			}
 			timer.progress(++parsed, toParse.length);
 			progress.report(parsed, toParse.length);
@@ -284,7 +286,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 			writeKey,
 			cacheName,
 			spec.serialize(),
-			filePaths.filter((path) => !failedFiles.has(path)),
+			filePaths.filter((path) => !uncached.has(path)),
 			stamps,
 			version,
 			cacheScope,
@@ -307,7 +309,8 @@ export async function readIndexFileContent(
 	options: FileSourceOptions,
 ): Promise<Buffer | undefined> {
 	try {
-		const [buffer] = await readFileFromModOrHOI4(file.path, options, file.uri);
+		const [buffer, readFrom] = await readFileFromModOrHOI4(file.path, options, file.uri);
+		file.unsaved = isUnsavedRead(readFrom);
 		return buffer;
 	} catch (e) {
 		Logger.warn(`${indexName}: can't read ${file.path}: ${e}`);

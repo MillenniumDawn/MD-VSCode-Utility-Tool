@@ -6,6 +6,7 @@ Unreleased
 - [ Localisation ] The localisation index now only holds English and your preview language, so it builds faster and uses much less memory. Changing the preview language reads that language's files then. Issue #948.
 
   Bugfixes:
+- [ Previews ] Text you close without saving no longer comes back in previews after a restart.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
 - [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
