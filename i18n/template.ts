@@ -217,7 +217,7 @@ const table: Partial<typeof __table> = {
     "focustree.loading.slow_title": "The focus tree is taking too long to render (large file or low memory).",
     "focustree.loading.start": "Preparing focus tree...",
     "focustree.namebars": "Name bars",
-    "focustree.nofocustree":"No focus tree.",
+    "focustree.nofocustree": "No focus tree.",
     "focustree.reload": "Reload",
     "focustree.resetcheckboxes": "Reset focus checkboxes",
     "focustree.search": "Search: ",

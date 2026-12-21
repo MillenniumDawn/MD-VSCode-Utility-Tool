@@ -188,7 +188,7 @@ const table: Partial<typeof __table> = {
     "focustree.loading.slow_title": "Дерево фокусов отрисовывается слишком долго (большой файл или мало памяти).",
     "focustree.loading.start": "Подготовка дерева фокусов...",
     "focustree.namebars": "Плашки названий",
-    "focustree.nofocustree":"Нет ветки фокусов.",
+    "focustree.nofocustree": "Нет ветки фокусов.",
     "focustree.reload": "Перезагрузить",
     "focustree.resetcheckboxes": "Сбросить флажки фокусов",
     "focustree.search": "Поиск: ",

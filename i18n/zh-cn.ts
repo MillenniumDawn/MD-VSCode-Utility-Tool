@@ -188,7 +188,7 @@ const table: Partial<typeof __table> = {
     "focustree.loading.slow_title": "国策树绘制时间过长（文件过大或内存不足）。",
     "focustree.loading.start": "准备国策树……",
     "focustree.namebars": "名称栏",
-    "focustree.nofocustree":"没有国策树。",
+    "focustree.nofocustree": "没有国策树。",
     "focustree.reload": "重新载入",
     "focustree.resetcheckboxes": "重置国策勾选",
     "focustree.search": "搜索：",

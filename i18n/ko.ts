@@ -188,7 +188,7 @@ const table: Partial<typeof __table> = {
     "focustree.loading.slow_title": "중점 계통도 렌더링이 너무 오래 걸립니다 (파일이 크거나 메모리가 부족함).",
     "focustree.loading.start": "중점 계통도 준비 중...",
     "focustree.namebars": "이름 표시줄",
-    "focustree.nofocustree":"중점 계통도 없음.",
+    "focustree.nofocustree": "중점 계통도 없음.",
     "focustree.reload": "다시 불러오기",
     "focustree.resetcheckboxes": "중점 체크박스 초기화",
     "focustree.search": "검색: ",
