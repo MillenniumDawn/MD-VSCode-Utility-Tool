@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+- [ Events Previewer ] Event files with many pictures open faster. Each picture now loads the first time you hover its event, with a placeholder until it arrives. Issue #938.
 
   Bugfixes:
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.

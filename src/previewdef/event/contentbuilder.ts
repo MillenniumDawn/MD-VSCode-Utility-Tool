@@ -11,14 +11,25 @@ import { LoaderRender, RenderContentOptions } from "../loaderpreview";
 import { renderLoaderFile } from "../loaderrender";
 import { renderPreviewShell, toolbarWrapper, toggleHtml, searchHtml, filterOption, filterSelectHtml } from "../toolbarparts";
 
-export async function renderEventFile(loader: EventsLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<LoaderRender> {
-	return renderLoaderFile(loader, uri, webview, options, {
+// The pictures a rendered page may ask for, and where their sprites are looked up.
+export interface EventPictures {
+	keys: Set<string>;
+	gfxFiles: string[];
+}
+
+export async function renderEventFile(loader: EventsLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<LoaderRender & { pictures?: EventPictures }> {
+	let pictures: EventPictures | undefined;
+	const rendered = await renderLoaderFile(loader, uri, webview, options, {
 		debugLabel: "Loader session event tree",
 		scripts: ["common.js", "eventtree.js"],
 		styles: ["codicon.css", "common.css", "hoicard.css", "hoigraph.css", "eventtree.css"],
 		serverStylesId: "event-server-styles",
 		buildPage: async (result, styleTable) => {
-			const eventGraph = await renderEvents(result, styleTable);
+			const eventGraph = await renderEvents(result);
+			pictures = {
+				keys: new Set(eventGraph.nodes.flatMap(node => node.kind === "event" && node.picture ? [node.picture.key] : [])),
+				gfxFiles: result.gfxFiles,
+			};
 			return {
 				content: renderPreviewShell(styleTable, "eventtreecontent", () => renderToolBar(styleTable), true),
 				data: {
@@ -28,15 +39,16 @@ export async function renderEventFile(loader: EventsLoader, uri: vscode.Uri, web
 			};
 		},
 	});
+	return typeof rendered === "string" ? rendered : { ...rendered, pictures };
 }
 
-async function renderEvents(eventsLoaderResult: EventsLoaderResult, styleTable: StyleTable): Promise<EventGraphPayload> {
+async function renderEvents(eventsLoaderResult: EventsLoaderResult): Promise<EventGraphPayload> {
 	const eventIdToEvent = arrayToMap(
 		flatten(Object.values(eventsLoaderResult.events.eventItemsByNamespace)) as HOIEvent[],
 		"id",
 	);
 	const graph = eventsToGraph(eventIdToEvent, eventsLoaderResult.mainNamespaces);
-	return buildEventGraphPayload(graph, eventsLoaderResult, styleTable);
+	return buildEventGraphPayload(graph, eventsLoaderResult);
 }
 
 function renderToolBar(styleTable: StyleTable): string {

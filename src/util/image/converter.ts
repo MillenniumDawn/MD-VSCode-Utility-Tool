@@ -1,4 +1,5 @@
 import { DDS } from "./dds";
+import { DDS_MAGIC, HEADER_LENGTH_INT } from "./dds/typedef";
 import { PNG } from "pngjs";
 import { UserError } from "../common";
 import { assertImageDimensions } from "./imagelimits";
@@ -67,6 +68,26 @@ export function assertDecodablePng(buffer: Buffer): { width: number; height: num
 		throw new UserError("Unsupported png format: the header is repeated");
 	}
 	return dimensions;
+}
+
+// The size a PNG, DDS or TGA file declares, without decoding it. `file` is only read for its
+// extension.
+export function readImageSize(buffer: Buffer, file: string): { width: number; height: number } {
+	const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
+	if (extension === "png") {
+		return assertDecodablePng(buffer);
+	}
+
+	let size: { width: number; height: number };
+	if (extension === "dds" && buffer.length >= HEADER_LENGTH_INT * 4 && buffer.readInt32LE(0) === DDS_MAGIC) {
+		size = { width: buffer.readUInt32LE(16), height: buffer.readUInt32LE(12) };
+	} else if (extension === "tga" && buffer.length >= 18) {
+		size = { width: buffer.readUInt16LE(12), height: buffer.readUInt16LE(14) };
+	} else {
+		throw new UserError("Unsupported or truncated image: " + file);
+	}
+	assertImageDimensions(size.width, size.height, extension.toUpperCase());
+	return size;
 }
 
 export function pngToPng(buffer: Buffer): PNG {
