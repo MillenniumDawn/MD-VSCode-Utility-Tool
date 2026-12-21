@@ -4,6 +4,7 @@ Unreleased
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
 
   Bugfixes:
+- [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
 - [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
