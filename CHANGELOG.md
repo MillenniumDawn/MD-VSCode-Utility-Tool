@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+- [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
 
   Bugfixes:
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
