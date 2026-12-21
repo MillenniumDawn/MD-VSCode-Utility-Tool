@@ -134,6 +134,8 @@ export interface IndexHalfSpec<TRecord> {
 	hydrate: (record: TRecord, skipFiles: Set<string>) => void;
 	/** When supplied, only records in the current listing may be restored. */
 	recordFilePath?: (record: TRecord) => string;
+	/** Names the file of a cached record that no longer answers for it, so an unchanged file is parsed again. */
+	recordToReparse?: (record: TRecord) => string | undefined;
 	/** Parses one file into the live index. Returns false on a reported read or parse failure. */
 	parseFile: (file: IndexFile) => Promise<boolean>;
 	/**
@@ -227,14 +229,19 @@ async function buildIndexHalfWithTimer<TRecord>(
 				const skipFiles = new Set([...staleness.stale, ...staleness.removed, ...staleness.added]);
 				const slice = createTimeSlicer();
 				const currentFiles = new Set(filePaths);
+				const reparse = new Set([...staleness.stale, ...staleness.added]);
 				for (const record of records) {
 					// Older failed/retried builds could save entries absent from their manifest.
 					if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
 						spec.hydrate(record as TRecord, skipFiles);
+						const outdated = spec.recordToReparse?.(record as TRecord);
+						if (outdated !== undefined) {
+							reparse.add(outdated);
+						}
 					}
 					await slice();
 				}
-				filesToParse = [...staleness.stale, ...staleness.added];
+				filesToParse = [...reparse];
 				// Only after every record survived: a hydrate that throws above lands in the
 				// catch below and parses everything.
 				cacheRestored = true;

@@ -46,10 +46,17 @@ export interface ThreeHalfIndexSpec<H, R> {
 	extension: string;
 	/** Bump to make previously written caches be ignored rather than misread. */
 	cacheVersion: number;
-	newHalf: (source: IndexSource) => H;
+	/**
+	 * Names what the halves should hold, for an index where a setting decides that. A lookup that
+	 * finds it changed rebuilds every half from the cache.
+	 */
+	variant?: () => string;
+	newHalf: (source: IndexSource, variant: string) => H;
 	hydrate: (half: H, record: R, skipFiles: Set<string>) => void;
 	/** Identifies the file whose entries a cached record restores. */
 	recordFilePath: (record: R) => string;
+	/** Whether `half` needs a file that has not changed parsed again, going by this record of it. */
+	recordNeedsParse?: (half: H, record: R) => boolean;
 	/** Parses one file into `half`. Returns whether it was read and parsed. */
 	parseFile: (half: H, file: IndexFile, options: FileSourceOptions) => Promise<boolean>;
 	serialize: (half: H) => R[];
@@ -86,9 +93,14 @@ async function finishHalves(tasks: Promise<void>[]): Promise<void> {
 }
 
 export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): ThreeHalfIndex<H> {
-	let global = spec.newHalf("global");
+	// The variant the halves were last built for. Empty until then, so nothing is read on load.
+	let builtVariant = "";
+	let variantTask: Promise<unknown> | undefined;
+	const newHalf = (source: IndexSource) => spec.newHalf(source, builtVariant);
+	const currentVariant = () => spec.variant?.() ?? "";
+	let global = newHalf("global");
 	let parents: H[] = [];
-	let workspace = spec.newHalf("workspace");
+	let workspace = newHalf("workspace");
 	const pendingParses = new Map<string, object>();
 	let sourceGeneration = 0;
 	let buildAttempt = 0;
@@ -136,6 +148,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 					return listing;
 				},
 				recordFilePath: spec.recordFilePath,
+				recordToReparse: (record) => spec.recordNeedsParse?.(half, record) ? spec.recordFilePath(record) : undefined,
 				hydrate: (record, skipFiles) => spec.hydrate(half, record, skipFiles),
 				parseFile: (file) => spec.parseFile(half, file, options),
 				serialize: () => spec.serialize(half),
@@ -153,7 +166,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			context = undefined;
 			const isCurrent = () => attempt === buildAttempt && generation === sourceGeneration &&
 				buildContext.sourceIdentity === indexSourceIdentity();
-			const candidate = spec.newHalf("global");
+			const candidate = newHalf("global");
 			try {
 				await buildHalf("global", candidate, { mod: false, hoi4: true, recursively: true }, progress, buildContext, isCurrent, forceGlobalReparse);
 			} catch (cause) {
@@ -177,7 +190,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	async function buildParents(progress: IndexProgress, context?: IndexBuildContext, forceReparse = false): Promise<void> {
 		const buildContext = context ?? (await captureIndexBuildContext());
 		const parentUris = buildContext.parentModUris;
-		parents = parentUris.map(() => spec.newHalf("parent"));
+		parents = parentUris.map(() => newHalf("parent"));
 		// No parents, no half: a mod that extends nothing pays no listing and writes no cache for it.
 		if (parentUris.length === 0) {
 			return;
@@ -211,36 +224,57 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	}
 
 	let attempted = false;
+	async function buildAll(progress: IndexProgress): Promise<void> {
+		pendingParses.clear();
+		buildAttempt++;
+		builtVariant = currentVariant();
+		// A rejected or cancelled attempt can have populated any subset of the files.
+		// Reusing those halves would retain entries absent from the retry's listing.
+		global = newHalf("global");
+		parents = [];
+		workspace = newHalf("workspace");
+		if (attempted) {
+			spec.changed?.();
+		}
+		attempted = true;
+		const context = await captureIndexBuildContext();
+		return finishHalves([
+			buildGlobal(progress, context),
+			buildParents(progress, context),
+			buildWorkspace(progress, context),
+		]);
+	}
 	const builder = createIndexBuilder({
 		name: spec.name,
 		message: spec.message,
-		build: async (progress) => {
-			pendingParses.clear();
-			buildAttempt++;
-			// A rejected or cancelled attempt can have populated any subset of the files.
-			// Reusing those halves would retain entries absent from the retry's listing.
-			global = spec.newHalf("global");
-			parents = [];
-			workspace = spec.newHalf("workspace");
-			if (attempted) {
-				spec.changed?.();
-			}
-			attempted = true;
-			const context = await captureIndexBuildContext();
-			return finishHalves([
-				buildGlobal(progress, context),
-				buildParents(progress, context),
-				buildWorkspace(progress, context),
-			]);
-		},
+		build: buildAll,
 	});
+
+	function rebuildForVariant(): void {
+		const task = builder.gate.followOn(() => withIndexProgress(spec.rebuildMessage, async (progress) => {
+			try {
+				await buildAll(progress);
+			} catch (cause) {
+				builtVariant = "";
+				throw cause;
+			}
+			// The cache holds what is on disk; unsaved edits have to be read from their buffers again.
+			const unsaved = host().workspace.textDocuments.filter((document) =>
+				document.isDirty && document.uri.path.toLowerCase().endsWith(spec.extension.toLowerCase()));
+			await finishHalves(unsaved.map((document) => reindexFile(document.uri)));
+		}));
+		variantTask = task;
+		const clear = () => { if (variantTask === task) { variantTask = undefined; } };
+		void task.then(clear, clear);
+		attachTaskWithErrorLogging(task, spec.rebuildFailureMessage, Logger.error);
+	}
 
 	function globalSourceChanged(forceReparse = false): void {
 		forceGlobalReparse ||= forceReparse;
 		void clearDlcZipCache();
 		if (!builder.hasStarted()) { return; }
 		sourceGeneration++;
-		global = spec.newHalf("global");
+		global = newHalf("global");
 		builtSource = undefined;
 		spec.changed?.();
 		const task = builder.gate.followOn(() => {
@@ -301,7 +335,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				pendingParses.clear();
 				const generation = ++workspaceGeneration;
 				const context = await captureIndexBuildContext();
-				const candidate = spec.newHalf("workspace");
+				const candidate = newHalf("workspace");
 				const isCurrent = () => generation === workspaceGeneration && operation === operationGeneration && lifecycle === workspaceLifecycle;
 				try {
 					await buildHalf("workspace", candidate, { mod: true, parent: false, hoi4: false, recursively: true }, progress, context, isCurrent, true);
@@ -351,7 +385,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				// Configuration events rebuild eagerly; this also covers a lookup before registration.
 				if (!globalTask && builtSource !== indexSourceIdentity()) { globalSourceChanged(); }
 				if (workspaceDirty && !workspaceTask) { rebuildWorkspaceAfterOperation(); }
-				const pending = globalTask ?? workspaceTask;
+				if (!variantTask && builtVariant !== currentVariant()) { rebuildForVariant(); }
+				const pending = variantTask ?? globalTask ?? workspaceTask;
 				if (!pending) { return; }
 				await pending;
 			}
@@ -386,7 +421,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			if (pendingParses.get(relative) !== generation) {
 				return;
 			}
-			const parsed = spec.newHalf("workspace");
+			const parsed = newHalf("workspace");
 			if (!(await spec.parseFile(parsed, { path: relative, uri }, options)) ||
 				pendingParses.get(relative) !== generation) {
 				return;
@@ -435,7 +470,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			reset: () => {
 				pendingParses.clear();
 				workspaceGeneration++;
-				workspace = spec.newHalf("workspace");
+				workspace = newHalf("workspace");
 				spec.changed?.();
 			},
 			build: buildWorkspace,
@@ -487,9 +522,11 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			builtSource = undefined;
 			globalTask = undefined;
 			lookupTask = undefined;
-			global = spec.newHalf("global");
+			builtVariant = "";
+			variantTask = undefined;
+			global = newHalf("global");
 			parents = [];
-			workspace = spec.newHalf("workspace");
+			workspace = newHalf("workspace");
 			spec.changed?.();
 		},
 	};

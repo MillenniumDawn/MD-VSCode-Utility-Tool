@@ -61,6 +61,8 @@ describe("util/localisationIndex", () => {
 		const world = useIndexWorld(__resetLocalisationIndexForTests, { localisationIndex: true });
 
 		describe("multi-language files", () => {
+			beforeEach(() => preview(world, "Russian"));
+
 			const unrelatedContent = yml(
 				"l_english:",
 				' UNRELATED_ENGLISH:0 "unrelated English"',
@@ -106,14 +108,14 @@ describe("util/localisationIndex", () => {
 					});
 
 					it("clears prior languages when the file is re-indexed", async () => {
-						multiLanguageContent = yml("l_french:", ' MULTI_FRENCH_NEW:0 "new French"');
+						multiLanguageContent = yml("l_russian:", ' MULTI_RUSSIAN_NEW:0 "new Russian"');
 						__testHandlers.onCloseTextDocument({ uri: file, isDirty: true } as vscode.TextDocument);
 						mock.timers.tick(1000);
 						await settle();
 						await settle();
 
 						await assertMultiLanguageEntries("MULTI_ENGLISH_OLD", "MULTI_RUSSIAN_OLD");
-						assert.strictEqual(await getLocalisedText("MULTI_FRENCH_NEW", "fr"), "new French");
+						assert.strictEqual(await getLocalisedText("MULTI_RUSSIAN_NEW", "ru"), "new Russian");
 						await assertUnrelatedEntriesRemain();
 					});
 				});
@@ -261,6 +263,7 @@ describe("util/localisationIndex", () => {
 				let parsed: string[];
 
 				beforeEach(async () => {
+					preview(world, "Russian");
 					files = {
 						[first]: { content: yml("l_english:", ' DUPLICATE:0 "first"', ' FIRST_ONLY:0 "first only"'), mtime: 1 },
 						[second]: { content: yml("l_english:", ' DUPLICATE:0 "second"', "l_russian:", ' RUSSIAN:0 "russian"'), mtime: 1 },
@@ -320,9 +323,109 @@ describe("util/localisationIndex", () => {
 					assert.strictEqual(await getLocalisedText("RUSSIAN", "ru"), "RUSSIAN");
 				});
 			});
+
+			describe("indexed languages", () => {
+				let files: Record<string, { content: Buffer; mtime: number }>;
+				let parsed: string[];
+
+				beforeEach(() => {
+					const file = (...lines: string[]) => ({ content: yml(...lines), mtime: 1 });
+					files = {
+						"a_l_english.yml": file("l_english:", ' KEY:0 "english"'),
+						"a_l_german.yml": file("l_german:", ' KEY:0 "german"'),
+						"a_l_russian.yml": file("l_russian:", ' KEY:0 "russian"'),
+					};
+					parsed = [];
+					world.list = (_root, half) =>
+						half === "workspace" ? Object.entries(files).flatMap(([name, { mtime }]) => listed([name], mtime)) : [];
+					world.read = (relativePath) => {
+						const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
+						parsed.push(name);
+						return files[name]!.content;
+					};
+				});
+
+				async function cachedLanguages(): Promise<string[]> {
+					await world.drainCacheWrites();
+					return Buffer.from(world.disk.get(world.cacheFile("localisationIndex.workspace.data.jsonl"))!)
+						.toString()
+						.trim()
+						.split("\n")
+						.slice(0, -1)
+						.map((line) => JSON.parse(line))
+						.filter(([, , entries]) => entries !== null)
+						.map(([langKey]) => langKey)
+						.sort();
+				}
+
+				async function lookup(language: string): Promise<string | undefined> {
+					const text = await getLocalisedText("KEY", language);
+					await world.drainCacheWrites();
+					return text;
+				}
+
+				it("holds English and the active language only", async () => {
+					preview(world, "Russian");
+					assert.strictEqual(await lookup("ru"), "russian");
+					assert.strictEqual(await lookup("de"), "english");
+					assert.deepStrictEqual(await cachedLanguages(), ["l_english", "l_russian"]);
+				});
+
+				for (const nextSession of [false, true]) {
+					it(`parses only the added language's files${nextSession ? " in the next session" : ""}, and serves no stale text on the way back`, async () => {
+						const change = (setting: string) => {
+							preview(world, setting);
+							if (nextSession) { reload(); }
+							parsed = [];
+						};
+						preview(world, "Russian");
+						assert.strictEqual(await lookup("ru"), "russian");
+
+						change("German");
+						assert.strictEqual(await lookup("de"), "german");
+						assert.strictEqual(await lookup("ru"), "english");
+						assert.deepStrictEqual(parsed, ["a_l_german.yml"]);
+
+						files["a_l_russian.yml"] = { content: yml("l_russian:", ' KEY:0 "new russian"'), mtime: 2 };
+						change("Russian");
+						assert.strictEqual(await lookup("ru"), "new russian");
+						assert.strictEqual(await lookup("de"), "english");
+						assert.deepStrictEqual(parsed, ["a_l_russian.yml"]);
+					});
+				}
+
+				it("goes by the header, not the file name", async () => {
+					files = {
+						"b_l_french.yml": { content: yml("l_english:", ' KEY:0 "english in a French file"'), mtime: 1 },
+						"b_l_english.yml": { content: yml("l_german:", ' KEY:0 "german in an English file"'), mtime: 1 },
+					};
+					assert.strictEqual(await lookup("en"), "english in a French file");
+					preview(world, "German");
+					assert.strictEqual(await lookup("de"), "german in an English file");
+				});
+
+				it("keeps unsaved edits through a language change", async () => {
+					assert.strictEqual(await lookup("en"), "english");
+					files["a_l_english.yml"]!.content = yml("l_english:", ' KEY:0 "unsaved"');
+					world.textDocuments = [{ uri: workspaceFile("localisation/a_l_english.yml"), isDirty: true } as vscode.TextDocument];
+					preview(world, "German");
+					assert.strictEqual(await lookup("en"), "unsaved");
+				});
+
+				it("indexes English alone for an editor language the game does not have", async () => {
+					preview(world, "Korean");
+					assert.strictEqual(await lookup("ko"), "english");
+					assert.deepStrictEqual(await cachedLanguages(), ["l_english"]);
+				});
+			});
 		});
 	});
 });
+
+function preview(world: IndexWorld, previewLocalisation: string): void {
+	world.settings = { ...world.settings, previewLocalisation };
+	refreshFeatureFlags();
+}
 
 function useParent(world: IndexWorld): void {
 	world.settings = { localisationIndex: true, parentModPaths: ["D:/mods/parent"] };
