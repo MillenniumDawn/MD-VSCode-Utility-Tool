@@ -180,7 +180,7 @@ export function getMioDefinitions(node: Node): MioDefinitions {
     return definitions;
 }
 
-export interface MioFileSource {
+interface MioFileSource {
     node: Node;
     filePath: string;
     // Ordered for this file alone: explicit #!mio files, then automatic discovery candidates.
