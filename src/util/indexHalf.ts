@@ -142,8 +142,6 @@ export interface IndexHalfSpec<TRecord> {
 	 * than referenced.
 	 */
 	serialize: () => TRecord[];
-	/** Rebuild the complete current listing whenever any cached file changed. */
-	fullRebuildOnAnyChange?: boolean;
 	/** Dependency generation and scope captured before the build listed any files. */
 	dependencyGeneration?: number;
 	cacheScope?: CacheScope;
@@ -207,8 +205,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 
 	// Set when a warm build can reuse the whole cache: every record hydrated, nothing stale, added
 	// or removed. Set false by anything that falls back to parsing -- a missing manifest, a corrupt
-	// data file, a changed dependency generation that skips the manifest, or a half that rebuilds on
-	// any change.
+	// data file, or a changed dependency generation that skips the manifest.
 	let cacheRestored = false;
 	let hasChanges = false;
 
@@ -224,30 +221,27 @@ async function buildIndexHalfWithTimer<TRecord>(
 		// a manifest naming files that have since been deleted, which count towards that sum but
 		// not towards the listing -- threw away a cache that was still most of the way good. The
 		// stale files have to be parsed either way, so counting them only ever added work.
-		// A half that rebuilds on any change has no use for the data then, so it is not even read.
-		if (!(spec.fullRebuildOnAnyChange && hasChanges)) {
-			try {
-				const records = await loadCacheRecords(cacheName, cacheScope);
-				if (records) {
-					const skipFiles = new Set([...staleness.stale, ...staleness.removed, ...staleness.added]);
-					const slice = createTimeSlicer();
-					const currentFiles = new Set(filePaths);
-					for (const record of records) {
-						// Older failed/retried builds could save entries absent from their manifest.
-						if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
-							spec.hydrate(record as TRecord, skipFiles);
-						}
-						await slice();
+		try {
+			const records = await loadCacheRecords(cacheName, cacheScope);
+			if (records) {
+				const skipFiles = new Set([...staleness.stale, ...staleness.removed, ...staleness.added]);
+				const slice = createTimeSlicer();
+				const currentFiles = new Set(filePaths);
+				for (const record of records) {
+					// Older failed/retried builds could save entries absent from their manifest.
+					if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
+						spec.hydrate(record as TRecord, skipFiles);
 					}
-					filesToParse = [...staleness.stale, ...staleness.added];
-					// Only after every record survived: a hydrate that throws above lands in the
-					// catch below and parses everything.
-					cacheRestored = true;
+					await slice();
 				}
-			} catch {
-				Logger.warn(`${cacheName}: cache data corrupted, full rebuild`);
-				filesToParse = filePaths;
+				filesToParse = [...staleness.stale, ...staleness.added];
+				// Only after every record survived: a hydrate that throws above lands in the
+				// catch below and parses everything.
+				cacheRestored = true;
 			}
+		} catch {
+			Logger.warn(`${cacheName}: cache data corrupted, full rebuild`);
+			filesToParse = filePaths;
 		}
 	}
 

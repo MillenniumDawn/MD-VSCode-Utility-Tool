@@ -253,19 +253,71 @@ describe("util/localisationIndex", () => {
 				});
 			});
 
-			describe("duplicate keys", () => {
-				it("rebuilds all current files when a duplicate-key owner is removed", async () => {
-					let files = ["first_l_english.yml", "second_l_english.yml"];
-					world.list = (_root, half) => (half === "workspace" ? listed(files) : []);
-					world.read = (relativePath) =>
-						yml("l_english:", ` DUPLICATE:0 "${relativePath.includes("first") ? "first" : "second"}"`);
+			// A warm build parses the changed files only and takes the rest from the cache.
+			describe("partial rebuild", () => {
+				const first = "first_l_english.yml";
+				const second = "second_l_english.yml";
+				let files: Record<string, { content: Buffer; mtime: number }>;
+				let parsed: string[];
 
+				beforeEach(async () => {
+					files = {
+						[first]: { content: yml("l_english:", ' DUPLICATE:0 "first"', ' FIRST_ONLY:0 "first only"'), mtime: 1 },
+						[second]: { content: yml("l_english:", ' DUPLICATE:0 "second"', "l_russian:", ' RUSSIAN:0 "russian"'), mtime: 1 },
+					};
+					parsed = [];
+					world.list = (_root, half) =>
+						half === "workspace" ? Object.entries(files).flatMap(([name, file]) => listed([name], file.mtime)) : [];
+					world.read = (relativePath) => {
+						const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
+						parsed.push(name);
+						return files[name]!.content;
+					};
 					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "second");
-					await waitForCache("localisationIndex.workspace");
+					await world.drainCacheWrites();
+					parsed = [];
+				});
 
-					files = ["first_l_english.yml"];
+				function edit(name: string, ...lines: string[]): void {
+					files[name] = { content: yml(...lines), mtime: 2 };
+				}
+
+				it("falls back to the shadowed definition when the winning file is removed", async () => {
+					delete files[second];
 					reload();
 					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "first");
+					assert.strictEqual(await getLocalisedText("RUSSIAN", "ru"), "RUSSIAN");
+					assert.deepStrictEqual(parsed, []);
+				});
+
+				it("parses only an edited shadowed file, and keeps its new text for later", async () => {
+					edit(first, "l_english:", ' DUPLICATE:0 "edited first"', ' FIRST_ONLY:0 "edited"');
+					reload();
+					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "second");
+					assert.strictEqual(await getLocalisedText("FIRST_ONLY", "en"), "edited");
+					assert.deepStrictEqual(parsed, [first]);
+
+					await world.drainCacheWrites();
+					delete files[second];
+					reload();
+					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "edited first");
+					assert.deepStrictEqual(parsed, [first]);
+				});
+
+				it("replaces every language block of an edited file", async () => {
+					edit(second, "l_english:", ' DUPLICATE:0 "new second"');
+					reload();
+					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "new second");
+					assert.strictEqual(await getLocalisedText("RUSSIAN", "ru"), "RUSSIAN");
+					assert.deepStrictEqual(parsed, [second]);
+				});
+
+				it("drops the old language's entries when a file's header changes between sessions", async () => {
+					edit(second, "l_russian:", ' DUPLICATE:0 "russian second"');
+					reload();
+					assert.strictEqual(await getLocalisedText("DUPLICATE", "en"), "first");
+					assert.strictEqual(await getLocalisedText("DUPLICATE", "ru"), "russian second");
+					assert.strictEqual(await getLocalisedText("RUSSIAN", "ru"), "RUSSIAN");
 				});
 			});
 		});

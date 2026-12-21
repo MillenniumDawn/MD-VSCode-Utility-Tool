@@ -46,7 +46,6 @@ export interface ThreeHalfIndexSpec<H, R> {
 	extension: string;
 	/** Bump to make previously written caches be ignored rather than misread. */
 	cacheVersion: number;
-	fullRebuildOnAnyChange?: boolean;
 	newHalf: (source: IndexSource) => H;
 	hydrate: (half: H, record: R, skipFiles: Set<string>) => void;
 	/** Identifies the file whose entries a cached record restores. */
@@ -124,7 +123,6 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				version: spec.cacheVersion,
 				cacheScope: context.cacheScope,
 				dependencyGeneration: context.dependencyGeneration,
-				fullRebuildOnAnyChange: spec.fullRebuildOnAnyChange,
 				listFiles: async (token) => {
 					const listing = await listIndexFiles({
 						roots: spec.roots,

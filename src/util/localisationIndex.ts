@@ -52,7 +52,6 @@ const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>
 	filter: (relativePath) => localisationFileFilter.test(relativePath),
 	extension: ".yml",
 	cacheVersion: LOC_CACHE_VERSION,
-	fullRebuildOnAnyChange: true,
 	newHalf: () => ({ languages: {} }),
 	recordFilePath: ([, file]) => file,
 	hydrate: ({ languages }, [langKey, filePath, entries], skipFiles) => {
