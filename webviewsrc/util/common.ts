@@ -12,14 +12,47 @@ export { arrayToMap } from "../../src/util/common";
 // <body> is the same signal for stylesheets.
 export const panning$ = new BehaviorSubject<boolean>(false);
 
+// vscode.setState serializes the whole state and posts it to the host, and a pan scrolls every
+// frame, so a scroll position is written into the state at once and posted from a short timer.
+const scrollPostDelayMs = 100;
+let scrollPostTimer: number | undefined;
+// Holds what is written before the first post, while vscode.getState() still answers nothing.
+const unsavedState: Record<string, any> = {};
+
 export function setState(obj: Record<string, any>): void {
 	const state = getState();
 	Object.assign(state, obj);
+	// This post carries the newest scroll position too.
+	window.clearTimeout(scrollPostTimer);
+	scrollPostTimer = undefined;
 	vscode.setState(state);
 }
 
 export function getState(): Record<string, any> {
-	return vscode.getState() || {};
+	return vscode.getState() || unsavedState;
+}
+
+function saveScrollPosition(): void {
+	const state = getState();
+	state.xOffset = window.pageXOffset;
+	state.yOffset = window.pageYOffset;
+	// Not restarted by later scrolls, so a long pan cannot put the post off.
+	scrollPostTimer ??= window.setTimeout(flushScrollPosition, scrollPostDelayMs);
+}
+
+function flushScrollPosition(): void {
+	if (scrollPostTimer !== undefined) {
+		setState({});
+	}
+}
+
+// A page's first payload arrives as a script global. It is taken off the window, or it stays
+// reachable for the life of the panel after an update has replaced it.
+export function takePayload<T>(key: string, empty: T): T {
+	const globals = window as unknown as Record<string, T | undefined>;
+	const payload = globals[key] ?? empty;
+	delete globals[key];
+	return payload;
 }
 
 // A toolbar toggle is the reader's preference, not this panel's scroll position, so it is kept by
@@ -416,6 +449,7 @@ function navigateText(
 export function subscribeRefreshButton() {
 	const button = document.getElementById("refresh") as HTMLButtonElement;
 	button?.addEventListener("click", function () {
+		flushScrollPosition();
 		vscode.postMessage({ command: "reload" });
 		button.disabled = true;
 	});
@@ -457,12 +491,11 @@ export function initCommon(): void {
 		(function () {
 			scrollToState();
 
-			window.addEventListener("scroll", function () {
-				const state = getState();
-				state.xOffset = window.pageXOffset;
-				state.yOffset = window.pageYOffset;
-				vscode.setState(state);
-			});
+			window.addEventListener("scroll", saveScrollPosition);
+			// Post early when the page may be going away. None of these is sure to run, or to
+			// reach the host in time, so the timer's delay is what bounds a lost position.
+			window.addEventListener("blur", flushScrollPosition);
+			window.addEventListener("pagehide", flushScrollPosition);
 		})();
 
 		// Drag to scroll
@@ -529,6 +562,7 @@ export function initCommon(): void {
 
 			document.body.addEventListener("mouseup", function () {
 				setPressed(false);
+				flushScrollPosition();
 			});
 
 			document.body.addEventListener("mouseenter", function (e) {

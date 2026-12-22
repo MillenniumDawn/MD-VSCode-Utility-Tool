@@ -1,4 +1,10 @@
+import { fnv1a64Hex } from './hash';
+
 export class StyleTable {
+    // With namesByContent, a one-time class is named after its rule instead of a counter. Rules built
+    // concurrently finish in any order, and a counter then renames them from one render to the next.
+    constructor(private readonly namesByContent = false) {}
+
     private readonly records: Record<string, string> = {};
     private readonly rawRecords: Record<string, string> = {};
     private id: number = 0;
@@ -38,8 +44,14 @@ export class StyleTable {
     public oneTimeStyle(name: string, callback: () => string, pseudoClass?: string): string
     public oneTimeStyle(name: string, callback: () => Promise<string>, pseudoClass?: string): Promise<string>
     public oneTimeStyle(name: string, callback: (() => string) | (() => Promise<string>), pseudoClass: string = ''): string | Promise<string> {
-        const sid = this.id++;
-        return this.style(name + '-' + sid, callback, pseudoClass);
+        if (!this.namesByContent) {
+            const sid = this.id++;
+            return this.style(name + '-' + sid, callback, pseudoClass);
+        }
+
+        const named = (css: string) => this.style(name + '-' + fnv1a64Hex(css), () => css, pseudoClass);
+        const built = callback();
+        return typeof built === 'string' ? named(built) : built.then(named);
     }
 
     public toStyleElement(nonce: string): string {
@@ -75,6 +87,13 @@ export class StyleTable {
         this.rawRecords[selector] = content;
         this.cachedCss = undefined;
     }
+}
+
+// Whether two toRawCss results hold the same rules. Their order follows which sprite finished
+// loading first, so the same page can write them in two orders.
+export function sameStyleRules(a: string, b: string): boolean {
+    const sorted = (css: string) => css.split(' }\n').sort().join(' }\n');
+    return a === b || (a.length === b.length && sorted(a) === sorted(b));
 }
 
 export function normalizeForStyle(name: string): string {
