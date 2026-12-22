@@ -61,7 +61,7 @@ type GfxMap = Record<string, SpriteType | CorneredTileSpriteType>;
 // backs the count. A map's weight is fixed when it is built, so it is computed once there.
 const gfxMapWeights = new WeakMap<GfxMap, number>();
 const gfxMapCache = new PromiseCache<GfxMap>({
-	expireWhenChange: hoiFileExpiryToken,
+	expireWhenChange: (path) => hoiFileExpiryToken(path),
 	factory: loadGfxMap,
 	life: 10 * 60 * 1000,
 	maxSize: 1024,
@@ -254,13 +254,18 @@ async function spriteCacheExpiryToken(
 	key: string,
 	spritePromise: Promise<Sprite | undefined>,
 ): Promise<string> {
-	const [gfxFilePath = ""] = key.split("?");
+	const [gfxFilePath = "", name = ""] = key.split("?");
+	// Read before the sprite settles, so an edit made while it loads still moves the token. The
+	// texture's own token moves when it is edited, when the .dds standing in for it is, and when a
+	// missing texture appears.
 	const gfxToken = await hoiFileExpiryToken(gfxFilePath);
+	const texturefile = (await gfxMapCache.get(gfxFilePath))[name]?.texturefile;
+	const textureToken = texturefile === undefined ? "" : await hoiFileExpiryToken(texturefile);
 	const sprite = await spritePromise;
 	if (sprite) {
-		return `${gfxToken}:${await expiryToken(sprite.image.path)}`;
+		return `${gfxToken}:${textureToken}:${await expiryToken(sprite.image.path).catch(() => "gone")}`;
 	}
-	return gfxToken;
+	return `${gfxToken}:${textureToken}`;
 }
 
 function getSpriteByKey(key: string): Promise<Sprite | undefined> {

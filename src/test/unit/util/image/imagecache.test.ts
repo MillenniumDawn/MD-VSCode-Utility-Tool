@@ -4,7 +4,8 @@ import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
 import * as fileloader from "../../../../util/fileloader";
-import { getImageByPath } from "../../../../util/image/imagecache";
+import * as gfxindex from "../../../../util/gfxindex";
+import { getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
 
 // Past the cache's grace period, so the next lookup checks whether the entry is stale.
@@ -24,6 +25,11 @@ describe("util/image/imagecache", () => {
 		files.set(path, { content: png(width), version: (files.get(path)?.version ?? 0) + 1 });
 	}
 
+	function writeGfx(path: string, sprite: string, texture: string): void {
+		const content = Buffer.from(`spriteTypes = { spriteType = { name = ${sprite} texturefile = "${texture}" } }`);
+		files.set(path, { content, version: (files.get(path)?.version ?? 0) + 1 });
+	}
+
 	beforeEach(() => {
 		files = new Map();
 		decoder._resetImageWorkerPathForTest();
@@ -35,6 +41,7 @@ describe("util/image/imagecache", () => {
 			return [file.content, { path } as vscode.Uri];
 		});
 		mock.method(fileloader, "hoiFileExpiryToken", async (path: string) => String(files.get(path)?.version ?? ""));
+		mock.method(gfxindex, "getGfxContainerFile", async () => "interface/test.gfx");
 		mock.method(fileloader, "expiryToken", async (uri: vscode.Uri | undefined) => String(uri && files.get(uri.path)?.version));
 	});
 
@@ -56,5 +63,23 @@ describe("util/image/imagecache", () => {
 		write("gfx/added.png", 3);
 		await pastGrace();
 		assert.strictEqual((await getImageByPath("gfx/added.png"))?.width, 3);
+	});
+
+	it("refreshes a sprite whose stand-in .dds changes, and again when its .png is added", async () => {
+		writeGfx("interface/test.gfx", "GFX_standin", "gfx/sprite.png");
+		write("gfx/sprite.dds", 1);
+		const width = async () => (await getSpriteByGfxName("GFX_standin", "interface/test.gfx"))?.image.width;
+		assert.strictEqual(await width(), 1);
+
+		// Each edit waits out the grace period first, so the cache has finished taking its token.
+		await pastGrace();
+		write("gfx/sprite.dds", 2);
+		await pastGrace();
+		assert.strictEqual(await width(), 2);
+
+		await pastGrace();
+		write("gfx/sprite.png", 3);
+		await pastGrace();
+		assert.strictEqual(await width(), 3);
 	});
 });
