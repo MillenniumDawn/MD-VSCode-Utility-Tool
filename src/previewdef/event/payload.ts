@@ -41,7 +41,9 @@ export interface EventGraphEventNode extends GraphNodeBase {
 	loop: boolean;
 	meanTimeToHappenBase: number;
 	trigger: ConditionComplexExpr;
-	picture?: { styleKey: string; width: number };
+	// The image itself is not sent: the page asks for it by `key` on first hover. The key is the
+	// picture's name and its texture's version, so a changed file is asked for again.
+	picture?: { key: string; width: number; height: number };
 	// The event's `immediate` block, as an index into EventGraphPayload.effectBlocks. Absent when
 	// the event has no immediate effects.
 	effectsRef?: number;

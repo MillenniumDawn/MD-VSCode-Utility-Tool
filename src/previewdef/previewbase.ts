@@ -246,6 +246,8 @@ export abstract class PreviewBase {
                         void this.onPreviewOptionSet(msg.key, msg.value);
                     }
                     break;
+                default:
+                    this.onPageMessage(msg);
             }
         }));
 
@@ -280,6 +282,11 @@ export abstract class PreviewBase {
         return waitForRenderAck(ack, timeoutMs).finally(() => {
             this.browserSmokeWaiter = undefined;
         });
+    }
+
+    /** A message only this preview's own page sends. The shared ones are handled above. */
+    protected onPageMessage(_msg: Record<string, unknown>): void {
+        // Nothing by default.
     }
 
     /**

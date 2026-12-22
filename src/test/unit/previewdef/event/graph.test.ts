@@ -2,7 +2,6 @@ import * as assert from "assert";
 import flatten from "lodash/flatten";
 import { conditionToString } from "../../../../hoiformat/condition";
 import { arrayToMap } from "../../../../util/common";
-import { StyleTable } from "../../../../util/styletable";
 import { handOver } from "../../host";
 import { eventsToGraph, buildEventGraphPayload } from "../../../../previewdef/event/graph";
 import { getEvents } from "../../../../previewdef/event/schema";
@@ -42,7 +41,7 @@ function eventPayload(source: string): Promise<EventGraphPayload> {
 		mainNamespaces: ["test"],
 		gfxFiles: [],
 		localizationDict: {},
-	}, new StyleTable());
+	});
 }
 
 describe("previewdef/event/graph payload", () => {
