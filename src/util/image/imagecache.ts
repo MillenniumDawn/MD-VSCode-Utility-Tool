@@ -32,7 +32,7 @@ export { Sprite, Image };
 // would not bound their RAM; the gfx map cache keeps one.)
 const imageCacheMaxBytes = 128 * 1024 * 1024;
 const imageCache = new PromiseCache<Image | undefined>({
-	expireWhenChange: hoiFileExpiryToken,
+	expireWhenChange: imageCacheExpiryToken,
 	factory: getImage,
 	life: 10 * 60 * 1000,
 	maxBytes: imageCacheMaxBytes,
@@ -234,6 +234,20 @@ export async function getSpriteByGfxName(
 	} else {
 		return await spriteCache.get(gfxFilePath + "?" + name);
 	}
+}
+
+// The file that was read can be a .dds standing in for a missing .png or .tga, so the token covers it
+// as well as the requested path, which still moves when that .png or .tga is added.
+async function imageCacheExpiryToken(
+	relativePath: string,
+	imagePromise: Promise<Image | undefined>,
+): Promise<string> {
+	const requestedToken = await hoiFileExpiryToken(relativePath);
+	const image = await imagePromise;
+	if (image) {
+		return `${requestedToken}:${await expiryToken(image.path).catch(() => "gone")}`;
+	}
+	return requestedToken;
 }
 
 async function spriteCacheExpiryToken(
