@@ -482,6 +482,11 @@ export function getHoiOpenedFileOriginalUri(path: vscode.Uri): vscode.Uri {
 	return path.with({ fragment: "" });
 }
 
+/** Whether a read that answered from `path` took editor text that is not on disk. Ask at once, before the buffer moves on. */
+export function isUnsavedRead(path: vscode.Uri): boolean {
+	return isHoiFileOpened(path) && getDocumentByUri(getHoiOpenedFileOriginalUri(path))?.isDirty === true;
+}
+
 function isHoiFileFromDlc(path: vscode.Uri): boolean {
 	return path.fragment !== "" && path.path.endsWith(".zip");
 }

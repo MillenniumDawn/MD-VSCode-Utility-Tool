@@ -786,22 +786,22 @@ describe("previewdef/worldmap/loader provincemap", () => {
 
 			const zone = (x: number, y: number) => ({ x, y, w: 1, h: 1 });
 			const colorToProvince: Record<number, any> = {
-				0x000000: { color: 0x000000, boundingBox: zone(0, 0), centerOfMass: { x: 0, y: 0 }, mass: 1, coverZones: [zone(0, 0)], edges: [] },
+				0x000000: { color: 0x000000, boundingBox: zone(0, 0), centerOfMass: { x: 0, y: 0 }, mass: 1, coverZones: [0, 0, 1, 1], edges: [] },
 				0x0000ff: {
 					color: 0x0000ff,
 					boundingBox: zone(1, 0),
 					centerOfMass: { x: 1, y: 0 },
 					mass: 1,
-					coverZones: [zone(1, 0)],
+					coverZones: [1, 0, 1, 1],
 					edges: [
 						{ toColor: 0x00ff00, path: [[{ x: 1, y: 0 }, { x: 2, y: 0 }]] },
 						{ toColor: 0x999999, path: [[{ x: 1, y: 1 }, { x: 2, y: 1 }]] },
 					],
 				},
-				0x00ff00: { color: 0x00ff00, boundingBox: zone(2, 0), centerOfMass: { x: 2, y: 0 }, mass: 1, coverZones: [zone(2, 0)], edges: [] },
-				0xff0000: { color: 0xff0000, boundingBox: zone(0, 1), centerOfMass: { x: 0, y: 1 }, mass: 1, coverZones: [zone(0, 1)], edges: [] },
-				0x123456: { color: 0x123456, boundingBox: zone(5, 5), centerOfMass: { x: 5, y: 5 }, mass: 1, coverZones: [zone(5, 5)], edges: [] },
-				0x777777: { color: 0x777777, boundingBox: zone(7, 7), centerOfMass: { x: 7, y: 7 }, mass: 1, coverZones: [zone(7, 7)], edges: [] },
+				0x00ff00: { color: 0x00ff00, boundingBox: zone(2, 0), centerOfMass: { x: 2, y: 0 }, mass: 1, coverZones: [2, 0, 1, 1], edges: [] },
+				0xff0000: { color: 0xff0000, boundingBox: zone(0, 1), centerOfMass: { x: 0, y: 1 }, mass: 1, coverZones: [0, 1, 1, 1], edges: [] },
+				0x123456: { color: 0x123456, boundingBox: zone(5, 5), centerOfMass: { x: 5, y: 5 }, mass: 1, coverZones: [5, 5, 1, 1], edges: [] },
+				0x777777: { color: 0x777777, boundingBox: zone(7, 7), centerOfMass: { x: 7, y: 7 }, mass: 1, coverZones: [7, 7, 1, 1], edges: [] },
 				0x654321: { color: 0x654321, boundingBox: zone(6, 6), centerOfMass: { x: 6, y: 6 }, mass: 1, coverZones: [], edges: [] },
 			};
 

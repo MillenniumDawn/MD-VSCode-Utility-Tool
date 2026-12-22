@@ -131,8 +131,8 @@ export class FocusIconCatalog {
 				await this.reloadCatalog();
 				break;
 			case "requestImages":
-				if (isStringArray(msg.names)) {
-					await this.sendImages(msg.names.slice(0, maxImagesPerRequest));
+				if (typeof msg.id === "string" && isStringArray(msg.names)) {
+					await this.sendImages(msg.id, msg.names.slice(0, maxImagesPerRequest));
 				}
 				break;
 			case "copyName":
@@ -219,7 +219,8 @@ export class FocusIconCatalog {
 		}
 	}
 
-	private async sendImages(names: string[]): Promise<void> {
+	/** Every request is answered under its id, because the page counts the ones still out. */
+	private async sendImages(id: string, names: string[]): Promise<void> {
 		const images: Record<string, string | null> = {};
 		const byName = this.byName;
 		await Promise.all(names.map(async name => {
@@ -234,11 +235,8 @@ export class FocusIconCatalog {
 				images[name] = null;
 			}
 		}));
-		// The page has newer icons by now and asks for their pictures itself.
-		if (this.byName !== byName) {
-			return;
-		}
-		await this.post({ type: "images", images });
+		// After a reload the page has newer icons and asks for their pictures itself.
+		await this.post({ type: "images", id, images: this.byName === byName ? images : {} });
 	}
 
 	private async openDefinition(name: string): Promise<void> {

@@ -2,6 +2,8 @@ import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { NumberPosition } from "../common";
 import { pngToPng } from "./converter";
+import { effectiveFrameCount } from "./framecount";
+export { effectiveFrameCount };
 
 export class Image {
 	private cachedUri: string | undefined = undefined;
@@ -31,19 +33,6 @@ export class Image {
 	public get retainedBytes(): number {
 		return this.pngBuffer.length + (this.cachedUri?.length ?? 0);
 	}
-}
-
-// noofframes comes straight from the .gfx file: 0 would make the frame width Infinity, and more
-// frames than the texture has columns would cut zero-width frames that pngjs refuses to blit.
-export function effectiveFrameCount(
-	noOfFrames: number,
-	imageWidth: number,
-): number {
-	const frames = Math.floor(noOfFrames);
-	if (!Number.isFinite(frames) || frames < 1) {
-		return 1;
-	}
-	return Math.min(frames, Math.max(1, Math.floor(imageWidth)));
 }
 
 export class Sprite {

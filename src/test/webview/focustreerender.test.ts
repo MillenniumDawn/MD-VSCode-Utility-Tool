@@ -389,9 +389,11 @@ describe('webview/focustree rendering toolbar toggles', () => {
         previousBody = [...document.body.childNodes];
         previousTrees = (window as any).focusTrees;
         (window as any).focusTrees = [updateBody('first_focus').data.focusTrees[0]];
+        resetWebviewState();
         document.body.innerHTML = `
             <div class="toolbar-outer"><div class="toolbar">
                 <input id="focus-searchbox" type="text"/>
+                <input id="show-name-bars" type="checkbox"/>
                 ${iconButtonHtml('showWarnings', feLocalize, { domId: 'show-warnings', on: false })}
                 ${iconButtonHtml('warningMarkers', feLocalize, { domId: 'toggle-warning-markers', on: true })}
             </div></div>
@@ -414,6 +416,33 @@ describe('webview/focustree rendering toolbar toggles', () => {
     function icon(button: HTMLElement): string | undefined {
         return Array.from(button.querySelector('i')?.classList ?? []).find(c => c.startsWith('codicon-'));
     }
+
+    it('shows the name bars by default and marks the tree while they are off', async () => {
+        const checkbox = document.getElementById('show-name-bars') as HTMLInputElement;
+        const placeholder = document.getElementById('focustreeplaceholder')!;
+        const bar = () => placeholder.querySelector<HTMLElement>('.focus-titlebar-layer')!.style.display;
+        const message = updateBody('first_focus');
+        message.data.renderedFocus = { first_focus: '<div class="focus-titlebar-layer" data-has-titlebar="true"></div>' };
+        window.dispatchEvent(new (window as any).MessageEvent('message', { data: message }));
+        for (let i = 0; i < 100 && !placeholder.querySelector('.focus-titlebar-layer'); i++) {
+            await settled();
+        }
+        const toggle = (checked: boolean) => {
+            checkbox.checked = checked;
+            checkbox.dispatchEvent(new (window as any).Event('change'));
+        };
+        assert.strictEqual(checkbox.checked, true);
+        assert.strictEqual(bar(), 'block');
+        assert.ok(!placeholder.classList.contains('no-name-bars'));
+
+        toggle(false);
+        assert.strictEqual(bar(), 'none');
+        assert.ok(placeholder.classList.contains('no-name-bars'));
+
+        toggle(true);
+        assert.strictEqual(bar(), 'block');
+        assert.ok(!placeholder.classList.contains('no-name-bars'));
+    });
 
     it('marks the warning list button pressed while the list is open', () => {
         const button = document.getElementById('show-warnings')!;
