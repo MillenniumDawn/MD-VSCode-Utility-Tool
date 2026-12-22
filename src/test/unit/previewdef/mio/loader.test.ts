@@ -5,6 +5,7 @@ import * as os from "os";
 import * as path from "path";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
+import * as hoiparser from "../../../../hoiformat/hoiparser";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { MioLoader } from "../../../../previewdef/mio/loader";
 import { Logger } from "../../../../util/logger";
@@ -49,17 +50,80 @@ describe("previewdef/mio/loader organization includes", () => {
 		await fs.rm(root, { recursive: true, force: true });
 	});
 
-	it("loads two independent organization files without manufacturing cycles", async () => {
+	// The files parsed from now on, named the way the loader names them in a syntax error.
+	function watchParses(): () => string[] {
+		const parse = mock.method(hoiparser, "parseHoi4File");
+		return () => parse.mock.calls.map(call => String(call.arguments[1]).replace(/^In file |:\n$/g, "")).sort();
+	}
+
+	const organizationDependencies = (dependencies: string[]) => dependencies.filter(d => d.startsWith(folder)).sort();
+
+	it("parses and reports no other organization file when nothing uses include", async () => {
 		await write(`${folder}/A.txt`, "a = { trait = { token = a_trait } }");
 		await write(`${folder}/B.txt`, "b = { trait = { token = b_trait } }");
-		await write(`${folder}/notes.md`, "not hoi4 syntax");
+		const parsed = watchParses();
 		const { result, dependencies } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
 		assert.deepStrictEqual(result.mios.map(mio => mio.id), ["a"]);
 		assert.deepStrictEqual(Object.keys(result.mios[0]!.traits), ["a_trait"]);
+		assert.deepStrictEqual(parsed(), [`${folder}/A.txt`]);
+		assert.deepStrictEqual(organizationDependencies(dependencies), [`${folder}/A.txt`]);
 		assert.deepStrictEqual(errors, []);
-		assert.ok(dependencies.includes(`${folder}/*`));
-		assert.ok(dependencies.includes(`${folder}/B.txt`));
-		assert.ok(!dependencies.includes(`${folder}/notes.md`));
+	});
+
+	it("parses only the files that name an include target", async () => {
+		await write(`${folder}/A.txt`, "a = { include = b }");
+		await write(`${folder}/B.txt`, "# b is defined further on\nother = { }");
+		await write(`${folder}/C.txt`, "b = { trait = { token = found } }");
+		await write(`${folder}/D.txt`, "unrelated = { }");
+		await write(`${folder}/notes.md`, "b is not hoi4 syntax");
+		const parsed = watchParses();
+		const { result, dependencies } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+		assert.deepStrictEqual(Object.keys(result.mios[0]!.traits), ["found"]);
+		assert.deepStrictEqual(parsed(), [`${folder}/A.txt`, `${folder}/B.txt`, `${folder}/C.txt`]);
+		assert.deepStrictEqual(organizationDependencies(dependencies), [`${folder}/*`, `${folder}/A.txt`, `${folder}/B.txt`, `${folder}/C.txt`]);
+		assert.deepStrictEqual(errors, []);
+	});
+
+	it("takes a duplicated id from the generic file, then the first other file, then its own", async () => {
+		await write(`${folder}/A.txt`, "own = { trait = { token = from_a } } x = { include = own }");
+		await write(`${folder}/B.txt`, "shared = { trait = { token = from_b } }");
+		await write(`${folder}/C.txt`, "shared = { trait = { token = from_c } } own = { trait = { token = from_c } }");
+		await write(`${folder}/D.txt`, "y = { include = shared } z = { include = generic_dup }");
+		await write(`${folder}/E.txt`, "generic_dup = { trait = { token = from_e } }");
+		await write(`${folder}/00_generic_organization.txt`, "generic_dup = { trait = { token = from_generic } }");
+		const traitsOf = async (file: string, id: string) => {
+			const { result } = await new MioLoader(`${folder}/${file}`).load(new LoaderSession(false));
+			return Object.keys(result.mios.find(mio => mio.id === id)!.traits);
+		};
+		assert.deepStrictEqual(await traitsOf("A.txt", "x"), ["from_c"]);
+		assert.deepStrictEqual(await traitsOf("D.txt", "y"), ["from_b"]);
+		assert.deepStrictEqual(await traitsOf("D.txt", "z"), ["from_generic"]);
+		assert.deepStrictEqual(errors, []);
+	});
+
+	it("picks up a missing include target once another file defines it", async () => {
+		await write(`${folder}/A.txt`, "a = { include = b }");
+		const loader = new MioLoader(`${folder}/A.txt`);
+		const missing = await loader.load(new LoaderSession(false));
+		assert.deepStrictEqual(Object.keys(missing.result.mios[0]!.traits), []);
+		assert.ok(missing.dependencies.includes(`${folder}/*`));
+		await write(`${folder}/B.txt`, "b = { trait = { token = added } }");
+		const added = await loader.load(new LoaderSession(true));
+		assert.deepStrictEqual(Object.keys(added.result.mios[0]!.traits), ["added"]);
+		assert.deepStrictEqual(errors, []);
+	});
+
+	it("starts looking in other files when the open document gains an include", async () => {
+		let text = "a = { }";
+		const loader = new MioLoader(`${folder}/A.txt`, async () => text);
+		await write(`${folder}/B.txt`, "b = { trait = { token = inherited } }");
+		const before = await loader.load(new LoaderSession(false));
+		assert.ok(!before.dependencies.includes(`${folder}/*`));
+		text = "a = { include = b }";
+		const after = await loader.load(new LoaderSession(false));
+		assert.deepStrictEqual(Object.keys(after.result.mios[0]!.traits), ["inherited"]);
+		assert.ok(after.dependencies.includes(`${folder}/*`));
+		assert.deepStrictEqual(errors, []);
 	});
 
 	it("resolves cross-file chains and same-file forward includes with source navigation and GFX", async () => {

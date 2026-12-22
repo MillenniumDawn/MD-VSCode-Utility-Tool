@@ -114,6 +114,8 @@ export interface ButtonType {
     name: string;
     orientation: Orientation;
     position: Position;
+    // Only a tiled sprite is stretched to it.
+    size: Size;
     spritetype: string;
     quadtexturesprite: string;
     frame: number;
@@ -200,6 +202,7 @@ const buttonTypeSchema: SchemaDef<ButtonType> = {
     spritetype: "string",
     quadtexturesprite: "string",
     position: positionSchema,
+    size: sizeSchema,
     orientation: "stringignorecase",
     frame: "number",
     text: "string",

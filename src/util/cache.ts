@@ -9,8 +9,8 @@ export interface CacheOptions<V> {
 	maxBytes?: number;
 	/**
 	 * Weight of a value, used together with `maxBytes`. Defaults to 0 (count-only eviction) when
-	 * omitted. Re-evaluated on every access to the entry and on every limit check, so it may read
-	 * fields the value populates lazily after it was cached.
+	 * omitted. It may read fields the value populates lazily after it was cached: it is re-evaluated
+	 * on every access to the entry, and for all entries once per `entries / 8` misses.
 	 */
 	weigher?(value: V): number;
 }
@@ -26,13 +26,8 @@ interface CacheEntry<V> {
 	value: V;
 	expiryToken: unknown;
 	lastAccess: number;
-	// Monotonic access sequence used for LRU eviction ordering. lastAccess (a Date.now() timestamp)
-	// can't order accesses that fall within the same millisecond, so eviction would drop the wrong
-	// entry under rapid access; a strictly increasing counter gives true least-recently-used order.
-	accessSeq: number;
-	// Last computed weight, and the function that recomputes it. A value can grow after it was
-	// cached (an image memoizes its data URI, a sprite its split frames), so the weight is refreshed
-	// on access and at every limit check rather than fixed at insertion.
+	// Last computed weight, which is what the running total holds, and the function that recomputes
+	// it. A value can grow after it was cached (an image memoizes its data URI, a sprite its frames).
 	weight: number;
 	weigh?: () => number;
 }
@@ -86,30 +81,62 @@ function rescheduleSweeper(): void {
 	}
 }
 
-export class Cache<V> {
-	protected _cache: Record<string, CacheEntry<V>> = {};
-	// Kept alongside the record so a count-only limit check does not have to materialise every
-	// key on every miss. Every write to _cache goes through setEntry/deleteEntry to keep it right.
-	private _size = 0;
-	private readonly _sweepEntry: SweepEntry | null;
-	private _accessCounter = 0;
+// Every entry is re-weighed once per (entry count / this) misses: about this many weigher calls per
+// miss, and growth of an entry nobody accesses is counted within (entry count / this) misses.
+const reweighAllDivisor = 8;
 
-	protected nextAccessSeq(): number {
-		return ++this._accessCounter;
-	}
+export class Cache<V> {
+	// Iterates from the least to the most recently used entry.
+	protected _cache = new Map<string, CacheEntry<V>>();
+	// Sum of the entries' weights. Entries and weights change only through setEntry, deleteEntry,
+	// setWeight, weighAll and clear, which keep it right.
+	private _totalWeight = 0;
+	private _missesSinceWeighAll = 0;
+	private readonly _sweepEntry: SweepEntry | null;
 
 	protected setEntry(key: string, entry: CacheEntry<V>): void {
-		if (this._cache[key] === undefined) {
-			this._size++;
-		}
-		this._cache[key] = entry;
+		// Deleted first: Map.set on a present key would keep its old place in the order.
+		this.deleteEntry(key);
+		this._cache.set(key, entry);
+		this._totalWeight += entry.weight;
+		this._missesSinceWeighAll++;
 	}
 
 	private deleteEntry(key: string): void {
-		if (this._cache[key] !== undefined) {
-			delete this._cache[key];
-			this._size--;
+		const entry = this._cache.get(key);
+		if (entry) {
+			this._cache.delete(key);
+			this._totalWeight -= entry.weight;
 		}
+	}
+
+	// For an entry that is in the cache.
+	protected setWeight(entry: CacheEntry<V>, weight: number): void {
+		this._totalWeight += weight - entry.weight;
+		entry.weight = weight;
+	}
+
+	private weighAll(): void {
+		let total = 0;
+		for (const entry of this._cache.values()) {
+			if (entry.weigh) {
+				entry.weight = entry.weigh();
+			}
+			total += entry.weight;
+		}
+		this._totalWeight = total;
+		this._missesSinceWeighAll = 0;
+	}
+
+	// Marks an entry as just used. It may have been removed or replaced while the caller awaited its
+	// expiry token, and then it must not come back.
+	protected touch(key: string, entry: CacheEntry<V>): void {
+		if (this._cache.get(key) !== entry) {
+			return;
+		}
+		this._cache.delete(key);
+		this._cache.set(key, entry);
+		this.reweigh(entry);
 	}
 
 	constructor(protected readonly options: CacheOptions<V>) {
@@ -132,7 +159,7 @@ export class Cache<V> {
 	}
 
 	public get(key: string = ""): V {
-		const cacheEntry = this._cache[key];
+		const cacheEntry = this._cache.get(key);
 		const now = Date.now();
 		let expireToken: unknown = undefined;
 		if (
@@ -144,8 +171,7 @@ export class Cache<V> {
 				)) === cacheEntry.expiryToken)
 		) {
 			cacheEntry.lastAccess = now;
-			cacheEntry.accessSeq = this.nextAccessSeq();
-			this.reweigh(cacheEntry);
+			this.touch(key, cacheEntry);
 			return cacheEntry.value;
 		}
 
@@ -154,7 +180,6 @@ export class Cache<V> {
 		const weigh = weigher ? () => weigher(value) ?? 0 : undefined;
 		const newEntry: CacheEntry<V> = {
 			lastAccess: now,
-			accessSeq: this.nextAccessSeq(),
 			expiryToken: expireToken ?? this.options.expireWhenChange!(key, value),
 			value,
 			weight: weigh ? weigh() : 0,
@@ -171,8 +196,9 @@ export class Cache<V> {
 	}
 
 	public clear(): void {
-		this._cache = {};
-		this._size = 0;
+		this._cache.clear();
+		this._totalWeight = 0;
+		this._missesSinceWeighAll = 0;
 	}
 
 	public dispose(): void {
@@ -184,7 +210,7 @@ export class Cache<V> {
 
 	private tryClean(): void {
 		const now = Date.now();
-		for (const [key, entry] of Object.entries(this._cache)) {
+		for (const [key, entry] of this._cache) {
 			if (entry.lastAccess + this.options.life < now) {
 				this.deleteEntry(key);
 			}
@@ -193,13 +219,13 @@ export class Cache<V> {
 
 	// Refreshes the weight of an entry that was just accessed; when it changed, the totals are
 	// re-checked so a value that grew since it was cached is accounted for from this access on.
-	protected reweigh(entry: CacheEntry<V>): void {
+	private reweigh(entry: CacheEntry<V>): void {
 		if (this.options.maxBytes === undefined || !entry.weigh) {
 			return;
 		}
 		const weight = entry.weigh();
 		if (weight !== entry.weight) {
-			entry.weight = weight;
+			this.setWeight(entry, weight);
 			this.enforceLimits();
 		}
 	}
@@ -209,51 +235,26 @@ export class Cache<V> {
 		if (maxSize === undefined && maxBytes === undefined) {
 			return;
 		}
-		// Only a byte limit needs every entry re-weighed; a count limit that is not exceeded is
-		// answered from the running size.
-		if (maxBytes === undefined && this._size <= maxSize!) {
-			return;
-		}
-
-		const keys = Object.keys(this._cache);
-		let count = keys.length;
-		let totalBytes = 0;
-		if (maxBytes !== undefined) {
-			for (const k of keys) {
-				const entry = this._cache[k];
-				if (!entry) {
-					continue;
-				}
-				if (entry.weigh) {
-					entry.weight = entry.weigh();
-				}
-				totalBytes += entry.weight;
-			}
+		if (
+			maxBytes !== undefined &&
+			this._missesSinceWeighAll * reweighAllDivisor >= this._cache.size
+		) {
+			this.weighAll();
 		}
 
 		const over = () =>
-			(maxSize !== undefined && count > maxSize) ||
-			(maxBytes !== undefined && totalBytes > maxBytes);
+			(maxSize !== undefined && this._cache.size > maxSize) ||
+			(maxBytes !== undefined && this._totalWeight > maxBytes);
 		if (!over()) {
 			return;
 		}
 
 		// Evict least recently accessed entries until back under both limits.
-		keys.sort(
-			(a, b) =>
-				(this._cache[a]?.accessSeq ?? 0) - (this._cache[b]?.accessSeq ?? 0),
-		);
-		for (const key of keys) {
+		for (const key of this._cache.keys()) {
+			this.deleteEntry(key);
 			if (!over()) {
 				break;
 			}
-			const entry = this._cache[key];
-			if (!entry) {
-				continue;
-			}
-			totalBytes -= entry.weight;
-			this.deleteEntry(key);
-			count--;
 		}
 	}
 }
@@ -268,13 +269,13 @@ export class PromiseCache<V> extends Cache<Promise<V>> {
 			factory: (key) => {
 				const wrapped: Promise<V> = options.factory(key).then(
 					(value) => {
-						if ((value === null || value === undefined) && this._cache[key]?.value === wrapped) {
+						if ((value === null || value === undefined) && this._cache.get(key)?.value === wrapped) {
 							this.remove(key);
 						}
 						return value;
 					},
 					(error) => {
-						if (this._cache[key]?.value === wrapped) {
+						if (this._cache.get(key)?.value === wrapped) {
 							this.remove(key);
 						}
 						return Promise.reject<V>(error);
@@ -287,7 +288,7 @@ export class PromiseCache<V> extends Cache<Promise<V>> {
 	}
 
 	public override async get(key: string = ""): Promise<V> {
-		const cacheEntry = this._cache[key];
+		const cacheEntry = this._cache.get(key);
 		const now = Date.now();
 		let expireToken: unknown = undefined;
 		if (
@@ -298,15 +299,13 @@ export class PromiseCache<V> extends Cache<Promise<V>> {
 				))) === (await cacheEntry.expiryToken))
 		) {
 			cacheEntry.lastAccess = now;
-			cacheEntry.accessSeq = this.nextAccessSeq();
-			this.reweigh(cacheEntry);
+			this.touch(key, cacheEntry);
 			return await cacheEntry.value;
 		}
 
 		const value = this.options.factory(key);
 		const newEntry: CacheEntry<Promise<V>> = {
 			lastAccess: now,
-			accessSeq: this.nextAccessSeq(),
 			expiryToken:
 				expireToken ??
 				Promise.resolve(this.options.expireWhenChange!(key, value)),
@@ -321,9 +320,9 @@ export class PromiseCache<V> extends Cache<Promise<V>> {
 		if (weigher && this.options.maxBytes !== undefined) {
 			value.then(
 				(v) => {
-					if (this._cache[key] === newEntry && v !== null && v !== undefined) {
+					if (this._cache.get(key) === newEntry && v !== null && v !== undefined) {
 						newEntry.weigh = () => weigher(v) ?? 0;
-						newEntry.weight = newEntry.weigh();
+						this.setWeight(newEntry, newEntry.weigh());
 						this.enforceLimits();
 					}
 				},

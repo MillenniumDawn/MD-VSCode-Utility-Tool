@@ -721,7 +721,7 @@ function renderShortcutOverlay(styleTable: StyleTable, toggle: string): string {
         left: 12px;
         bottom: 12px;
         z-index: var(--ev-layer-toolbar, 3);
-        flex-direction: column-reverse;
+        flex-direction: column;
         align-items: flex-start;
         user-select: none;
     `);
@@ -767,6 +767,7 @@ function shortcutIconCss(image: Image | undefined, scale: number): string {
     return image ? `
             width: ${image.width * scale}px;
             height: ${image.height * scale}px;
+            background-color: transparent;
             background-image: url(${image.uri});
             background-size: ${image.width * scale}px ${image.height * scale}px;
         ` : `
@@ -841,6 +842,7 @@ async function renderShortcut(
             justify-content: center;
             text-align: center;
             overflow: hidden;
+            overflow-wrap: anywhere;
             color: white;
             text-shadow: 0 0 3px black, 0px 0px 5px black;
             pointer-events: none;

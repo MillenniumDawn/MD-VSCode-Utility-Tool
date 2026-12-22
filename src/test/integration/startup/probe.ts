@@ -10,11 +10,14 @@ let previewStart: number | undefined;
 let finish: () => void;
 const iconsPosted = new Promise<void>(resolve => { finish = resolve; });
 
+const spawned: Worker[] = [];
+
 // The pool has at most one outstanding job per worker. Times overlap across workers.
 export class Worker extends NodeWorker {
 	private sent = 0;
 	constructor(...args: ConstructorParameters<typeof NodeWorker>) {
 		super(...args);
+		spawned.push(this);
 		this.on("message", (response: { error?: unknown }) => {
 			images.jobs++;
 			images.workerRoundTripMs += performance.now() - this.sent;
@@ -65,8 +68,17 @@ export const api = Object.create(vscode, {
 });
 
 function memory() {
-	const { rss, heapUsed, external } = process.memoryUsage();
-	return { rss, heapUsed, external };
+	const { rss, heapTotal, heapUsed, external } = process.memoryUsage();
+	return { rss, heapTotal, heapUsed, external };
+}
+
+// A thread that has exited has no id. Heap statistics need Node 24, so an older editor reports only
+// the count. RSS is for the whole process and cannot be split by thread.
+async function workerMemory() {
+	const live = spawned.filter(worker => worker.threadId !== -1);
+	const heaps = await Promise.all(live.map(worker =>
+		typeof worker.getHeapStatistics === "function" ? worker.getHeapStatistics() : undefined));
+	return { live: live.length, heaps };
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -102,7 +114,8 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!ready || iconStylesMs === undefined || images.jobs === 0 || images.failed) {
 				throw new Error(`Expected a ready focus tree, icon styles and successful worker decodes: ${JSON.stringify({ ready, iconStylesMs, images })}`);
 			}
-			return { activation, idle, preview: { ready, iconStylesMs, maxGapMs, ...memory() }, indexes, images };
+			const preview = { ready, iconStylesMs, maxGapMs, ...memory() };
+			return { activation, idle, preview: { ...preview, workers: await workerMemory() }, indexes, images };
 		} finally {
 			clearInterval(heartbeat);
 		}

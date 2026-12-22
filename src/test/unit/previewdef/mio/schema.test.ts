@@ -22,7 +22,7 @@ describe('previewdef/mio/schema tree_header_text', () => {
                 }
             }
         `;
-        const mios = getMiosFromFile(parseHoi4File(input), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(input), 'test.txt');
         assert.strictEqual(mios.length, 1);
         assert.deepStrictEqual(mios[0].textHeaders, [
             { text: 'test_org_first_header', x: 2 },
@@ -40,7 +40,7 @@ describe('previewdef/mio/schema tree_header_text', () => {
                 }
             }
         `;
-        const mios = getMiosFromFile(parseHoi4File(input), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(input), 'test.txt');
         assert.strictEqual(mios.length, 1);
         assert.deepStrictEqual(mios[0].textHeaders, []);
     });
@@ -57,7 +57,7 @@ describe('previewdef/mio/schema tree_header_text', () => {
                 }
             }
         `;
-        const mios = getMiosFromFile(parseHoi4File(input), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(input), 'test.txt');
         assert.deepStrictEqual(mios[0].textHeaders, [
             { text: 'test_org_header_no_x', x: 0 },
         ]);
@@ -86,7 +86,7 @@ describe('previewdef/mio/schema trait tokens', () => {
             }
         `;
         const before = Object.getOwnPropertyNames(Object);
-        const mios = getMiosFromFile(parseHoi4File(input), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(input), 'test.txt');
         assert.deepStrictEqual(Object.keys(mios[0].traits).sort(), ['__proto__', 'constructor']);
         assert.strictEqual(mios[0].traits['__proto__'].x, 1);
         assert.strictEqual(mios[0].traits['constructor'].x, 3);
@@ -142,7 +142,7 @@ describe('previewdef/mio/schema prerequisites', () => {
                     trait = { token = c position = { x = 0 y = 1 } ${trait} }
                 }
             `;
-            const traits = getMiosFromFile(parseHoi4File(input), [], 'test.txt')[0].traits;
+            const traits = getMiosFromFile(parseHoi4File(input), 'test.txt')[0].traits;
             for (const key of Object.keys(expect) as Array<keyof MioTrait>) {
                 assert.deepStrictEqual(traits['c'][key], expect[key], `${form}: ${key}`);
             }
@@ -172,7 +172,7 @@ describe('previewdef/mio/schema include', () => {
     `;
 
     function load(rest: string): Record<string, Mio> {
-        const mios = getMiosFromFile(parseHoi4File(base + rest), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(base + rest), 'test.txt');
         return Object.fromEntries(mios.map(mio => [mio.id, mio]));
     }
 
@@ -226,19 +226,20 @@ describe('previewdef/mio/schema include', () => {
         assert.strictEqual(kept.sourceMioId, 'base_org');
     });
 
-    it('resolves an include from another file through the dependent MIOs', () => {
-        const dependent = getMiosFromFile(parseHoi4File(base), [], 'base.txt');
+    it('resolves an include from another file without changing that file', () => {
+        const node = parseHoi4File(base);
         const mios = getMiosFromFile(parseHoi4File(`
             derived_org = {
                 include = base_org
                 remove_trait = { removed }
             }
-        `), dependent, 'derived.txt');
+        `), 'derived.txt', { files: [{ node, filePath: 'base.txt' }], dependencies: ['base.txt'] });
 
         assert.strictEqual(mios.length, 1);
         assert.deepStrictEqual(Object.keys(mios[0].traits).sort(), ['kept', 'removed', 'root']);
+        assert.strictEqual(mios[0].traits['kept'].file, 'base.txt');
         assert.strictEqual(mios[0].traits['removed'].visible, false);
-        assert.notStrictEqual(dependent[0].traits['removed'].visible, false);
+        assert.notStrictEqual(getMiosFromFile(node, 'base.txt')[0].traits['removed'].visible, false);
     });
 
     it('warns about trait next to include, and add_trait without include', () => {
@@ -295,7 +296,7 @@ describe('previewdef/mio/schema delete_included_values', () => {
     `;
 
     function load(rest: string): Record<string, Mio> {
-        const mios = getMiosFromFile(parseHoi4File(base + rest), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(base + rest), 'test.txt');
         return Object.fromEntries(mios.map(mio => [mio.id, mio]));
     }
 
@@ -335,7 +336,7 @@ describe('previewdef/mio/schema delete_included_values', () => {
                     delete_included_values = { icon any_parent mutually_exclusive visible special_trait_background unused }
                 }
             }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const baseTrait = mios.find(mio => mio.id === 'base_org')!.traits['example'];
         const trait = mios.find(mio => mio.id === 'derived_org')!.traits['example'];
         assert.strictEqual(trait.icon, undefined);
@@ -462,7 +463,7 @@ describe('previewdef/mio/schema bonus overrides', () => {
     `;
 
     function load(rest: string): Record<string, Mio> {
-        const mios = getMiosFromFile(parseHoi4File(base + rest), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(base + rest), 'test.txt');
         return Object.fromEntries(mios.map(mio => [mio.id, mio]));
     }
 
@@ -549,7 +550,7 @@ describe('previewdef/mio/schema bonus overrides', () => {
 
 describe('previewdef/mio/schema link warnings', () => {
     function warningsOf(traits: string, extra = ''): { text: string, source: string, relatedSources?: string[] }[] {
-        const mios = getMiosFromFile(parseHoi4File(`test_org = { ${traits} } ${extra}`), [], 'test.txt');
+        const mios = getMiosFromFile(parseHoi4File(`test_org = { ${traits} } ${extra}`), 'test.txt');
         return mios.find(m => m.id === 'test_org')!.warnings;
     }
 
@@ -655,7 +656,7 @@ describe('previewdef/mio/schema link warnings', () => {
                 remove_trait = { b }
                 add_trait = { token = d position = { x = 3 y = 0 } mutually_exclusive = { c } }
             }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const derived = mios.find(m => m.id === 'derived_org')!;
         // b is below the moved a, but it is removed; d and c are on different rows.
         assert.deepStrictEqual(derived.warnings.map(w => w.text), [
@@ -688,7 +689,7 @@ describe('previewdef/mio/schema link warnings', () => {
                 include = base_org
                 override_trait = { token = anchor position = { x = 0 y = 0 } }
             }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const byId = Object.fromEntries(mios.map(m => [m.id, m.warnings.map(w => w.text)]));
         assert.deepStrictEqual(byId['base_org'], []);
         assert.deepStrictEqual(byId['derived_org'], [
@@ -707,7 +708,7 @@ describe('previewdef/mio/schema link warnings', () => {
                 include = base_org
                 add_trait = { token = c position = { x = 1 y = 0 } all_parents = { a } }
             }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const byId = Object.fromEntries(mios.map(m => [m.id, m.warnings.map(w => w.text)]));
         assert.deepStrictEqual(byId['base_org'], ['Parent a of trait b is not positioned above it.']);
         assert.deepStrictEqual(byId['derived_org'], ['Parent a of trait c is not positioned above it.']);
@@ -722,7 +723,7 @@ describe('previewdef/mio/schema include chains', () => {
             a_org = { include = b_org add_trait = { token = a_trait position = { x = 0 y = 0 } } }
             b_org = { include = c_org add_trait = { token = b_trait position = { x = 1 y = 0 } } }
             c_org = { trait = { token = c_trait position = { x = 2 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const byId = Object.fromEntries(mios.map(m => [m.id, m]));
         assert.deepStrictEqual(Object.keys(byId['a_org'].traits).sort(), ['a_trait', 'b_trait', 'c_trait']);
         assert.deepStrictEqual(Object.keys(byId['b_org'].traits).sort(), ['b_trait', 'c_trait']);
@@ -737,7 +738,7 @@ describe('previewdef/mio/schema include chains', () => {
             x_org = { include = y_org add_trait = { token = x_trait position = { x = 1 y = 0 } } }
             y_org = { include = z_org add_trait = { token = y_trait position = { x = 2 y = 0 } } }
             z_org = { trait = { token = z_trait position = { x = 3 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const w = mios.find(m => m.id === 'w_org')!;
         assert.deepStrictEqual(Object.keys(w.traits).sort(), ['w_trait', 'x_trait', 'y_trait', 'z_trait']);
     });
@@ -747,7 +748,7 @@ describe('previewdef/mio/schema include chains', () => {
             c_org = { trait = { token = c_trait position = { x = 2 y = 0 } } }
             b_org = { include = c_org add_trait = { token = b_trait position = { x = 1 y = 0 } } }
             a_org = { include = b_org add_trait = { token = a_trait position = { x = 0 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const a = mios.find(m => m.id === 'a_org')!;
         assert.deepStrictEqual(Object.keys(a.traits).sort(), ['a_trait', 'b_trait', 'c_trait']);
     });
@@ -765,7 +766,7 @@ describe('previewdef/mio/schema include chains', () => {
                 override_trait = { token = c_trait name = b_name }
             }
             c_org = { trait = { token = c_trait name = c_name position = { x = 2 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         const byId = Object.fromEntries(mios.map(m => [m.id, m]));
         const seenFromA = byId['a_org'].traits['c_trait'];
         assert.strictEqual(seenFromA.name, 'a_name');
@@ -790,7 +791,7 @@ describe('previewdef/mio/schema include cycles', () => {
         const mios = getMiosFromFile(parseHoi4File(`
             a_org = { include = b_org add_trait = { token = a_trait position = { x = 0 y = 0 } } }
             b_org = { include = a_org add_trait = { token = b_trait position = { x = 1 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         assert.strictEqual(mios.length, 2);
         const byId = Object.fromEntries(mios.map(m => [m.id, m]));
         for (const mio of mios) {
@@ -805,7 +806,7 @@ describe('previewdef/mio/schema include cycles', () => {
     it('warns an organization that includes itself', () => {
         const mios = getMiosFromFile(parseHoi4File(`
             a_org = { include = a_org add_trait = { token = a_trait position = { x = 0 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         assert.strictEqual(mios.length, 1);
         assert.deepStrictEqual(mios[0].warnings.map(w => w.text), [`${cycleWarning}a_org -> a_org.`]);
         assert.ok(mios[0].traits['a_trait']);
@@ -816,7 +817,7 @@ describe('previewdef/mio/schema include cycles', () => {
             a_org = { include = b_org add_trait = { token = a_trait position = { x = 0 y = 0 } } }
             b_org = { include = a_org add_trait = { token = b_trait position = { x = 1 y = 0 } } }
             w_org = { include = a_org add_trait = { token = w_trait position = { x = 2 y = 0 } } }
-        `), [], 'test.txt');
+        `), 'test.txt');
         assert.strictEqual(mios.length, 3);
         const byId = Object.fromEntries(mios.map(m => [m.id, m]));
         for (const mio of mios) {
@@ -841,7 +842,7 @@ describe('previewdef/mio/schema availability', () => {
                 override_trait = { token = overridden available = { TUR = { has_tech = stealth_corvette_hull_1 } } }
                 add_trait = { token = added available = { TUR = { owns_state = 155 } } }
             }
-        `), [], 'availability.txt');
+        `), 'availability.txt');
         const base = mios.find(m => m.id === 'base')!;
         const derived = mios.find(m => m.id === 'derived')!;
         assert.deepStrictEqual(derived.traits.inherited.available, base.traits.inherited.available);
@@ -865,7 +866,7 @@ describe('previewdef/mio/schema availability', () => {
             base = { trait = { token = t available = { always = no } } }
             cleared = { include = base override_trait = { token = t delete_included_values = { available } } }
             replaced = { include = base override_trait = { token = t delete_included_values = { available } available = { TUR = { owns_state = 155 } } } }
-        `), [], 'availability.txt');
+        `), 'availability.txt');
         const cleared = mios.find(m => m.id === 'cleared')!.traits.t;
         assert.strictEqual(cleared.available, true);
         assert.strictEqual(cleared.hasAvailable, false);

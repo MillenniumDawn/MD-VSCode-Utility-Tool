@@ -195,6 +195,73 @@ describe("util/image/imagedecoder fallback", () => {
 		assert.deepStrictEqual(syncCalls, []);
 	});
 
+	describe("on the host, after the pool is given up on", () => {
+		beforeEach(() => decoder._resetImageWorkerPathForTest());
+
+		it("decodes in order, and one failure reaches its caller without stopping the rest", async () => {
+			const settled: number[] = [];
+			const results = await Promise.allSettled(
+				[tga, unsupportedTga, tga].map((input, i) =>
+					decoder.decodeImageToPng(input, "tga").finally(() => settled.push(i))),
+			);
+			assert.deepStrictEqual(settled, [0, 1, 2]);
+			assert.deepStrictEqual(
+				results.map((r) => r.status === "fulfilled" ? r.value : r.reason instanceof UserError),
+				[decoder.decodeImageToPngSync(tga, "tga"), true, decoder.decodeImageToPngSync(tga, "tga")],
+			);
+		});
+
+		it("rejects a decode aborted while it waits, without decoding it", async () => {
+			const controller = new AbortController();
+			const first = decoder.decodeImageToPng(tga, "tga");
+			const aborted = assert.rejects(
+				decoder.decodeImageToPng(tga, "tga", controller.signal),
+				(e: unknown) => e instanceof Error && e.name === "AbortError",
+			);
+			const last = decoder.decodeImageToPng(tga, "tga");
+			controller.abort();
+			await aborted;
+			assert.deepStrictEqual((await Promise.all([first, last])).map((r) => r.width), [4, 4]);
+			assert.deepStrictEqual(syncCalls, ["tga", "tga"]);
+		});
+	});
+
+	for (const [label, givenUp] of [
+		["when the pool is already given up on", true],
+		["when a worker dies with decodes queued", false],
+	] as const) {
+		it(`lets a timer run between host decodes ${label}`, async () => {
+			const originalWorker = threads.Worker;
+			threads.Worker = ScriptedWorker as unknown as typeof threads.Worker;
+			ScriptedWorker.instances = [];
+			const events: string[] = [];
+			const counted = converters.tgaToPng;
+			converters.tgaToPng = (...args) => {
+				if (events.length === 0) {
+					setTimeout(() => events.push("timer"), 0);
+				}
+				events.push("decode");
+				// The timer must be due by the next turn, however fast this picture decodes.
+				const until = performance.now() + 3;
+				while (performance.now() < until) {
+					// spin
+				}
+				return counted(...args);
+			};
+			try {
+				if (givenUp) {
+					decoder._resetImageWorkerPathForTest();
+				}
+				const jobs = [1, 2, 3].map(() => decoder.decodeImageToPng(tga, "tga"));
+				ScriptedWorker.instances[0]?.emit("exit", 1);
+				await Promise.all(jobs);
+				assert.deepStrictEqual(events, ["decode", "timer", "decode", "decode"]);
+			} finally {
+				threads.Worker = originalWorker;
+			}
+		});
+	}
+
 	describe("with scripted workers", () => {
 		let realWorker: typeof threads.Worker;
 
