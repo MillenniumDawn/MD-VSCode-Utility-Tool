@@ -345,6 +345,8 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"miopreview.warnings.exclusivenotsamey": "Mutually exclusive traits {0} and {1} are not on the same row.",
 	"miopreview.warnings.includecircularref":
 		"Circular includes between military industrial organizations: {0}.",
+	"miopreview.warnings.includenotexist":
+		"Military industrial organization {0} includes {1}, which no organization file defines.",
 	"miopreview.warnings.numparentsneeded": "Trait {0} needs {1} parents but lists only {2}, so it can never be unlocked.",
 	"miopreview.warnings.overridetraitidnotexist":
 		"An override_trait referenced a trait that doesn't exist: {0}.",

@@ -7,6 +7,7 @@ import { getGfxContainerFiles } from "../../util/gfxindex";
 import { listFilesFromModOrHOI4, readFileFromModOrHOI4 } from "../../util/fileloader";
 import { nationalFocusViewGfxFile } from "../../util/hoi4gui/exclusivelinkimages";
 import { error as logError } from "../../util/debug";
+import { getEffectiveInstallPathUri } from "../../util/installpath";
 
 export interface MioLoaderResult {
     mios: Mio[];
@@ -129,6 +130,7 @@ export class MioLoader extends ContentLoader<MioLoaderResult> {
         const mios = getMiosFromFile(root.node, this.file, {
             files: Array.from(sources.values(), source => ({ node: source.node, filePath: source.filePath, dependencies: lookupOrder(source) })),
             dependencies: lookupOrder(root),
+            coversBaseGame: getEffectiveInstallPathUri() !== undefined,
         });
         const gfxDependencies = [
             ...[root, ...sources.values()].flatMap(source => source.explicitDependencies).filter(d => d.type === 'gfx').map(d => d.path),

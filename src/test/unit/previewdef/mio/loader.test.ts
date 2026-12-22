@@ -6,6 +6,7 @@ import * as path from "path";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as hoiparser from "../../../../hoiformat/hoiparser";
+import * as installpath from "../../../../util/installpath";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { MioLoader } from "../../../../previewdef/mio/loader";
 import { Logger } from "../../../../util/logger";
@@ -152,6 +153,30 @@ describe("previewdef/mio/loader organization includes", () => {
 			assert.deepStrictEqual(mio.warnings, []);
 		}
 		assert.deepStrictEqual(errors, []);
+	});
+
+	describe("an include that names no organization", () => {
+		const missingWarnings = (mio: { warnings: { text: string }[] }) => mio.warnings.filter(warning => warning.text.includes("which no organization file defines"));
+
+		it("is reported once the base game is searched too", async () => {
+			mock.method(installpath, "getEffectiveInstallPathUri", () => ({ path: "/game" }));
+			await write(`${folder}/A.txt`, "a = { include = typo_org } found = { include = b } loop = { include = loop }");
+			await write(`${folder}/B.txt`, "b = { trait = { token = inherited } }");
+			const { result } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+			const byId = (id: string) => result.mios.find(mio => mio.id === id)!;
+			assert.deepStrictEqual(missingWarnings(byId("a")).map(warning => warning.text), [
+				"Military industrial organization a includes typo_org, which no organization file defines.",
+			]);
+			assert.deepStrictEqual(missingWarnings(byId("found")), []);
+			assert.deepStrictEqual(missingWarnings(byId("loop")), []);
+			assert.deepStrictEqual(errors, []);
+		});
+
+		it("is not claimed missing without the base game", async () => {
+			await write(`${folder}/A.txt`, "a = { include = vanilla_org }");
+			const { result } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+			assert.deepStrictEqual(missingWarnings(result.mios[0]!), []);
+		});
 	});
 
 	it("reports real cross-file include cycles as organization warnings", async () => {
