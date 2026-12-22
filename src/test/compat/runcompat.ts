@@ -389,7 +389,8 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env,
 		log(`Wrote ${keys.length} baseline entr${keys.length === 1 ? 'y' : 'ies'} to ${options.baselineFile}`);
 		return 0;
 	}
-	return result.newProblems.length > 0 ? 1 : 0;
+	// An entry nothing triggers any more would let that problem come back unnoticed, so it fails too.
+	return result.newProblems.length > 0 || result.fixed.length > 0 ? 1 : 0;
 }
 
 if (require.main === module) {
