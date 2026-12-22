@@ -7,6 +7,7 @@ Unreleased
 - [ Previews ] Previews with thousands of pictures spend less time on bookkeeping while they load. Issue #892.
 - [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
 - [ World Map ] The map uses much less memory for province shapes, both in the editor and in the preview. Issue #933.
+- [ Focus Tree Previewer ] Every focus name now sits on a name bar as in game and wraps to fit it, clear of the mutually exclusive marker. The new Name bars toggle, on by default, replaces Custom titlebars. Issue #996.
 
   Bugfixes:
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.

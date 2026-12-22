@@ -108,8 +108,8 @@ let conditions: DivDropdown | undefined = undefined;
 let inlayConditions: DivDropdown | undefined = undefined;
 let checkedFocuses: Record<string, Checkbox> = {};
 
-function showCustomTitlebars() {
-	return getState().showCustomTitlebars ?? false;
+function showNameBars() {
+	return getState().showNameBars ?? true;
 }
 
 function showFocusOverlays() {
@@ -149,15 +149,19 @@ function setSelectedInlayWindowId(
 	setState({ selectedInlayWindowIds });
 }
 
-function applyCustomTitlebarVisibility() {
-	const visible = showCustomTitlebars();
+function applyNameBarVisibility() {
+	const visible = showNameBars();
+	let shown = false;
 	const elements = document.getElementsByClassName("focus-titlebar-layer");
 	for (let i = 0; i < elements.length; i++) {
 		const element = elements[i] as HTMLDivElement;
-		if (element.dataset.hasCustomTitlebar === "true") {
+		if (element.dataset.hasTitlebar === "true") {
 			element.style.display = visible ? "block" : "none";
+			shown = visible;
 		}
 	}
+	// The stylesheet moves the exclusive links to the icons while no bar is on screen.
+	document.getElementById("focustreeplaceholder")?.classList.toggle("no-name-bars", !shown);
 }
 
 function applyFocusOverlayVisibility() {
@@ -357,7 +361,7 @@ async function buildContent() {
 	subscribeNavigators();
 	setupCheckedFocuses(focuses, focusTree);
 	applyWarningMarkers(focusTree, focusGrixBoxItems);
-	applyCustomTitlebarVisibility();
+	applyNameBarVisibility();
 	applyFocusOverlayVisibility();
 	// The connection divs are new after every rebuild, so an active trace has to be put back on.
 	tracing?.reapply();
@@ -1058,15 +1062,15 @@ window.addEventListener("message", tryRun(async (event) => {
 window.addEventListener(
 	"load",
 	tryRun(async function () {
-		// Custom titlebars
-		const showCustomTitlebarsElement = document.getElementById(
-			"show-custom-titlebars",
+		// Name bars
+		const showNameBarsElement = document.getElementById(
+			"show-name-bars",
 		) as HTMLInputElement | null;
-		if (showCustomTitlebarsElement) {
-			showCustomTitlebarsElement.checked = showCustomTitlebars();
-			showCustomTitlebarsElement.addEventListener("change", () => {
-				setState({ showCustomTitlebars: showCustomTitlebarsElement.checked });
-				applyCustomTitlebarVisibility();
+		if (showNameBarsElement) {
+			showNameBarsElement.checked = showNameBars();
+			showNameBarsElement.addEventListener("change", () => {
+				setState({ showNameBars: showNameBarsElement.checked });
+				applyNameBarVisibility();
 			});
 		}
 		const showFocusOverlaysElement = document.getElementById(
