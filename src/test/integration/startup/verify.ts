@@ -6,6 +6,23 @@ interface Run {
 	images: { jobs: number };
 }
 
+// The editor settings a run adds to the benchmark's own, as the JSON text of an object.
+export function parseSettings(text: string | undefined): Record<string, unknown> {
+	if (text === undefined) {
+		return {};
+	}
+	let settings: unknown;
+	try {
+		settings = JSON.parse(text);
+	} catch (error) {
+		throw new Error(`The settings are not JSON: ${text}`, { cause: error });
+	}
+	if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+		throw new Error(`The settings must be a JSON object: ${text}`);
+	}
+	return settings as Record<string, unknown>;
+}
+
 // `result` is the launch's result file, which the suite writes its error into before it fails.
 export function launchFailure(phase: string, result: string | undefined, logs: string[]): string {
 	const reason = result === undefined ? undefined : (JSON.parse(result) as { error?: unknown }).error;

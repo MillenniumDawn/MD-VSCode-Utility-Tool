@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+- [ MIO Previewer ] Military industrial organization previews open with less memory, and only read other organization files when an `include` needs them. Without one, editing another organization file no longer refreshes the preview. Issue #945.
 - [ Previews ] Previews with thousands of pictures spend less time on bookkeeping while they load. Issue #892.
 
   Bugfixes:

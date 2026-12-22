@@ -49,10 +49,8 @@ const MAX_WALK_DEPTH = 32;
 const STAT_CONCURRENCY = 32;
 
 /**
- * How many sibling directories are resolved and descended at once. Every directory used to wait for
- * the whole subtree of the sibling listed before it, so a walk was one realpath and one readdir at a
- * time however wide the tree. The limit is per parent, not per walk: a tree eight wide at every level
- * can have more than eight readdirs queued, which the threadpool serialises anyway.
+ * How many directories of one depth are read, then resolved, at once. The walk takes one level at a
+ * time, so this bounds the directory calls open across the whole walk, not per parent.
  */
 const DIR_CONCURRENCY = 8;
 
