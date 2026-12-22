@@ -141,7 +141,7 @@ describe("util/nativewalk walkFilesWithMtime", function () {
 	});
 
 	it("walks sibling directories concurrently and still lists them in directory order", async function () {
-		// Wider than the per-parent concurrency, with a file directly in the root listed among the
+		// Wider than the walk's directory concurrency, with a file directly in the root listed among the
 		// directories, so both the fan-out and the interleaving are exercised.
 		const names = Array.from({ length: 12 }, (_, i) => `d${i.toString().padStart(2, "0")}`);
 		for (const name of names) {
