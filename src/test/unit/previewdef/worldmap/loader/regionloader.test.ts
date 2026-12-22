@@ -54,7 +54,7 @@ function province(id: number, x: number, y: number): Province {
 		boundingBox: zone(x, y),
 		centerOfMass: { x, y },
 		mass: 1,
-		coverZones: [zone(x, y)],
+		coverZones: [x, y, 1, 1],
 		edges: [],
 	};
 }
