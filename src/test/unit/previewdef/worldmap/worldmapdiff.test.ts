@@ -6,7 +6,7 @@ function buildProvince(id: number, pathPoints: number): any {
     return {
         id,
         color: id * 7,
-        coverZones: [{ x: id, y: id + 1, width: 10, height: 10 }],
+        coverZones: [id, id + 1, 10, 10],
         edges: [
             {
                 to: id + 1,

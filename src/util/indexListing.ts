@@ -48,6 +48,8 @@ export interface IndexListing {
 export interface IndexFile {
 	path: string;
 	uri?: vscode.Uri;
+	/** Set by the read when it took unsaved editor text, which the cache must not keep. */
+	unsaved?: boolean;
 }
 
 export function toIndexFiles(

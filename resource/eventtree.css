@@ -146,12 +146,18 @@
 	border-color: var(--ev-immediate);
 }
 
-/* The event picture popup, which is a <body> child: the sprite class carries its background and
-   size, this carries the two things every hover popup here needs. Without pointer-events it would
-   take the click wherever it covers the toolbar. */
+/* The event picture popup, which is a <body> child: its picture and size are set inline, this
+   carries the two things every hover popup here needs. Without pointer-events it would take the
+   click wherever it covers the toolbar. */
 .event-hover-picture {
 	z-index: var(--ev-layer-popup);
 	pointer-events: none;
+}
+
+/* The placeholder, while the picture is on its way. An outline takes no room. */
+.event-hover-picture-loading {
+	background-color: var(--vscode-editorWidget-background);
+	outline: 1px solid var(--ev-border);
 }
 
 /* A call the event fires itself, from its immediate or its after block, rather than one the player

@@ -7,9 +7,11 @@ import {
 } from "../../hoiformat/spritetype";
 import {
 	readFileFromModOrHOI4,
+	getFilePathFromModOrHOI4,
 	hoiFileExpiryToken,
 	expiryToken,
 } from "../fileloader";
+import { fnv1a32 } from "../hash";
 import { PromiseCache } from "../cache";
 import { decodeImageToPng } from "./imagedecoder";
 import { Sprite, Image, CorneredTileSprite } from "./sprite";
@@ -19,7 +21,7 @@ import { UserError } from "../common";
 import { describeParseFailure, Logger } from "../logger";
 import { getGfxContainerFile } from "../gfxindex";
 import { getFlags } from "../featureflags";
-import { assertDecodablePng } from "./converter";
+import { assertDecodablePng, readImageSize } from "./converter";
 export { Sprite, Image };
 
 // Decoded PNG buffers are the heaviest thing in memory; bound the image and sprite caches by
@@ -67,6 +69,81 @@ const gfxMapCache = new PromiseCache<GfxMap>({
 	weigher: (gfxMap) => gfxMapWeights.get(gfxMap) ?? 0,
 });
 
+/** What a page needs to lay a sprite out, and to know its texture changed, without decoding it. */
+export interface SpriteTextureInfo {
+	width: number;
+	height: number;
+	// Moves with the texture's path and modification time. Hashed, so no local path reaches a page.
+	version: number;
+}
+
+// Only the size and the version are kept; the file's bytes are dropped.
+const textureInfoCache = new PromiseCache<SpriteTextureInfo | undefined>({
+	expireWhenChange: async (texturefile) =>
+		expiryToken((await resolveTexture(texturefile))?.realPath),
+	factory: readTextureInfo,
+	life: 10 * 60 * 1000,
+	// A render can follow a texture change at once, and a stale version would leave the page as is.
+	nonExpireLife: 0,
+	maxSize: 1024,
+});
+
+/**
+ * The size and version of the texture behind a sprite, looked up as getSpriteByGfxName does.
+ * Undefined when the sprite or its texture is missing, or the texture's header is unreadable.
+ */
+export async function getSpriteTextureInfo(
+	name: string,
+	gfxFilePaths: string[],
+): Promise<SpriteTextureInfo | undefined> {
+	const indexed = await getGfxContainerFile(name);
+	const candidates = indexed ? [indexed] : getFlags().gfxIndex ? [] : gfxFilePaths;
+	for (const gfxFilePath of candidates) {
+		const sprite = (await gfxMapCache.get(gfxFilePath))[name];
+		const info = sprite && (await textureInfoCache.get(sprite.texturefile));
+		if (info) {
+			return info;
+		}
+	}
+	return undefined;
+}
+
+// The same .dds fallback getImage takes for a .png or .tga that is not there.
+async function resolveTexture(
+	texturefile: string,
+): Promise<{ path: string; realPath: vscode.Uri } | undefined> {
+	let path = texturefile;
+	let realPath = await getFilePathFromModOrHOI4(path);
+	if (!realPath && path.length > 4 && !path.endsWith(".dds")) {
+		path = path.slice(0, -4) + ".dds";
+		realPath = await getFilePathFromModOrHOI4(path);
+	}
+	return realPath && { path, realPath };
+}
+
+async function readTextureInfo(texturefile: string): Promise<SpriteTextureInfo | undefined> {
+	try {
+		const resolved = await resolveTexture(texturefile);
+		if (!resolved) {
+			return undefined;
+		}
+		// Passing the resolved path keeps a header read out of the file content cache.
+		const [buffer] = await readFileFromModOrHOI4(resolved.path, undefined, resolved.realPath);
+		return {
+			...readImageSize(buffer, resolved.path),
+			version: fnv1a32(await expiryToken(resolved.realPath)),
+		};
+	} catch (e) {
+		if (!(e instanceof UserError)) {
+			error("Failed to get image " + texturefile);
+			error(e);
+		} else {
+			debug(e);
+		}
+		return undefined;
+	}
+}
+
 /**
  * The sprites a .gfx file defines, by name. Shared with the icon resolution, so a scan that
  * reads a file here leaves it warm for the sprites drawn from it later in the same render. The
@@ -110,6 +187,7 @@ export function _clearImageCachesForTest(): void {
 	imageCache.clear();
 	spriteCache.clear();
 	gfxMapCache.clear();
+	textureInfoCache.clear();
 	negativeScanMemo.clear();
 }
 

@@ -11,7 +11,7 @@ export class FilePrecedenceIndex<T> {
 	// Most keys have one definition: only duplicates need a set of competing files.
 	private readonly duplicates = new Map<string, Set<string>>();
 
-	/** Replaces a file atomically after it has been successfully parsed. */
+	/** Replaces a file atomically after it has been successfully parsed. The caller must not change `entries` afterwards. */
 	public setFile(file: string, entries: Record<string, T>): void {
 		const previous = this.files.get(file) ?? {};
 		this.files.set(file, entries);
@@ -46,9 +46,12 @@ export class FilePrecedenceIndex<T> {
 		this.files.delete(file);
 	}
 
-	/** Actual per-file values, including shadowed definitions, copied for persistent caches. */
-	public records(): { file: string; entries: Record<string, T> }[] {
-		return [...this.files.keys()].sort().map(file => ({ file, entries: { ...this.files.get(file)! } }));
+	/**
+	 * Actual per-file values, including shadowed definitions, for persistent caches. The list is a
+	 * snapshot, but each `entries` is the stored object: later edits replace it and never write into it.
+	 */
+	public records(): { file: string; entries: Readonly<Record<string, T>> }[] {
+		return [...this.files.keys()].sort().map(file => ({ file, entries: this.files.get(file)! }));
 	}
 
 	private removeContribution(file: string, key: string): void {

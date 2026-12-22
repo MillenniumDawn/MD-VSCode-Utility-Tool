@@ -3,10 +3,12 @@ import { mock } from "node:test";
 import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
 import { convertNodeToJson } from "../../../../hoiformat/schema";
-import { buildFocusTreePayload } from "../../../../previewdef/focustree/contentbuilder";
+import { buildFocusTreeHtml, buildFocusTreeIconStyles, buildFocusTreePayload } from "../../../../previewdef/focustree/contentbuilder";
+import { FocusTreeLayout, standardFocusTreeLayout } from "../../../../previewdef/focustree/layout";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
+import { CorneredTileSprite } from "../../../../util/image/sprite";
 import * as localisationIndex from "../../../../util/localisationIndex";
 import { handOver } from "../../host";
 import { shape } from "../../markup";
@@ -91,6 +93,200 @@ describe("previewdef/focustree contentbuilder", () => {
 
 		it("gains no element or attribute from a slot named with a quote, a bracket and </style>", async () => {
 			assert.deepStrictEqual(shape(await inlayWindow(hostileId)), shape(await inlayWindow(plainId)));
+		});
+	});
+
+	describe("shortcut buttons", () => {
+		// The vanilla focus_tree_shortcut_item, cut to what decides its look.
+		const itemGui = `guiTypes = {
+			containerWindowType = {
+				name = "focus_tree_shortcut_item"
+				size = { width = 190 height = 72 }
+				buttonType = { name = "shortcut_button" spriteType = "GFX_border" size = { x = 190 y = 72 } }
+				instantTextboxType = { name = "name" position = { x = -32 y = -30 } maxWidth = 112 maxHeight = 60 orientation = center }
+				buttonType = { name = "focus_button" position = { x = 37 y = 37 } centerposition = yes scale = 0.6 }
+			}
+		}`;
+		const border = Object.create(CorneredTileSprite.prototype, {
+			id: { value: "border" }, width: { value: 192 }, height: { value: 192 },
+			borderSize: { value: { x: 64, y: 64 } }, getTiles: { value: () => [] }, frame: { value: () => undefined },
+		});
+		const icon = { uri: "cache://icon", width: 94, height: 86 };
+		const shortcuts = [{ name: "FIRST", target: "focus_a" }, { name: "SECOND", target: "focus_a" }];
+
+		function loader() {
+			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(itemGui)), guiFileSchema);
+			const shortcutGui = { item: gui.guitypes[0]!.containerwindowtype[0]! };
+			return { file, load: async () => ({ result: { focusTrees: [tree({ shortcuts })], gfxFiles: [], overlayGfxFiles: [], shortcutGui } }) } as never;
+		}
+
+		beforeEach(() => {
+			mock.method(imagecache, "getSpriteByGfxName", async (name: string) =>
+				name === "GFX_border" ? border : { image: icon, width: icon.width, height: icon.height, frame: () => undefined });
+		});
+
+		/** The declarations of every rule whose class the markup carries under this style name. */
+		function declarations(css: string, markup: string, name: string): string {
+			const classes = [...new Set(markup.match(new RegExp(`st-${name}(-\\d+)?(?![\\w-])`, "g")) ?? [])];
+			assert.ok(classes.length > 0, `no ${name} class in ${markup}`);
+			return classes.map(cls => new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? "").join(" ");
+		}
+
+		it("draws each as its own 72px row with the button at the size the gui declares", async () => {
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const items = payload.renderedShortcuts[0]!;
+			const css = payload.styleTable.toRawCss();
+
+			assert.strictEqual(items.length, 2);
+			for (const item of items) {
+				for (const name of ["shortcut-item", "button", "corneredtilesprite"]) {
+					const rule = declarations(css, item, name);
+					assert.ok(rule.includes("width: 190px") && rule.includes("height: 72px"), `${name}: ${rule}`);
+				}
+			}
+		});
+
+		it("lets a raw localisation key wrap inside the name box", async () => {
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(declarations(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!, "shortcut-name-common")
+				.includes("overflow-wrap: anywhere"));
+		});
+
+		it("clears the placeholder colour when the icon pass lays the picture over it", async () => {
+			const structure = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			const icons = await buildFocusTreeIconStyles(loader());
+			assert.ok(structure && icons);
+			const name = /st-shortcut-icon-[\w-]+/.exec(structure.renderedShortcuts[0]![0]!)![0];
+			const rule = (css: string) => new RegExp(`\\.${name} \\{([^}]*)\\}`).exec(css)![1]!;
+
+			assert.ok(rule(structure.styleTable.toRawCss()).includes("background: rgba"));
+			// The pushed rule only adds to the placeholder's, so it has to override the colour itself.
+			assert.ok(rule(icons.styleTable.toRawCss()).includes("background-color: transparent"));
+		});
+
+		// The game's shortcut_grid has format = "LOWER_LEFT": it fills upwards from the first shortcut.
+		it("stacks them upwards in file order, with the fold arrow under the list", async () => {
+			configure({ useConditionInFocus: false });
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const webview ={ asWebviewUri: (uri: unknown) => uri, cspSource: "" };
+			const page = buildFocusTreeHtml(payload, webview as never, { toString: () => file } as never);
+			const rule = (selector: string) => new RegExp(`${selector} \\{([^}]*)\\}`).exec(page)![1]!;
+
+			assert.deepStrictEqual(payload.renderedShortcuts[0]!.map(item => /data-shortcut-index="(\d)"/.exec(item)![1]), ["0", "1"]);
+			assert.match(rule("#shortcut-list"), /flex-direction: column-reverse;/);
+			assert.match(rule("#shortcut-overlay"), /flex-direction: column;/);
+			assert.ok(page.indexOf('id="shortcut-list"') < page.indexOf('id="shortcut-toggle"'));
+		});
+	});
+
+	describe("name bars", () => {
+		beforeEach(() => {
+			mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({ gold: "GFX_gold" }));
+			mock.method(imagecache, "getSpriteByGfxName", async (name: string) =>
+				({ image: { uri: `cache://${name}`, width: 164, height: 40 }, width: 164, height: 40, frame: () => undefined }));
+		});
+
+		function loader(defaultTitlebarSprite: string | undefined, focuses: Record<string, unknown>) {
+			return {
+				file,
+				load: async () => ({ result: { focusTrees: [tree({ focuses })], gfxFiles: [], overlayGfxFiles: [], defaultTitlebarSprite } }),
+			} as never;
+		}
+
+		const plain = { focus_a: focus(), focus_b: focus({ id: "focus_b" }), focus_c: focus({ id: "focus_c", textIcon: "unknown" }) };
+
+		/** The CSS of the titlebar class the focus carries, and whether it says it has a bar. */
+		function bar(css: string, markup: string): { rule: string; has: boolean } {
+			const cls = /focus-titlebar-layer (st-focus-titlebar-[\w-]+)/.exec(markup)![1]!;
+			return { rule: new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)![1]!, has: markup.includes('data-has-titlebar="true"') };
+		}
+
+		it("draws the default bar, once, behind every focus without a bar of its own", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", plain), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const css = payload.styleTable.toRawCss();
+
+			for (const id of Object.keys(plain)) {
+				const { rule, has } = bar(css, payload.renderedFocus[id]!);
+				assert.ok(has && rule.includes("url(cache://GFX_default)"), rule);
+			}
+			assert.strictEqual(css.split("cache://GFX_default").length, 2);
+			assert.strictEqual(payload.toolbarFlags.hasTitlebar, true);
+		});
+
+		it("keeps a focus's own style over the default", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", { focus_a: focus({ textIcon: "gold" }) }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(bar(payload.styleTable.toRawCss(), payload.renderedFocus["focus_a"]!).rule.includes("url(cache://GFX_gold)"));
+		});
+
+		it("draws none when no default resolves", async () => {
+			const payload = await buildFocusTreePayload(loader(undefined, plain), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const { rule, has } = bar(payload.styleTable.toRawCss(), payload.renderedFocus["focus_a"]!);
+
+			assert.ok(!has && rule.includes("display: none"), rule);
+			assert.strictEqual(payload.toolbarFlags.hasTitlebar, false);
+		});
+
+		it("sends the default bar with the icon pass, over a page that had none", async () => {
+			const icons = await buildFocusTreeIconStyles(loader("GFX_default", plain));
+			assert.ok(icons);
+			const rule = /\.st-focus-titlebar-[\w-]+ \{([^}]*)\}/.exec(icons.styleTable.toRawCss())![1]!;
+
+			assert.ok(rule.includes("url(cache://GFX_default)") && rule.includes("display: block"), rule);
+		});
+
+		const layouts: [string, FocusTreeLayout, number][] = [
+			["standard", standardFocusTreeLayout, 147],
+			["gui", { ...standardFocusTreeLayout, mode: "gui", item: { ...standardFocusTreeLayout.item, nameWidth: 120 } }, 120],
+		];
+
+		for (const [mode, layout, width] of layouts) {
+			it(`boxes the name to the bar in the ${mode} layout only while the bar is shown`, async () => {
+				const stub = {
+					file,
+					load: async () => ({ result: { focusTrees: [tree({ focuses: plain })], gfxFiles: [], overlayGfxFiles: [], defaultTitlebarSprite: "GFX_default", layout } }),
+				} as never;
+				const payload = await buildFocusTreePayload(stub, undefined, { resolveIcons: false });
+				assert.ok(payload);
+				const rules = [...payload.styleTable.toRawCss().matchAll(/([^{}]+)\{([^}]*)\}/g)]
+					.map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }));
+				const boxing = rules.filter(rule => /st-focus-span|focus-label|focus-id/.test(rule.selector));
+				const shown = boxing.filter(rule => rule.selector.includes(":not(.no-name-bars *)"));
+
+				assert.ok(shown.some(rule => rule.body.includes(`width: ${width}px;`)), JSON.stringify(shown));
+				assert.ok(shown.every(rule => rule.selector.includes('[data-has-titlebar="true"]')), JSON.stringify(shown));
+				// Whatever else styles the text is what a tree without bars had before.
+				const always = boxing.filter(rule => !shown.includes(rule));
+				assert.deepStrictEqual(always.map(rule => rule.selector), [".st-focus-span"]);
+				assert.ok(!/(^|\s)(width|overflow|position: absolute)/.test(always[0]!.body), always[0]!.body);
+			});
+		}
+
+		it("names the focus in the tooltip, since the bar may cut the text short", async () => {
+			configure({ localisationIndex: true });
+			mock.method(localisationIndex, "getLocalisedTextQuick", async () => "A long name");
+			const payload = await buildFocusTreePayload(loader("GFX_default", { focus_a: focus() }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.match(payload.renderedFocus["focus_a"]!, /title="focus_a\s+A long name\s/);
+		});
+
+		// The link sits 33px under the slot's middle and the icons 18px over it.
+		it("moves the exclusive link up to the icons while the bars are off, on both passes", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", plain), undefined, { resolveIcons: false });
+			const icons = await buildFocusTreeIconStyles(loader("GFX_default", plain));
+			assert.ok(payload && icons);
+
+			for (const table of [payload.styleTable, icons.styleTable]) {
+				assert.match(table.toRawCss(), /\.st-focus-exclusive-link:where\(\.no-name-bars \*\) \{\s*transform: translateY\(-51px\);/);
+			}
 		});
 	});
 

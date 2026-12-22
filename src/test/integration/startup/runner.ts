@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import webpack from "webpack";
-import { launchFailure, verifyPair } from "./verify";
+import { launchFailure, parseSettings, verifyPair } from "./verify";
 
 // Only the benchmark build observes the editor calls and worker messages.
 async function buildProbe(root: string, extension: string): Promise<void> {
@@ -37,17 +37,18 @@ async function buildProbe(root: string, extension: string): Promise<void> {
 	});
 }
 
-export async function benchmarkStartup(version: string, root: string, focusFile: string, output: string): Promise<void> {
+export async function benchmarkStartup(version: string, root: string, focusFile: string, output: string, settingsJson?: string): Promise<void> {
 	if (!focusFile || !output) {
-		throw new Error("Usage: npm run test:integration -- --bench-startup <focus file> <new output directory>");
+		throw new Error("Usage: npm run test:integration -- --bench-startup <focus file> <new output directory> [settings JSON]");
 	}
+	const settings = parseSettings(settingsJson);
 	const file = fs.realpathSync(focusFile);
 	const workspace = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: path.dirname(file), encoding: "utf8" }).trim();
 	const fixture = path.relative(workspace, file).replace(/\\/g, "/");
 	const directory = path.resolve(output);
 	const extension = path.join(directory, "extension");
 	const revision = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
-	const inputs = { fixture, mod: revision(workspace), extension: revision(root), platform: `${os.platform()} ${os.release()} ${os.arch()}` };
+	const inputs = { fixture, mod: revision(workspace), extension: revision(root), platform: `${os.platform()} ${os.release()} ${os.arch()}`, settings };
 	function checkWorkspace() {
 		if (revision(workspace) !== inputs.mod || execFileSync("git", ["status", "--porcelain"], { cwd: workspace }).length) {
 			throw new Error("The benchmark needs one clean mod checkout throughout both launches");
@@ -62,6 +63,7 @@ export async function benchmarkStartup(version: string, root: string, focusFile:
 		"mdHoi4Utilities.gfxIndex": true,
 		"window.restoreWindows": "none",
 		"git.enabled": false,
+		...settings,
 	}));
 	async function launch(phase: string) {
 		const result = path.join(directory, `${phase}.json`);

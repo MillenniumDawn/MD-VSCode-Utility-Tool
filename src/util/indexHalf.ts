@@ -12,7 +12,7 @@ import {
 } from "./indexCache";
 import { indexParseQueue, IndexProgress } from "./indexBuild";
 import { IndexFile, IndexListing, toIndexFiles } from "./indexListing";
-import { FileSourceOptions, readFileFromModOrHOI4 } from "./fileloader";
+import { FileSourceOptions, isUnsavedRead, readFileFromModOrHOI4 } from "./fileloader";
 import { createTimeSlicer, FileStamp } from "./common";
 import { localize } from "./i18n";
 import { describeParseFailure, Logger } from "./logger";
@@ -134,6 +134,8 @@ export interface IndexHalfSpec<TRecord> {
 	hydrate: (record: TRecord, skipFiles: Set<string>) => void;
 	/** When supplied, only records in the current listing may be restored. */
 	recordFilePath?: (record: TRecord) => string;
+	/** Names the file of a cached record that no longer answers for it, so an unchanged file is parsed again. */
+	recordToReparse?: (record: TRecord) => string | undefined;
 	/** Parses one file into the live index. Returns false on a reported read or parse failure. */
 	parseFile: (file: IndexFile) => Promise<boolean>;
 	/**
@@ -142,8 +144,6 @@ export interface IndexHalfSpec<TRecord> {
 	 * than referenced.
 	 */
 	serialize: () => TRecord[];
-	/** Rebuild the complete current listing whenever any cached file changed. */
-	fullRebuildOnAnyChange?: boolean;
 	/** Dependency generation and scope captured before the build listed any files. */
 	dependencyGeneration?: number;
 	cacheScope?: CacheScope;
@@ -207,8 +207,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 
 	// Set when a warm build can reuse the whole cache: every record hydrated, nothing stale, added
 	// or removed. Set false by anything that falls back to parsing -- a missing manifest, a corrupt
-	// data file, a changed dependency generation that skips the manifest, or a half that rebuilds on
-	// any change.
+	// data file, or a changed dependency generation that skips the manifest.
 	let cacheRestored = false;
 	let hasChanges = false;
 
@@ -224,43 +223,47 @@ async function buildIndexHalfWithTimer<TRecord>(
 		// a manifest naming files that have since been deleted, which count towards that sum but
 		// not towards the listing -- threw away a cache that was still most of the way good. The
 		// stale files have to be parsed either way, so counting them only ever added work.
-		// A half that rebuilds on any change has no use for the data then, so it is not even read.
-		if (!(spec.fullRebuildOnAnyChange && hasChanges)) {
-			try {
-				const records = await loadCacheRecords(cacheName, cacheScope);
-				if (records) {
-					const skipFiles = new Set([...staleness.stale, ...staleness.removed, ...staleness.added]);
-					const slice = createTimeSlicer();
-					const currentFiles = new Set(filePaths);
-					for (const record of records) {
-						// Older failed/retried builds could save entries absent from their manifest.
-						if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
-							spec.hydrate(record as TRecord, skipFiles);
+		try {
+			const records = await loadCacheRecords(cacheName, cacheScope);
+			if (records) {
+				// A listed file with no stamp cannot be vouched for, whether or not the manifest names it.
+				const reparse = new Set([...staleness.stale, ...staleness.added, ...filePaths.filter((path) => !stamps.has(path))]);
+				const skipFiles = new Set([...reparse, ...staleness.removed]);
+				const slice = createTimeSlicer();
+				const currentFiles = new Set(filePaths);
+				for (const record of records) {
+					// Older failed/retried builds could save entries absent from their manifest.
+					if (!spec.recordFilePath || currentFiles.has(spec.recordFilePath(record as TRecord))) {
+						spec.hydrate(record as TRecord, skipFiles);
+						const outdated = spec.recordToReparse?.(record as TRecord);
+						if (outdated !== undefined) {
+							reparse.add(outdated);
 						}
-						await slice();
 					}
-					filesToParse = [...staleness.stale, ...staleness.added];
-					// Only after every record survived: a hydrate that throws above lands in the
-					// catch below and parses everything.
-					cacheRestored = true;
+					await slice();
 				}
-			} catch {
-				Logger.warn(`${cacheName}: cache data corrupted, full rebuild`);
-				filesToParse = filePaths;
+				filesToParse = [...reparse];
+				// Only after every record survived: a hydrate that throws above lands in the
+				// catch below and parses everything.
+				cacheRestored = true;
 			}
+		} catch {
+			Logger.warn(`${cacheName}: cache data corrupted, full rebuild`);
+			filesToParse = filePaths;
 		}
 	}
 
 	timer.begin("parse");
 	let parsed = 0;
-	const failedFiles = new Set<string>();
+	// Left out of the manifest, so the next start parses them again.
+	const uncached = new Set<string>();
 	const toParse = toIndexFiles(filesToParse, uris);
 	progress.report(0, toParse.length);
 	await indexParseQueue.map(
 		toParse,
 		async (file) => {
-			if (!(await spec.parseFile(file))) {
-				failedFiles.add(file.path);
+			if (!(await spec.parseFile(file)) || file.unsaved) {
+				uncached.add(file.path);
 			}
 			timer.progress(++parsed, toParse.length);
 			progress.report(parsed, toParse.length);
@@ -283,7 +286,7 @@ async function buildIndexHalfWithTimer<TRecord>(
 			writeKey,
 			cacheName,
 			spec.serialize(),
-			filePaths.filter((path) => !failedFiles.has(path)),
+			filePaths.filter((path) => !uncached.has(path)),
 			stamps,
 			version,
 			cacheScope,
@@ -306,7 +309,8 @@ export async function readIndexFileContent(
 	options: FileSourceOptions,
 ): Promise<Buffer | undefined> {
 	try {
-		const [buffer] = await readFileFromModOrHOI4(file.path, options, file.uri);
+		const [buffer, readFrom] = await readFileFromModOrHOI4(file.path, options, file.uri);
+		file.unsaved = isUnsavedRead(readFrom);
 		return buffer;
 	} catch (e) {
 		Logger.warn(`${indexName}: can't read ${file.path}: ${e}`);

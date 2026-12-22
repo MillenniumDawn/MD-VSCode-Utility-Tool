@@ -420,8 +420,8 @@ function mergeProvinceDefinitions(
 		}
 
 		const useBadId = badId--;
-		const coverZone = provinceInMap.coverZones[0];
-		if (!coverZone) {
+		const [zoneX, zoneY] = provinceInMap.coverZones;
+		if (zoneX === undefined || zoneY === undefined) {
 			continue;
 		}
 		warnings.push({
@@ -433,8 +433,8 @@ function mergeProvinceDefinitions(
 				(color >> 16) & 0xff,
 				(color >> 8) & 0xff,
 				color & 0xff,
-				coverZone.x,
-				coverZone.y,
+				zoneX,
+				zoneY,
 			),
 		});
 

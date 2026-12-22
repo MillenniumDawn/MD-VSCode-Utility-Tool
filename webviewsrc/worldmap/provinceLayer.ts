@@ -144,24 +144,25 @@ export function renderProvince(
 					? Math.pow(2, renderPrecisionBase + 1 - Math.round(scale))
 					: 1));
 	const renderPrecisionMask = renderPrecision - 1;
-	for (const zone of province.coverZones) {
-		if (zone.w < renderPrecision) {
+	const zones = province.coverZones;
+	for (let i = 0; i < zones.length; i += 4) {
+		const x = zones[i]!;
+		const y = zones[i + 1]!;
+		const w = zones[i + 2]!;
+		if (w < renderPrecision) {
 			// A grid-aligned small zone stands in for the whole block starting at its corner.
-			if (
-				(zone.x & renderPrecisionMask) === 0 &&
-				(zone.y & renderPrecisionMask) === 0
-			) {
+			if ((x & renderPrecisionMask) === 0 && (y & renderPrecisionMask) === 0) {
 				fillMapRect(
 					viewPoint,
 					context,
-					zone.x + xOffset,
-					zone.y,
+					x + xOffset,
+					y,
 					renderPrecision,
 					renderPrecision,
 				);
 			}
 		} else {
-			fillMapRect(viewPoint, context, zone.x + xOffset, zone.y, zone.w, zone.h);
+			fillMapRect(viewPoint, context, x + xOffset, y, w, zones[i + 3]!);
 		}
 	}
 }
