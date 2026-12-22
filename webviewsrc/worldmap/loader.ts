@@ -9,7 +9,7 @@ import {
 	Point,
 } from "./definitions";
 import { copyArray } from "../util/common";
-import { inBBox } from "./graphutils";
+import { inBBox, inPackedZones } from "./graphutils";
 import { Subscriber } from "../util/event";
 import {
 	WorldMapWarning,
@@ -703,7 +703,7 @@ export class FEWorldMapClass implements FEWorldMap {
 		for (const province of candidates) {
 			if (
 				inBBox(point, province.boundingBox) &&
-				province.coverZones.some((z) => inBBox(point, z))
+				inPackedZones(point, province.coverZones)
 			) {
 				return province;
 			}

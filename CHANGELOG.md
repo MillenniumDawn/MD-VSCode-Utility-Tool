@@ -6,6 +6,7 @@ Unreleased
 - [ MIO Previewer ] Military industrial organization previews open with less memory, and only read other organization files when an `include` needs them. Without one, editing another organization file no longer refreshes the preview. Issue #945.
 - [ Previews ] Previews with thousands of pictures spend less time on bookkeeping while they load. Issue #892.
 - [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
+- [ World Map ] The map uses much less memory for province shapes, both in the editor and in the preview. Issue #933.
 
   Bugfixes:
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.

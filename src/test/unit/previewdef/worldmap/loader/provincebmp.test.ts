@@ -63,8 +63,8 @@ describe('worldmap/provincebmp ProvinceBmpLoader', () => {
         assert.deepStrictEqual(result.provinces.map(p => p.color).sort((a, b) => a - b), [0x0000ff, 0xff0000]);
         assert.strictEqual('colorByPosition' in result, false);
         assert.deepStrictEqual(result.colorToProvince[0x0000ff].coverZones, [
-            { x: 0, y: 128, w: 128, h: 128 },
-            { x: 0, y: 0, w: 128, h: 128 },
+            0, 128, 128, 128,
+            0, 0, 128, 128,
         ]);
     });
 });
