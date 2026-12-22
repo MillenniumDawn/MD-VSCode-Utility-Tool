@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { launchFailure, verifyPair } from "../../../integration/startup/verify";
+import { launchFailure, parseSettings, verifyPair } from "../../../integration/startup/verify";
 
 describe("startup benchmark", () => {
 	function sample(parsed: number) {
@@ -29,6 +29,15 @@ describe("startup benchmark", () => {
 		assert.throws(() => verifyPair(sample(2), changed), /gfxIndex files from cache/);
 		assert.throws(() => verifyPair(sample(2), { ...sample(0), config: {} }), /settings changed/);
 		assert.throws(() => verifyPair(sample(2), { ...sample(0), images: { jobs: 0 } }), /image workloads/);
+	});
+
+	it("takes extra settings only as a JSON object", () => {
+		assert.deepEqual(parseSettings(undefined), {});
+		assert.deepEqual(parseSettings('{"mdHoi4Utilities.imageDecodeWorkers": 1}'), { "mdHoi4Utilities.imageDecodeWorkers": 1 });
+		for (const text of ["[1]", "null", "1", '"a"']) {
+			assert.throws(() => parseSettings(text), /must be a JSON object/, text);
+		}
+		assert.throws(() => parseSettings("{workers: 1}"), /not JSON/);
 	});
 
 	describe("a failed launch", () => {

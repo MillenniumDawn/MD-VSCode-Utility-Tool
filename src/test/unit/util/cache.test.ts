@@ -291,4 +291,233 @@ describe("util/cache", () => {
 			assert.deepStrictEqual(made, ["a", "b", "a"]);
 		});
 	});
+
+	describe("byte limit bookkeeping", () => {
+		// 160 entries of 10 bytes fill the limit exactly. There are enough of them that a few misses
+		// do not re-weigh every entry, which would hide a wrong running total.
+		const count = 160;
+		let weighed: number;
+
+		const weigher = (value: Sized) => {
+			weighed++;
+			return value.bytes;
+		};
+
+		const timesMade = (key: string) => made.filter((k) => k === key).length;
+
+		beforeEach(() => {
+			weighed = 0;
+		});
+
+		async function fill(c: PromiseCache<Sized>): Promise<Sized[]> {
+			const values: Sized[] = [];
+			for (let i = 0; i < count; i++) {
+				values.push(await c.get(`k${i}`));
+			}
+			return values;
+		}
+
+		// The cache holds exactly its limit: the oldest entry is still there, and one more drops
+		// only the oldest.
+		async function assertExactlyFull(c: PromiseCache<Sized>): Promise<void> {
+			await c.get("k0");
+			assert.strictEqual(timesMade("k0"), 1);
+			await c.get("extra");
+			await c.get("k2");
+			assert.strictEqual(timesMade("k2"), 1);
+			await c.get("k1");
+			assert.strictEqual(timesMade("k1"), 2);
+		}
+
+		it("weighs a bounded number of times per miss, under and over the limit", async () => {
+			const inserts = 2000;
+			for (const c of [
+				cache<Sized>({ factory: sized, maxBytes: inserts * 10, weigher }),
+				promiseCache<Sized>({ factory: async (key) => sized(key), maxBytes: inserts * 10, weigher }),
+			]) {
+				for (const round of ["filling", "evicting"]) {
+					weighed = 0;
+					for (let i = 0; i < inserts; i++) {
+						await c.get(`${round}${i}`);
+					}
+					assert.ok(weighed <= 10 * inserts, `${round}: ${weighed} weigher calls`);
+				}
+			}
+		});
+
+		it("counts growth of a value nobody uses within an eighth of the entry count in misses", async () => {
+			const c = promiseCache<Sized>({ factory: async (key) => sized(key), maxBytes: 1000, weigher });
+			let last: Sized | undefined;
+			for (let i = 0; i < 80; i++) {
+				last = await c.get(`k${i}`);
+			}
+			last!.bytes += 500;
+			// 92 entries after these, an eighth of which is 12.
+			for (let i = 0; i < 12; i++) {
+				await c.get(`more${i}`);
+			}
+			await c.get("k0");
+			assert.strictEqual(timesMade("k0"), 2);
+		});
+
+		const departures: { name: string; leave(c: PromiseCache<Sized>): Promise<unknown> }[] = [
+			{
+				name: "removed",
+				leave: async (c) => c.remove("k100"),
+			},
+			{
+				name: "replaced",
+				leave: async (c) => {
+					version.k100 = 1;
+					mock.timers.tick(201);
+					await c.get("k100");
+					c.remove("k100");
+				},
+			},
+		];
+
+		for (const { name, leave } of departures) {
+			it(`takes the weight of an entry that was ${name} off the total`, async () => {
+				const c = promiseCache<Sized>({
+					factory: async (key) => sized(key),
+					expireWhenChange: (key) => version[key],
+					maxBytes: count * 10,
+					weigher,
+				});
+				await fill(c);
+				weighed = 0;
+
+				await leave(c);
+				await c.get("new");
+				await assertExactlyFull(c);
+				assert.ok(weighed < count, "a full re-weigh would have hidden a wrong total");
+			});
+		}
+
+		for (const outcome of ["fails", "comes back empty"]) {
+			it(`keeps no weight for an entry whose replacement ${outcome}`, async () => {
+				let broken = false;
+				const c = promiseCache<Sized>({
+					factory: async (key) => {
+						if (broken && key === "k100") {
+							if (outcome === "fails") {
+								throw new Error("failed");
+							}
+							return undefined as unknown as Sized;
+						}
+						return sized(key);
+					},
+					expireWhenChange: (key) => version[key],
+					maxBytes: count * 10,
+					weigher,
+				});
+				await fill(c);
+				weighed = 0;
+
+				broken = true;
+				version.k100 = 1;
+				mock.timers.tick(201);
+				await c.get("k100").catch(() => undefined);
+				await c.get("new");
+				await assertExactlyFull(c);
+				assert.ok(weighed < count);
+			});
+		}
+
+		for (const replaced of [false, true]) {
+			const fate = replaced ? "replaced" : "removed";
+			it(`does not bring back an entry ${fate} while its expiry check is pending`, async () => {
+				const c = promiseCache({ expireWhenChange: (key) => version[key], maxSize: 10 });
+				await c.get("a");
+				const gate = deferred<undefined>();
+				version.a = gate.promise as unknown as number;
+				mock.timers.tick(201);
+				const pending = c.get("a");
+				c.remove("a");
+				delete version.a;
+				if (replaced) {
+					await c.get("a");
+				}
+				gate.resolve(undefined);
+
+				assert.strictEqual(await pending, "a#1");
+				assert.strictEqual(await c.get("a"), "a#2");
+			});
+		}
+
+		it("counts a key once when it is replaced while its value is pending", async () => {
+			const first = deferred<Sized>();
+			let held = false;
+			const c = promiseCache<Sized>({
+				factory: (key) => {
+					if (held && key === "k100") {
+						held = false;
+						return first.promise;
+					}
+					return Promise.resolve(sized(key));
+				},
+				expireWhenChange: (key) => version[key],
+				maxBytes: count * 10,
+				weigher,
+			});
+			await fill(c);
+			weighed = 0;
+
+			held = true;
+			version.k100 = 1;
+			mock.timers.tick(201);
+			const replaced = c.get("k100");
+			await settle();
+			version.k100 = 2;
+			mock.timers.tick(201);
+			await c.get("k100");
+			first.resolve({ key: "k100", bytes: 500 });
+			await replaced;
+
+			await assertExactlyFull(c);
+			assert.ok(weighed < count);
+		});
+
+		it("takes swept entries off the total", async () => {
+			const c = promiseCache<Sized>({ factory: async (key) => sized(key), life: 1000, maxBytes: count * 10, weigher });
+			await fill(c);
+			mock.timers.tick(900);
+			for (let i = 0; i < count; i++) {
+				if (i !== 100) {
+					await c.get(`k${i}`);
+				}
+			}
+			weighed = 0;
+			mock.timers.tick(300);
+
+			await c.get("new");
+			await assertExactlyFull(c);
+			assert.ok(weighed < count);
+		});
+
+		it("starts from nothing after clear", async () => {
+			const c = promiseCache<Sized>({ factory: async (key) => sized(key), maxBytes: count * 10, weigher });
+			await fill(c);
+			c.clear();
+			made = [];
+			await fill(c);
+			await assertExactlyFull(c);
+		});
+
+		it("drops everything for a value heavier than the limit, then fills up as before", async () => {
+			const c = promiseCache<Sized>({
+				factory: async (key) => ({ ...sized(key), bytes: key === "huge" ? count * 10 + 1 : 10 }),
+				maxBytes: count * 10,
+				weigher,
+			});
+			await c.get("a");
+			await c.get("huge");
+			await c.get("huge");
+			assert.strictEqual(timesMade("huge"), 2);
+
+			made = [];
+			await fill(c);
+			await assertExactlyFull(c);
+		});
+	});
 });

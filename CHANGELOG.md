@@ -3,14 +3,18 @@ Unreleased
   Functionality:
 - [ Focus Icon Catalog ] Pictures for the icons on screen now load first when you scroll quickly through a large catalog, and icons you have already passed no longer hold them up. Issue #893.
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
+- [ MIO Previewer ] Military industrial organization previews open with less memory, and only read other organization files when an `include` needs them. Without one, editing another organization file no longer refreshes the preview. Issue #945.
+- [ Previews ] Previews with thousands of pictures spend less time on bookkeeping while they load. Issue #892.
 - [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
 
   Bugfixes:
+- [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
 - [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
 - [ Focus Icon Catalog ] Page reloads and file refreshes share one running build and one pending refresh. Issue #987.
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
+- [ Previews ] The editor stays responsive while many pictures load in the browser version, or after the background image decoding has stopped working. Issue #894.
 
 v1.1.54
 
