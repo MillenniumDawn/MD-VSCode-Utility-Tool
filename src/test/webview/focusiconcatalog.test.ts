@@ -1,4 +1,4 @@
-import { takePostedMessages, loadEntrypoint, useEntrypoint, resetWebviewState } from "./setup";
+import { takePostedMessages, recordedPosts, loadEntrypoint, useEntrypoint, resetWebviewState, installWindowClock, EntrypointListeners } from "./setup";
 import * as assert from "assert";
 
 // The ids the host's page shell gives the catalog's controls (renderCatalogHtml).
@@ -172,9 +172,9 @@ describe("webviewsrc/focusiconcatalog", () => {
 		await new Promise(resolve => setTimeout(resolve, 60));
 		const requests = takePostedMessages().filter(m => m.command === "requestImages");
 		assert.strictEqual(requests.length, 1);
-		assert.strictEqual(requests[0].names.length, 3);
+		assert.deepStrictEqual(requests[0].names, ["GFX_focus_generic_industry_1", "GFX_MD_focus_ROM_army"], "not the hidden shine sprite");
 
-		window.dispatchEvent(new MessageEvent("message", { data: { type: "images", images: {
+		window.dispatchEvent(new MessageEvent("message", { data: { type: "images", id: requests[0].id, images: {
 			GFX_MD_focus_ROM_army: "data:image/png;base64,AAAA",
 			GFX_focus_generic_industry_1: null,
 		} } }));
@@ -186,5 +186,145 @@ describe("webviewsrc/focusiconcatalog", () => {
 		takePostedMessages();
 		document.getElementById("refresh")!.dispatchEvent(new MouseEvent("click"));
 		assert.deepStrictEqual(takePostedMessages(), [{ command: "reload" }]);
+	});
+});
+
+describe("webviewsrc/focusiconcatalog picture requests", () => {
+	const names = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `GFX_${from + i}`);
+	let report: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+	let page: EntrypointListeners | undefined;
+	let clock: ReturnType<typeof installWindowClock>;
+
+	const send = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data }));
+	const requests = () => recordedPosts().filter(m => m.command === "requestImages");
+	const answer = (request: { id: string; names: string[] }) =>
+		send({ type: "images", id: request.id, images: Object.fromEntries(request.names.map(name => [name, "data:image/png;base64,AAAA"])) });
+
+	function sendIcons(count: number, shine: string[] = []): void {
+		send({ type: "catalog", data: { gfxFiles: [], icons: names(0, count).map(name => (
+			{ name, gfxFile: "interface/goals.gfx", texture: `${name}.dds`, source: "mod", shine: shine.includes(name) })) } });
+		clock.advance(30);
+	}
+
+	// A fresh copy of the script for each test, since it remembers its open requests.
+	function open(count: number, shine?: string[]): void {
+		resetWebviewState();
+		document.body.innerHTML = body;
+		delete require.cache[require.resolve("../../../webviewsrc/focusiconcatalog")];
+		page = loadEntrypoint(() => require("../../../webviewsrc/focusiconcatalog")).listeners;
+		page.attach();
+		window.dispatchEvent(new Event("load"));
+		sendIcons(count, shine);
+	}
+
+	function scroll(shown: string[], isIntersecting = true): void {
+		report(shown.map(name => ({ target: tile(name), isIntersecting })));
+		clock.advance(30);
+	}
+
+	function search(text: string): void {
+		const input = document.getElementById("catalog-search") as HTMLInputElement;
+		input.value = text;
+		input.dispatchEvent(new Event("input"));
+		clock.advance(30);
+	}
+
+	function observe(): void {
+		(globalThis as any).IntersectionObserver = class {
+			constructor(callback: typeof report) { report = callback; }
+			observe() {}
+			disconnect() {}
+		};
+	}
+
+	beforeEach(() => {
+		observe();
+		clock = installWindowClock();
+	});
+
+	afterEach(() => {
+		page?.detach();
+		page = undefined;
+		clock.restore();
+		delete (globalThis as any).IntersectionObserver;
+		document.body.innerHTML = "";
+	});
+
+	it("has two requests open at most, and asks for tiles on screen before those near it", () => {
+		open(80);
+		scroll(names(0, 48));
+		assert.deepStrictEqual(requests().map(r => r.names), [names(0, 16), names(16, 32)]);
+
+		scroll(names(0, 48), false);
+		tile("GFX_79").getBoundingClientRect = () => ({ top: 10, bottom: 100 }) as DOMRect;
+		scroll(names(48, 80));
+		assert.strictEqual(requests().length, 2);
+		answer(requests()[0]);
+		assert.deepStrictEqual(requests()[2].names, ["GFX_79", ...names(48, 63)]);
+	});
+
+	it("drops a tile that left before its turn, and asks for it when it comes back", () => {
+		open(40);
+		scroll(names(0, 32));
+		scroll(["GFX_35"]);
+		scroll(["GFX_35"], false);
+		answer(requests()[0]);
+		assert.strictEqual(requests().length, 2);
+
+		scroll(["GFX_35"]);
+		assert.deepStrictEqual(requests()[2].names, ["GFX_35"]);
+	});
+
+	it("counts requests from before a reload until they are answered, and draws nothing from them", () => {
+		open(40);
+		scroll(names(0, 40));
+		sendIcons(40);
+		scroll(names(0, 40));
+		assert.strictEqual(requests().length, 2, "the old requests are still open");
+
+		answer(requests()[0]);
+		assert.strictEqual(document.querySelector(".catalog-tile img"), null);
+		assert.strictEqual(requests().length, 3);
+		assert.deepStrictEqual(requests()[2].names, names(0, 16), "asked again for the new icons");
+
+		// The host answers a request about replaced icons with none, which frees its place too.
+		send({ type: "images", id: requests()[1].id, images: {} });
+		assert.deepStrictEqual(requests()[3].names, names(16, 32));
+		answer(requests()[2]);
+		assert.ok(tile("GFX_0").querySelector("img"));
+		assert.deepStrictEqual(requests()[4].names, names(32, 40));
+	});
+
+	it("ignores an answer to a request it did not make", () => {
+		open(1);
+		send({ type: "images", id: "an earlier page:0", images: { GFX_0: "data:image/png;base64,AAAA" } });
+		assert.strictEqual(tile("GFX_0").querySelector("img"), null);
+	});
+
+	it("asks for no tile the filter hides", () => {
+		open(3);
+		search("gfx_1");
+		scroll(names(0, 3));
+		assert.deepStrictEqual(requests().map(r => r.names), [["GFX_1"]]);
+
+		search("");
+		scroll(names(0, 3));
+		assert.deepStrictEqual(requests()[1].names, ["GFX_0", "GFX_2"]);
+	});
+
+	it("asks for every tile without an observer, two requests at a time, and for one the filter shows", () => {
+		delete (globalThis as any).IntersectionObserver;
+		open(40, ["GFX_39"]);
+		assert.deepStrictEqual(requests().map(r => r.names), [names(0, 16), names(16, 32)]);
+		answer(requests()[0]);
+		assert.deepStrictEqual(requests()[2].names, names(32, 39));
+		answer(requests()[1]);
+		answer(requests()[2]);
+
+		const shine = document.getElementById("catalog-shine") as HTMLInputElement;
+		shine.checked = false;
+		shine.dispatchEvent(new Event("change"));
+		clock.advance(30);
+		assert.deepStrictEqual(requests()[3].names, ["GFX_39"]);
 	});
 });
