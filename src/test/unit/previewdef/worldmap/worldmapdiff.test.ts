@@ -105,37 +105,37 @@ describe('previewdef/worldmap/worldmapdiff', () => {
     });
 
     describe('diffItemList', () => {
-        it('produces no ranges for identical maps', () => {
+        it('produces no ranges for identical maps', async () => {
             const list = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
             const cachedList = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
-            const ranges = diffItemList(list, cachedList, 0, list.length);
+            const ranges = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(ranges, []);
         });
 
-        it('does not diff at all when list and cachedList are the same reference', () => {
+        it('does not diff at all when list and cachedList are the same reference', async () => {
             const list = [buildProvince(1, 3)];
             let calls = 0;
             const countingHash = (item: MapItem) => {
                 calls++;
                 return defaultHashItem(item);
             };
-            const ranges = diffItemList(list, list, 0, list.length, countingHash);
+            const ranges = await diffItemList(list, list, 0, list.length, countingHash);
             assert.deepStrictEqual(ranges, []);
             assert.strictEqual(calls, 0);
         });
 
-        it('matches the old isEqual-based diff for a single changed item', () => {
+        it('matches the old isEqual-based diff for a single changed item', async () => {
             const list = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
             const cachedList = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
             list[1] = buildProvince(2, 99);
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
             assert.deepStrictEqual(actual, [{ start: 1, end: 2 }]);
         });
 
-        it('matches the old isEqual-based diff across several scattered changes', () => {
+        it('matches the old isEqual-based diff across several scattered changes', async () => {
             const list = Array.from({ length: 20 }, (_, i) => buildProvince(i, 3));
             const cachedList = Array.from({ length: 20 }, (_, i) => buildProvince(i, 3));
             list[2] = buildProvince(2, 42);
@@ -143,12 +143,12 @@ describe('previewdef/worldmap/worldmapdiff', () => {
             list[10] = buildProvince(10, 42);
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
             assert.deepStrictEqual(actual, [{ start: 2, end: 4 }, { start: 10, end: 11 }]);
         });
 
-        it('does not re-hash unchanged items already hashed by an earlier diff call', () => {
+        it('does not re-hash unchanged items already hashed by an earlier diff call', async () => {
             let calls = 0;
             const countingSerialize = (item: unknown) => {
                 calls++;
@@ -161,56 +161,56 @@ describe('previewdef/worldmap/worldmapdiff', () => {
             const oldList = [unchangedA, unchangedB, buildProvince(3, 3)];
             const newList = [unchangedA, unchangedB, buildProvince(3, 4)];
 
-            diffItemList(newList, oldList, 0, newList.length, hash);
+            await diffItemList(newList, oldList, 0, newList.length, hash);
             const callsAfterFirstDiff = calls;
 
             const newerList = [unchangedA, unchangedB, buildProvince(3, 5)];
-            diffItemList(newerList, newList, 0, newerList.length, hash);
+            await diffItemList(newerList, newList, 0, newerList.length, hash);
 
             // unchangedA/unchangedB are the same object references as before: no extra serialize calls for them.
             assert.strictEqual(calls, callsAfterFirstDiff + 1);
         });
 
-        it('treats undefined entries the same as the old isEqual implementation', () => {
+        it('treats undefined entries the same as the old isEqual implementation', async () => {
             const list = [buildProvince(1, 3), undefined, buildProvince(3, 3)];
             const cachedList = [buildProvince(1, 3), undefined, buildProvince(3, 3)];
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
             assert.deepStrictEqual(actual, []);
         });
 
-        it('treats null entries as distinct from undefined entries, matching the old implementation', () => {
+        it('treats null entries as distinct from undefined entries, matching the old implementation', async () => {
             const list = [buildProvince(1, 3), null, buildProvince(3, 3)];
             const cachedList = [buildProvince(1, 3), undefined, buildProvince(3, 3)];
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
             assert.deepStrictEqual(actual, [{ start: 1, end: 2 }]);
         });
 
-        it('matches the old implementation when list length grows', () => {
+        it('matches the old implementation when list length grows', async () => {
             const cachedList = [buildProvince(1, 3), buildProvince(2, 3)];
             const list = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
             assert.deepStrictEqual(actual, [{ start: 2, end: 3 }]);
         });
 
-        it('matches the old implementation when list length shrinks', () => {
+        it('matches the old implementation when list length shrinks', async () => {
             const cachedList = [buildProvince(1, 3), buildProvince(2, 3), buildProvince(3, 3)];
             const list = [buildProvince(1, 3), buildProvince(2, 3)];
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(actual, expected);
         });
 
-        it('returns undefined once the change range count exceeds the limit, like the old implementation', () => {
+        it('returns undefined once the change range count exceeds the limit, like the old implementation', async () => {
             const length = 200;
             const list = Array.from({ length }, (_, i) => buildProvince(i, 1));
             const cachedList = Array.from({ length }, (_, i) => buildProvince(i, 1));
@@ -220,12 +220,12 @@ describe('previewdef/worldmap/worldmapdiff', () => {
             }
 
             const expected = oldIsEqualDiff(list, cachedList, 0, list.length);
-            const actual = diffItemList(list, cachedList, 0, list.length);
+            const actual = await diffItemList(list, cachedList, 0, list.length);
             assert.strictEqual(expected, undefined);
             assert.strictEqual(actual, undefined);
         });
 
-        it('honors an explicit changeMessagesCountLimit, e.g. the remaining budget after earlier calls filled part of it', () => {
+        it('honors an explicit changeMessagesCountLimit, e.g. the remaining budget after earlier calls filled part of it', async () => {
             // Three isolated single-item changes -> three separate ranges.
             const list = [buildProvince(0, 1), buildProvince(1, 1), buildProvince(2, 1), buildProvince(3, 1), buildProvince(4, 1)];
             const cachedList = [buildProvince(0, 1), buildProvince(1, 1), buildProvince(2, 1), buildProvince(3, 1), buildProvince(4, 1)];
@@ -233,43 +233,58 @@ describe('previewdef/worldmap/worldmapdiff', () => {
             list[2] = buildProvince(2, 2);
             list[4] = buildProvince(4, 2);
 
-            const full = diffItemList(list, cachedList, 0, list.length);
+            const full = await diffItemList(list, cachedList, 0, list.length);
             assert.deepStrictEqual(full, [{ start: 0, end: 1 }, { start: 2, end: 3 }, { start: 4, end: 5 }]);
 
-            assert.strictEqual(diffItemList(list, cachedList, 0, list.length, defaultHashItem, 0), undefined);
-            assert.strictEqual(diffItemList(list, cachedList, 0, list.length, defaultHashItem, 2), undefined);
-            assert.deepStrictEqual(diffItemList(list, cachedList, 0, list.length, defaultHashItem, 3), full);
-            assert.deepStrictEqual(diffItemList(list, cachedList, 0, list.length, defaultHashItem, 4), full);
+            assert.strictEqual(await diffItemList(list, cachedList, 0, list.length, defaultHashItem, 0), undefined);
+            assert.strictEqual(await diffItemList(list, cachedList, 0, list.length, defaultHashItem, 2), undefined);
+            assert.deepStrictEqual(await diffItemList(list, cachedList, 0, list.length, defaultHashItem, 3), full);
+            assert.deepStrictEqual(await diffItemList(list, cachedList, 0, list.length, defaultHashItem, 4), full);
         });
 
-        it('cuts one long run of changes into ranges no longer than a message may carry', () => {
+        it('cuts one long run of changes into ranges no longer than a message may carry', async () => {
             const length = 650;
             const list = Array.from({ length }, (_, i) => buildProvince(i, 2));
             const cachedList = Array.from({ length }, (_, i) => buildProvince(i, 1));
 
-            const actual = diffItemList(list, cachedList, 0, length);
+            const actual = await diffItemList(list, cachedList, 0, length);
             assert.deepStrictEqual(actual, [{ start: 0, end: 300 }, { start: 300, end: 600 }, { start: 600, end: 650 }]);
             assert.deepStrictEqual(actual, oldIsEqualDiff(list, cachedList, 0, length));
         });
 
-        it('counts the pieces of a long run against the range limit', () => {
+        it('counts the pieces of a long run against the range limit', async () => {
             const list = Array.from({ length: 5 }, (_, i) => buildProvince(i, 2));
             const cachedList = Array.from({ length: 5 }, (_, i) => buildProvince(i, 1));
 
             assert.deepStrictEqual(
-                diffItemList(list, cachedList, 0, 5, defaultHashItem, 3, 2),
+                await diffItemList(list, cachedList, 0, 5, defaultHashItem, 3, 2),
                 [{ start: 0, end: 2 }, { start: 2, end: 4 }, { start: 4, end: 5 }],
             );
-            assert.strictEqual(diffItemList(list, cachedList, 0, 5, defaultHashItem, 1, 2), undefined);
+            assert.strictEqual(await diffItemList(list, cachedList, 0, 5, defaultHashItem, 1, 2), undefined);
         });
     });
 
-    describe('map item contract', () => {
-        it('accepts an object, null and undefined entry', () => {
+    describe('map item contract', async () => {
+        it('accepts an object, null and undefined entry', async () => {
             const list: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
             const cachedList: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
 
-            assert.deepStrictEqual(diffItemList(list, cachedList, 0, list.length), []);
+            assert.deepStrictEqual(await diffItemList(list, cachedList, 0, list.length), []);
+        });
+
+        it('lets a timer run while it compares a long list', async () => {
+            const list = Array.from({ length: 40 }, (_, i) => buildProvince(i, 2));
+            const cachedList = Array.from({ length: 40 }, (_, i) => buildProvince(i, 1));
+            const slowHash = (item: MapItem) => {
+                const until = Date.now() + 1;
+                while (Date.now() < until) { /* stands in for serializing a large province */ }
+                return defaultHashItem(item);
+            };
+            let timerRan = false;
+            setTimeout(() => { timerRan = true; }, 0);
+            const ranges = await diffItemList(list, cachedList, 0, list.length, slowHash);
+            assert.deepStrictEqual(ranges, [{ start: 0, end: 40 }]);
+            assert.strictEqual(timerRan, true);
         });
 
         it('rejects a primitive at the type level', () => {
@@ -282,7 +297,7 @@ describe('previewdef/worldmap/worldmapdiff', () => {
                 // @ts-expect-error a string has no identity for the hasher's cache
                 createItemHasher()('province');
                 // @ts-expect-error a string list is not a list of map items
-                diffItemList(['province'], ['province'], 0, 1);
+                void diffItemList(['province'], ['province'], 0, 1);
             };
 
             assert.strictEqual(typeof primitiveCalls, 'function');

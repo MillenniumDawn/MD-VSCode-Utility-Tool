@@ -377,7 +377,7 @@ export class WorldMap {
 		await this.progressReporter(
 			localize("worldmap.progress.comparing", "Comparing changes..."),
 		);
-		const changeMessages = buildWorldMapChangeMessages(
+		const changeMessages = await buildWorldMapChangeMessages(
 			cachedWorldMap,
 			worldMap,
 		);
