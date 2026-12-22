@@ -91,7 +91,12 @@ interface MioTraitDef {
     _token: Token;
 }
 
-type MioFile = CustomMap<MioDef>;
+type MioDefinition = { _key: string, _value: HOIPartial<MioDef> };
+
+export interface MioDefinitions {
+    readonly ids: readonly string[];
+    get(id: string): MioDefinition | undefined;
+}
 
 const mioTraitSchema: SchemaDef<MioTraitDef> = {
     token: "string",
@@ -144,12 +149,38 @@ const mioSchema: SchemaDef<MioDef> = {
     },
 };
 
-const mioFileSchema: SchemaDef<MioFile> = {
-    _innerType: mioSchema,
+// Only indexes a file by organization id. Each organization is converted when first asked for.
+const mioFileSchema: SchemaDef<CustomMap<Raw>> = {
+    _innerType: "raw",
     _type: "map",
 };
 
-export interface MioFileSource {
+const definitionsByNode = new WeakMap<Node, MioDefinitions>();
+
+export function getMioDefinitions(node: Node): MioDefinitions {
+    let definitions = definitionsByNode.get(node);
+    if (definitions === undefined) {
+        const constants = {};
+        const index = convertNodeToJson<CustomMap<Raw>>(node, mioFileSchema, constants)._map;
+        const converted = new Map<string, MioDefinition>();
+        definitions = {
+            ids: Object.keys(index),
+            get(id) {
+                let definition = converted.get(id);
+                const raw = definition === undefined ? index[id]?._value?._raw : undefined;
+                if (raw !== undefined) {
+                    definition = { _key: id, _value: convertNodeToJson<MioDef>(raw, mioSchema, constants) };
+                    converted.set(id, definition);
+                }
+                return definition;
+            },
+        };
+        definitionsByNode.set(node, definitions);
+    }
+    return definitions;
+}
+
+interface MioFileSource {
     node: Node;
     filePath: string;
     // Ordered for this file alone: explicit #!mio files, then automatic discovery candidates.
@@ -161,24 +192,22 @@ interface MioIncludeSources {
     dependencies: string[];
 }
 
-export function getMiosFromFile(node: Node, dependentMios: Mio[], filePath: string, includes?: MioIncludeSources): Mio[] {
+export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncludeSources): Mio[] {
     const sources = [{ node, filePath, dependencies: includes?.dependencies }, ...(includes?.files ?? [])].map(source => ({
         filePath: source.filePath,
         dependencies: source.dependencies,
-        file: convertNodeToJson<MioFile>(source.node, mioFileSchema),
+        definitions: getMioDefinitions(source.node),
     }));
     type Source = typeof sources[number];
     const sourcesByPath = new Map(sources.map(source => [source.filePath, source]));
-    type Definition = { _key: string, _value: HOIPartial<MioDef> };
-    const file = sources[0]!.file;
     // Resolve organizations, not files: two files can include unrelated organizations from each
     // other without an include cycle. Definition identity also keeps duplicate IDs in distinct
     // files from being mistaken for the same organization on the active chain.
-    const resolved = new Map<Definition, Mio>();
-    const resolving: Definition[] = [];
+    const resolved = new Map<MioDefinition, Mio>();
+    const resolving: MioDefinition[] = [];
     const circularIncludes = new Map<Mio, string>();
 
-    function resolveMio(mioDefItem: Definition, source: Source): Mio {
+    function resolveMio(mioDefItem: MioDefinition, source: Source): Mio {
         const already = resolved.get(mioDefItem);
         if (already) {
             return already;
@@ -189,24 +218,21 @@ export function getMiosFromFile(node: Node, dependentMios: Mio[], filePath: stri
         let cutChain: string | undefined;
         resolving.push(mioDefItem);
         if (mioDef.include) {
-            baseMio = dependentMios.find(m => m.id === mioDef.include);
-            if (baseMio === undefined) {
-                // Each file has its own explicit dependencies ahead of automatic discovery.
-                // A nested dependency must not inherit the preview root's lookup order: its
-                // explicitly named base can compete with an ID in the generic organization file.
-                const externalSources = source.dependencies === undefined ? sources : source.dependencies
-                    .map(path => sourcesByPath.get(path))
-                    .filter((candidate): candidate is Source => candidate !== undefined);
-                const includeSource = externalSources.find(candidate => candidate !== source && candidate.file._map[mioDef.include!])
-                    ?? source;
-                const includeItem = includeSource.file._map[mioDef.include];
-                if (includeItem) {
-                    const cycleStart = resolving.indexOf(includeItem);
-                    if (cycleStart >= 0) {
-                        cutChain = [...resolving.slice(cycleStart), includeItem].map(item => item._key).join(' -> ');
-                    } else {
-                        baseMio = resolveMio(includeItem, includeSource);
-                    }
+            // Each file has its own explicit dependencies ahead of automatic discovery.
+            // A nested dependency must not inherit the preview root's lookup order: its
+            // explicitly named base can compete with an ID in the generic organization file.
+            const externalSources = source.dependencies === undefined ? sources : source.dependencies
+                .map(path => sourcesByPath.get(path))
+                .filter((candidate): candidate is Source => candidate !== undefined);
+            const includeSource = externalSources.find(candidate => candidate !== source && candidate.definitions.get(mioDef.include!))
+                ?? source;
+            const includeItem = includeSource.definitions.get(mioDef.include);
+            if (includeItem) {
+                const cycleStart = resolving.indexOf(includeItem);
+                if (cycleStart >= 0) {
+                    cutChain = [...resolving.slice(cycleStart), includeItem].map(item => item._key).join(' -> ');
+                } else {
+                    baseMio = resolveMio(includeItem, includeSource);
                 }
             }
         }
@@ -228,18 +254,18 @@ export function getMiosFromFile(node: Node, dependentMios: Mio[], filePath: stri
     }
 
     const result: Mio[] = [];
-    for (const key in file._map) {
-        const mioDefItem = file._map[key];
-        if (mioDefItem && !mioDefItem._value.include) {
-            result.push(resolveMio(mioDefItem, sources[0]!));
+    const root = sources[0]!;
+    const definitions = root.definitions.ids.map(id => root.definitions.get(id)!);
+    for (const mioDefItem of definitions) {
+        if (!mioDefItem._value.include) {
+            result.push(resolveMio(mioDefItem, root));
         }
     }
 
     // Keep the existing preview order: definitions without include first.
-    for (const key in file._map) {
-        const mioDefItem = file._map[key];
-        if (mioDefItem?._value.include) {
-            result.push(resolveMio(mioDefItem, sources[0]!));
+    for (const mioDefItem of definitions) {
+        if (mioDefItem._value.include) {
+            result.push(resolveMio(mioDefItem, root));
         }
     }
 

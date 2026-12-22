@@ -1,11 +1,12 @@
 import { ContentLoader, LoadResultOD, Dependency, LoaderSession } from "../../util/loader/loader";
-import { parseHoi4File } from "../../hoiformat/hoiparser";
+import { Node, parseHoi4File } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
-import { Mio, MioFileSource, getMiosFromFile } from "./schema";
+import { Mio, getMioDefinitions, getMiosFromFile } from "./schema";
 import { getGfxContainerFiles } from "../../util/gfxindex";
-import { listFilesFromModOrHOI4 } from "../../util/fileloader";
+import { listFilesFromModOrHOI4, readFileFromModOrHOI4 } from "../../util/fileloader";
 import { nationalFocusViewGfxFile } from "../../util/hoi4gui/exclusivelinkimages";
+import { error as logError } from "../../util/debug";
 
 export interface MioLoaderResult {
     mios: Mio[];
@@ -20,10 +21,18 @@ const exclusiveLinkGFX = nationalFocusViewGfxFile;
 const mioOrgDir = 'common/military_industrial_organization/organizations';
 const genericMio = `${mioOrgDir}/00_generic_organization.txt`;
 
+interface MioCandidate {
+    node: Node;
+    filePath: string;
+    explicitDependencies: Dependency[];
+}
+
+const mioPaths = (dependencies: Dependency[]) => dependencies.filter(d => d.type === 'mio').map(d => d.path);
+
 // A discovery candidate is only parsed here. Recursing through MioLoader would manufacture
 // A -> B -> A whenever two organization files share the same discovery folder.
-class MioDefinitionsLoader extends ContentLoader<MioFileSource & { explicitDependencies: Dependency[] }> {
-    protected async postLoad(content: string | undefined, dependencies: Dependency[], error: unknown): Promise<LoadResultOD<MioFileSource & { explicitDependencies: Dependency[] }>> {
+class MioDefinitionsLoader extends ContentLoader<MioCandidate> {
+    protected async postLoad(content: string | undefined, dependencies: Dependency[], error: unknown): Promise<LoadResultOD<MioCandidate>> {
         if (error || content === undefined) {
             throw error;
         }
@@ -39,37 +48,90 @@ export class MioLoader extends ContentLoader<MioLoaderResult> {
         if (error || (content === undefined)) {
             throw error;
         }
-        
-        const orgFiles = (await listFilesFromModOrHOI4(mioOrgDir))
-            .filter(f => f.toLowerCase().endsWith('.txt'))
-            .map(f => `${mioOrgDir}/${f}`);
-        const seen = new Set([this.file]);
-        const mioDependencies: string[] = [];
-        const sourceFiles: MioFileSource[] = [];
-        const explicitDependencies = [...dependencies];
-        const dependencyFiles = (explicit: Dependency[]) => uniq([
-            ...explicit.filter(d => d.type === 'mio').map(d => d.path), genericMio, ...orgFiles,
-        ]);
-        const rootDependencies = dependencyFiles(dependencies);
-        let pending = rootDependencies;
-        while (pending.length > 0) {
-            const batch = uniq(pending).filter(file => !seen.has(file));
-            batch.forEach(file => seen.add(file));
-            mioDependencies.push(...batch);
+
+        const root: MioCandidate = {
+            node: parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)),
+            filePath: this.file,
+            explicitDependencies: dependencies,
+        };
+        // Every file asked for, including one that failed to load, so creating it refreshes the preview.
+        const requested = new Set<string>();
+        const sources = new Map<string, MioCandidate>();
+        const load = async (files: string[]) => {
+            const batch = uniq(files).filter(file => file !== this.file && !requested.has(file));
+            batch.forEach(file => requested.add(file));
             session.throwIfCancelled();
-            const loaded = await this.loaderDependencies.loadMultiple(batch, session, MioDefinitionsLoader);
-            sourceFiles.push(...loaded.map(file => ({
-                ...file.result,
-                dependencies: dependencyFiles(file.result.explicitDependencies),
-            })));
-            const nextDependencies = loaded.flatMap(file => file.result.explicitDependencies);
-            explicitDependencies.push(...nextDependencies);
-            pending = nextDependencies.filter(d => d.type === 'mio').map(d => d.path);
+            const loaded = (await this.loaderDependencies.loadMultiple(batch, session, MioDefinitionsLoader)).map(file => file.result);
+            loaded.forEach(source => sources.set(source.filePath, source));
+            return loaded;
+        };
+
+        for (let pending = mioPaths(dependencies); pending.length > 0;) {
+            pending = (await load(pending)).flatMap(source => mioPaths(source.explicitDependencies));
         }
 
-        const mios = getMiosFromFile(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)), [], this.file, { files: sourceFiles, dependencies: rootDependencies });
+        const includesOf = (source: MioCandidate, ids: readonly string[]) => ids.flatMap(id => {
+            const include = getMioDefinitions(source.node).get(id)?._value.include;
+            return include ? [{ source, include }] : [];
+        });
+        // Walked in the order getMiosFromFile resolves them. The list grows as chains are followed.
+        const includes = includesOf(root, getMioDefinitions(root.node).ids);
+        let discovered: string[] = [];
+        if (includes.length > 0) {
+            const orgFiles = (await listFilesFromModOrHOI4(mioOrgDir))
+                .filter(f => f.toLowerCase().endsWith('.txt'))
+                .map(f => `${mioOrgDir}/${f}`);
+            // The generic file goes first. A mod that replaces the folder may not have one.
+            discovered = uniq([...orgFiles.filter(f => f === genericMio), ...orgFiles]);
+        }
+
+        // A file that does not contain an id cannot define it, so it is not worth parsing.
+        const texts = new Map<string, Buffer | undefined>();
+        const mentions = async (file: string, id: string) => {
+            if (!texts.has(file)) {
+                let text: Buffer | undefined;
+                try {
+                    text = (await readFileFromModOrHOI4(file))[0];
+                } catch (e) {
+                    logError(e);
+                }
+                texts.set(file, text);
+            }
+            return texts.get(file)?.includes(id) ?? false;
+        };
+
+        const lookupOrder = (source: MioCandidate) => uniq([...mioPaths(source.explicitDependencies), ...discovered]);
+        const followed = new Set<string>();
+        for (const { source, include } of includes) {
+            const explicit = mioPaths(source.explicitDependencies);
+            let found = source;
+            for (const file of lookupOrder(source)) {
+                if (file === source.filePath) {
+                    continue;
+                }
+                session.throwIfCancelled();
+                if (file !== this.file && !sources.has(file) && (explicit.includes(file) || await mentions(file, include))) {
+                    await load([file]);
+                }
+                const candidate = file === this.file ? root : sources.get(file);
+                if (candidate && getMioDefinitions(candidate.node).get(include)) {
+                    found = candidate;
+                    break;
+                }
+            }
+            const key = `${found.filePath}\n${include}`;
+            if (!followed.has(key)) {
+                followed.add(key);
+                includes.push(...includesOf(found, [include]));
+            }
+        }
+
+        const mios = getMiosFromFile(root.node, this.file, {
+            files: Array.from(sources.values(), source => ({ node: source.node, filePath: source.filePath, dependencies: lookupOrder(source) })),
+            dependencies: lookupOrder(root),
+        });
         const gfxDependencies = [
-            ...explicitDependencies.filter(d => d.type === 'gfx').map(d => d.path),
+            ...[root, ...sources.values()].flatMap(source => source.explicitDependencies).filter(d => d.type === 'gfx').map(d => d.path),
             ...await getGfxContainerFiles(mios.flatMap(m => Object.values(m.traits)).flatMap(t => t.icon)),
         ];
 
@@ -84,8 +146,9 @@ export class MioLoader extends ContentLoader<MioLoaderResult> {
                 ideaGFX,
                 exclusiveLinkGFX,
                 ...gfxDependencies,
-                `${mioOrgDir}/*`,
-                ...mioDependencies
+                // An include can be taken over by a file that is added or edited later.
+                ...(includes.length > 0 ? [`${mioOrgDir}/*`] : []),
+                ...requested,
             ]),
         };
     }

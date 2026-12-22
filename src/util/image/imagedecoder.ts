@@ -5,7 +5,7 @@
 // parallelizes across cores instead of serializing on one thread. On the web build (or when no
 // worker can be spawned, after every worker crashes, or when a job fails on its worker for a reason
 // other than bad input or a timeout) it falls back to a synchronous decode that is byte-for-byte
-// identical to the original inline getImage path.
+// identical to the original inline getImage path, one picture per turn of the event loop.
 //
 // worker_threads and every other node-only require live strictly inside `if (!IS_WEB_EXT)` blocks
 // (mirroring fileloader.ts) so terser dead-code-eliminates them from the web bundle.
@@ -13,7 +13,7 @@ import * as path from "path";
 import { PNG } from "pngjs";
 import { DDS } from "./dds";
 import { ddsToPng, isPngBuffer, pngToPng, tgaToPng } from "./converter";
-import { UserError } from "../common";
+import { UserError, yieldToEventLoop } from "../common";
 import { debug, error } from "../debug";
 import { getConfiguration } from "../vsccommon";
 
@@ -401,6 +401,26 @@ function postToWorker(id: number, job: PendingJob, state: WorkerState): void {
 	job.timer.unref();
 }
 
+// Settles once the previous host decode is done and the event loop has had a turn since.
+let hostDecodes: Promise<void> = Promise.resolve();
+
+// A burst of finished file reads would otherwise decode back to back without the host getting a turn.
+// The web build always decodes here, so it is paced the same way.
+function decodeOnHost(
+	buffer: Buffer,
+	kind: "dds" | "tga",
+	signal?: AbortSignal,
+): Promise<DecodedImage> {
+	const decoded = hostDecodes.then(() => {
+		if (signal?.aborted) {
+			throw abortedError();
+		}
+		return decodeImageToPngSync(buffer, kind);
+	});
+	hostDecodes = decoded.then(yieldToEventLoop, yieldToEventLoop);
+	return decoded;
+}
+
 export async function decodeImageToPng(
 	buffer: Buffer,
 	kind: "dds" | "tga",
@@ -428,12 +448,12 @@ export async function decodeImageToPng(
 				// work still looks spawned; without this the whole first render decodes to nothing and
 				// getImage caches that undefined for the image cache's full life.
 				error(e);
-				return decodeImageToPngSync(buffer, kind);
+				return decodeOnHost(buffer, kind, signal);
 			}
 		}
 	}
 
-	return decodeImageToPngSync(buffer, kind);
+	return decodeOnHost(buffer, kind, signal);
 }
 
 // The pool holds up to imageDecodeWorkers threads for the life of the extension host and nothing

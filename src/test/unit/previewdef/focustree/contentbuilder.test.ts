@@ -3,10 +3,11 @@ import { mock } from "node:test";
 import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
 import { convertNodeToJson } from "../../../../hoiformat/schema";
-import { buildFocusTreePayload } from "../../../../previewdef/focustree/contentbuilder";
+import { buildFocusTreeHtml, buildFocusTreeIconStyles, buildFocusTreePayload } from "../../../../previewdef/focustree/contentbuilder";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
+import { CorneredTileSprite } from "../../../../util/image/sprite";
 import * as localisationIndex from "../../../../util/localisationIndex";
 import { handOver } from "../../host";
 import { shape } from "../../markup";
@@ -91,6 +92,93 @@ describe("previewdef/focustree contentbuilder", () => {
 
 		it("gains no element or attribute from a slot named with a quote, a bracket and </style>", async () => {
 			assert.deepStrictEqual(shape(await inlayWindow(hostileId)), shape(await inlayWindow(plainId)));
+		});
+	});
+
+	describe("shortcut buttons", () => {
+		// The vanilla focus_tree_shortcut_item, cut to what decides its look.
+		const itemGui = `guiTypes = {
+			containerWindowType = {
+				name = "focus_tree_shortcut_item"
+				size = { width = 190 height = 72 }
+				buttonType = { name = "shortcut_button" spriteType = "GFX_border" size = { x = 190 y = 72 } }
+				instantTextboxType = { name = "name" position = { x = -32 y = -30 } maxWidth = 112 maxHeight = 60 orientation = center }
+				buttonType = { name = "focus_button" position = { x = 37 y = 37 } centerposition = yes scale = 0.6 }
+			}
+		}`;
+		const border = Object.create(CorneredTileSprite.prototype, {
+			id: { value: "border" }, width: { value: 192 }, height: { value: 192 },
+			borderSize: { value: { x: 64, y: 64 } }, getTiles: { value: () => [] }, frame: { value: () => undefined },
+		});
+		const icon = { uri: "cache://icon", width: 94, height: 86 };
+		const shortcuts = [{ name: "FIRST", target: "focus_a" }, { name: "SECOND", target: "focus_a" }];
+
+		function loader() {
+			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(itemGui)), guiFileSchema);
+			const shortcutGui = { item: gui.guitypes[0]!.containerwindowtype[0]! };
+			return { file, load: async () => ({ result: { focusTrees: [tree({ shortcuts })], gfxFiles: [], overlayGfxFiles: [], shortcutGui } }) } as never;
+		}
+
+		beforeEach(() => {
+			mock.method(imagecache, "getSpriteByGfxName", async (name: string) =>
+				name === "GFX_border" ? border : { image: icon, width: icon.width, height: icon.height, frame: () => undefined });
+		});
+
+		/** The declarations of every rule whose class the markup carries under this style name. */
+		function declarations(css: string, markup: string, name: string): string {
+			const classes = [...new Set(markup.match(new RegExp(`st-${name}(-\\d+)?(?![\\w-])`, "g")) ?? [])];
+			assert.ok(classes.length > 0, `no ${name} class in ${markup}`);
+			return classes.map(cls => new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? "").join(" ");
+		}
+
+		it("draws each as its own 72px row with the button at the size the gui declares", async () => {
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const items = payload.renderedShortcuts[0]!;
+			const css = payload.styleTable.toRawCss();
+
+			assert.strictEqual(items.length, 2);
+			for (const item of items) {
+				for (const name of ["shortcut-item", "button", "corneredtilesprite"]) {
+					const rule = declarations(css, item, name);
+					assert.ok(rule.includes("width: 190px") && rule.includes("height: 72px"), `${name}: ${rule}`);
+				}
+			}
+		});
+
+		it("lets a raw localisation key wrap inside the name box", async () => {
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(declarations(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!, "shortcut-name-common")
+				.includes("overflow-wrap: anywhere"));
+		});
+
+		it("clears the placeholder colour when the icon pass lays the picture over it", async () => {
+			const structure = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			const icons = await buildFocusTreeIconStyles(loader());
+			assert.ok(structure && icons);
+			const name = /st-shortcut-icon-[\w-]+/.exec(structure.renderedShortcuts[0]![0]!)![0];
+			const rule = (css: string) => new RegExp(`\\.${name} \\{([^}]*)\\}`).exec(css)![1]!;
+
+			assert.ok(rule(structure.styleTable.toRawCss()).includes("background: rgba"));
+			// The pushed rule only adds to the placeholder's, so it has to override the colour itself.
+			assert.ok(rule(icons.styleTable.toRawCss()).includes("background-color: transparent"));
+		});
+
+		// The game's shortcut_grid has format = "LOWER_LEFT": it fills upwards from the first shortcut.
+		it("stacks them upwards in file order, with the fold arrow under the list", async () => {
+			configure({ useConditionInFocus: false });
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+			const webview ={ asWebviewUri: (uri: unknown) => uri, cspSource: "" };
+			const page = buildFocusTreeHtml(payload, webview as never, { toString: () => file } as never);
+			const rule = (selector: string) => new RegExp(`${selector} \\{([^}]*)\\}`).exec(page)![1]!;
+
+			assert.deepStrictEqual(payload.renderedShortcuts[0]!.map(item => /data-shortcut-index="(\d)"/.exec(item)![1]), ["0", "1"]);
+			assert.match(rule("#shortcut-list"), /flex-direction: column-reverse;/);
+			assert.match(rule("#shortcut-overlay"), /flex-direction: column;/);
+			assert.ok(page.indexOf('id="shortcut-list"') < page.indexOf('id="shortcut-toggle"'));
 		});
 	});
 

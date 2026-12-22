@@ -37,7 +37,7 @@ function loaderForFile(content: string): any {
     return {
         file,
         load: async () => ({
-            result: { mios: getMiosFromFile(parseHoi4File(content), [], file), gfxFiles: [], frame: undefined },
+            result: { mios: getMiosFromFile(parseHoi4File(content), file), gfxFiles: [], frame: undefined },
         }),
     };
 }

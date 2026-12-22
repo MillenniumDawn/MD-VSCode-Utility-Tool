@@ -100,6 +100,12 @@ It enables the GFX index. Pick a tree with shared focuses and DDS or TGA icons, 
 in Millennium Dawn. The second launch must reuse both workspace indexes without reparsing.
 Cold means an empty extension cache, not an empty OS file cache.
 
+An optional last argument is a JSON object of editor settings, by full name. It is merged over the
+runner's own settings for both launches and recorded as `settings` in the results. For example,
+`'{"mdHoi4Utilities.imageDecodeWorkers": 1}'` compares one decode worker with the default of four.
+`config` in the results shows the values the editor used. `preview.workers` holds the number of live
+worker threads and, on Node 24 or later, each one's V8 heap statistics.
+
 `cold.json` and `cached.json` record both revisions, settings, index timers and memory in bytes.
 A launch that fails writes its error there instead, and the runner prints it. The matching `.log`
 files hold editor output. The editor runs with `--ozone-platform=x11`, so on a Wayland desktop it

@@ -45,6 +45,7 @@ const { fillEdges, getProvincesByPosition } = require('../out-test/src/previewde
 const { checkStatesContiguous } = require('../out-test/src/previewdef/worldmap/loader/supplyarea.js');
 const { parseBmp } = require('../out-test/src/util/image/bmp/bmpparser.js');
 const { DDS } = require('../out-test/src/util/image/dds/dds.js');
+const { PNG } = require('pngjs');
 
 // --- fixtures ---------------------------------------------------------------------------
 
@@ -282,6 +283,18 @@ async function sample(): Promise<Sample> {
 			DDS.parse(dds.buffer, dds.byteOffset).images[0].getFullRgba();
 		});
 	}
+
+	// 6. The other half of a decoded picture: writing it back out as a PNG, as imageWorker.ts does.
+	//    Gradients with a little grain, because what deflate costs depends on what the pixels show.
+	const picture = new PNG({ width: 1024, height: 1024 });
+	for (let i = 0; i < picture.data.length; i += 4) {
+		const x = (i / 4) % 1024;
+		const y = Math.floor(i / 4096);
+		picture.data.set([x >> 2, y >> 2, ((x + y) >> 3) + ((x * y) % 5), x < 64 ? 0 : 255], i);
+	}
+	await bench('PNG encode', '1024x1024', 5, () => {
+		PNG.sync.write(picture);
+	});
 
 	return {
 		results,
