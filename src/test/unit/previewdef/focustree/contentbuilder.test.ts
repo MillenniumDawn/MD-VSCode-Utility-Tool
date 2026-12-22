@@ -4,6 +4,7 @@ import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
 import { convertNodeToJson } from "../../../../hoiformat/schema";
 import { buildFocusTreeHtml, buildFocusTreeIconStyles, buildFocusTreePayload } from "../../../../previewdef/focustree/contentbuilder";
+import { FocusTreeLayout, standardFocusTreeLayout } from "../../../../previewdef/focustree/layout";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
@@ -239,6 +240,42 @@ describe("previewdef/focustree contentbuilder", () => {
 			const rule = /\.st-focus-titlebar-[\w-]+ \{([^}]*)\}/.exec(icons.styleTable.toRawCss())![1]!;
 
 			assert.ok(rule.includes("url(cache://GFX_default)") && rule.includes("display: block"), rule);
+		});
+
+		const layouts: [string, FocusTreeLayout, number][] = [
+			["standard", standardFocusTreeLayout, 147],
+			["gui", { ...standardFocusTreeLayout, mode: "gui", item: { ...standardFocusTreeLayout.item, nameWidth: 120 } }, 120],
+		];
+
+		for (const [mode, layout, width] of layouts) {
+			it(`boxes the name to the bar in the ${mode} layout only while the bar is shown`, async () => {
+				const stub = {
+					file,
+					load: async () => ({ result: { focusTrees: [tree({ focuses: plain })], gfxFiles: [], overlayGfxFiles: [], defaultTitlebarSprite: "GFX_default", layout } }),
+				} as never;
+				const payload = await buildFocusTreePayload(stub, undefined, { resolveIcons: false });
+				assert.ok(payload);
+				const rules = [...payload.styleTable.toRawCss().matchAll(/([^{}]+)\{([^}]*)\}/g)]
+					.map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }));
+				const boxing = rules.filter(rule => /st-focus-span|focus-label|focus-id/.test(rule.selector));
+				const shown = boxing.filter(rule => rule.selector.includes(":not(.no-name-bars *)"));
+
+				assert.ok(shown.some(rule => rule.body.includes(`width: ${width}px;`)), JSON.stringify(shown));
+				assert.ok(shown.every(rule => rule.selector.includes('[data-has-titlebar="true"]')), JSON.stringify(shown));
+				// Whatever else styles the text is what a tree without bars had before.
+				const always = boxing.filter(rule => !shown.includes(rule));
+				assert.deepStrictEqual(always.map(rule => rule.selector), [".st-focus-span"]);
+				assert.ok(!/(^|\s)(width|overflow|position: absolute)/.test(always[0]!.body), always[0]!.body);
+			});
+		}
+
+		it("names the focus in the tooltip, since the bar may cut the text short", async () => {
+			configure({ localisationIndex: true });
+			mock.method(localisationIndex, "getLocalisedTextQuick", async () => "A long name");
+			const payload = await buildFocusTreePayload(loader("GFX_default", { focus_a: focus() }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.match(payload.renderedFocus["focus_a"]!, /title="focus_a\s+A long name\s/);
 		});
 
 		// The link sits 33px under the slot's middle and the icons 18px over it.

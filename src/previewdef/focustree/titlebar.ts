@@ -20,6 +20,7 @@ export { nationalFocusViewGfxFile };
 interface TitlebarStyleDef {
     name: string;
     available: string;
+    unavailable: string;
     default: boolean;
 }
 
@@ -30,6 +31,7 @@ interface TitlebarStyleFile {
 const titlebarStyleSchema: SchemaDef<TitlebarStyleDef> = {
     name: "string",
     available: "string",
+    unavailable: "string",
     default: "boolean",
 };
 
@@ -45,12 +47,13 @@ async function readTitlebarStyles() {
     return convertNodeToJson<TitlebarStyleFile>(node, titlebarStyleFileSchema).style;
 }
 
-// The name bar of a focus that asks for no style: null when the file names none, undefined when
+// The name bar of a focus that asks for no style, as the game draws one not yet open to the player,
+// which is what the dark bars of a fresh tree are. Null when the file names none, undefined when
 // there is no file to read. Says nothing on failure: loadFocusTitlebarStyles reads the same file in
 // the same render and reports it.
 export async function loadDefaultTitlebarSprite(): Promise<string | null | undefined> {
     try {
-        return (await readTitlebarStyles()).find(style => style?.default && style.available)?.available ?? null;
+        return (await readTitlebarStyles()).find(style => style?.default && style.unavailable)?.unavailable ?? null;
     } catch {
         return undefined;
     }

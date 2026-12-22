@@ -2,7 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
-- [ Focus Tree Previewer ] Every focus name now sits on a name bar as in game. The new Name bars toggle, on by default, replaces Custom titlebars, and with it off the mutually exclusive line runs between the icons. Issue #996.
+- [ Focus Tree Previewer ] Every focus name now sits on a name bar as in game and wraps to fit it, clear of the mutually exclusive marker. The new Name bars toggle, on by default, replaces Custom titlebars. Issue #996.
 
   Bugfixes:
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.

@@ -941,7 +941,8 @@ async function renderFocus(
     const { titlebarClass, overlayClass, titlebarObject, overlayObject } =
         await registerFocusIconAndLayerStyles(focus, styleTable, gfxFiles, overlayGfxFiles, titlebars, resolveIcons);
 
-    let textContent = htmlEscape(focus.id);
+    let textContent = `<span class="focus-id">${htmlEscape(focus.id)}</span>`;
+    let tooltipName = '';
     if (getFlags().localisationIndex) {
         let key = focus.id;
         let name = await getLocalisedTextQuick(key);
@@ -951,8 +952,10 @@ async function renderFocus(
         }
         if (name && name !== key) {
             textContent += `<br/><span class="focus-name">${escapeAttr(name)}</span>`;
+            tooltipName = `\n${escapeAttr(name)}`;
         }
     }
+    const textClass = registerFocusTextStyles(styleTable, item);
 
     return `<div
     class="
@@ -968,7 +971,7 @@ async function renderFocus(
     start="${focus.token?.start}"
     end="${focus.token?.end}"
     ${file === focus.file ? '' : `file="${escapeAttr(focus.file)}"`}
-    title="${escapeAttr(focus.id)}\n({{position}})\n${escapeAttr(localize('focustree.tracehint', 'Shift+click: show only this focus\'s prerequisite lines'))}">
+    title="${escapeAttr(focus.id)}${tooltipName}\n({{position}})\n${escapeAttr(localize('focustree.tracehint', 'Shift+click: show only this focus\'s prerequisite lines'))}">
         <div
         class="{{iconClass}} ${styleTable.style('focus-icon-layer', () => `
             position: absolute;
@@ -1004,19 +1007,52 @@ async function renderFocus(
         <div class="focus-checkbox ${styleTable.style('focus-checkbox', () => `position: absolute; top: 1px; z-index: 3;`)}">
             <input id="checkbox-${normalizeForStyle(focus.id)}" type="checkbox"/>
         </div>
-        <span
-        class="${styleTable.style('focus-span', () => `
-            position: relative;
-            z-index: 3;
-            margin: 10px -400px;
-            margin-top: ${item.textTop}px;${item.textOffsetX === 0 ? '' : `
-            left: ${item.textOffsetX}px;`}
-            text-align: center;
-            display: inline-block;
-        `)}">
-        ${textContent}
-        </span>
+        <span class="${textClass}"><span class="focus-label">${textContent}</span></span>
     </div>`;
+}
+
+// The name's styles. On a shown bar it is boxed to the game's name box, centred, and cut after the
+// two lines the bar holds; without one it is free text under the icon.
+function registerFocusTextStyles(styleTable: StyleTable, item: FocusItemLayout): string {
+    const textClass = styleTable.style('focus-span', () => `
+        position: relative;
+        z-index: 3;
+        margin: 10px -400px;
+        margin-top: ${item.textTop}px;${item.textOffsetX === 0 ? '' : `
+        left: ${item.textOffsetX}px;`}
+        text-align: center;
+        display: inline-block;
+    `);
+    const onBar = `.focus-titlebar-layer[data-has-titlebar="true"] ~ .${textClass}:where(:not(.no-name-bars *))`;
+    // textTop + 13 is the middle of the game's name box, and two 16px lines are centred on it.
+    styleTable.raw(onBar, `
+        position: absolute;
+        top: ${item.textTop - 3}px;
+        left: ${withOffset('50%', item.textOffsetX)};
+        transform: translateX(-50%);
+        margin: 0;
+        width: ${item.nameWidth}px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 16px;
+        color: white;
+        text-shadow: 0 0 3px black;
+    `);
+    styleTable.raw(`${onBar} .focus-label`, `
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        min-width: 0;
+    `);
+    // The game shows the name alone; the id stays in the tooltip.
+    styleTable.raw(`${onBar} .focus-id:has(~ .focus-name), ${onBar} .focus-id ~ br`, `
+        display: none;
+    `);
+    return textClass;
 }
 
 interface Titlebars {

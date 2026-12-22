@@ -10,9 +10,9 @@ describe("previewdef/focustree/titlebar loadDefaultTitlebarSprite", () => {
 	const gold = "style = { name = gold available = GFX_gold }";
 	// [case, the styles file, the sprite read from it]
 	const cases: [string, string, string | null][] = [
-		["takes the available sprite of the style flagged as default", `${gold} style = { name = plain default = yes available = GFX_plain }`, "GFX_plain"],
+		["takes the unavailable sprite of the style flagged as default", `${gold} style = { name = plain default = yes available = GFX_plain unavailable = GFX_dark }`, "GFX_dark"],
 		["has none when no style is the default", gold, null],
-		["has none when the default is turned off", "style = { name = plain default = no available = GFX_plain }", null],
+		["has none when the default is turned off", "style = { name = plain default = no unavailable = GFX_dark }", null],
 	];
 
 	for (const [name, content, expected] of cases) {
