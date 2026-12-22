@@ -53,7 +53,8 @@ export interface ProvinceMap {
 
 export interface ProvinceGraph extends Region {
 	color: number;
-	coverZones: Zone[];
+	// Flat x, y, w, h per zone: a world map has over a million, too many for an object each.
+	coverZones: number[];
 	edges: ProvinceEdgeGraph[];
 }
 

@@ -1506,7 +1506,7 @@ describe('webview/eventtree rendering', () => {
     it('shows the event picture on hover only while the toggle is on', () => {
         const pictured: EventGraphPayload = payload(
             [eventNode('pictured:0', {
-                picture: { styleKey: 'event-picture-GFX_test', width: 400 },
+                picture: { key: 'GFX_test@1', width: 400, height: 150 },
             } as Partial<EventGraphEventNode>)],
             [],
             ['pictured:0'],
@@ -1539,6 +1539,124 @@ describe('webview/eventtree rendering', () => {
         window.dispatchEvent(new (window as any).MessageEvent('message', {
             data: { type: 'updateBody', styleCss: '', data: { eventGraph: integrationPayload } },
         }));
+    });
+
+    describe('event pictures asked for on hover', () => {
+        const pictured = (...keys: string[]) => payload(
+            keys.map((key, i) => eventNode(`pictured:${i}`, {
+                picture: { key, width: 217, height: 172 },
+            } as Partial<EventGraphEventNode>)),
+            [],
+            keys.map((_, i) => `pictured:${i}`),
+        );
+        // Looked up each time: every rebuild replaces the cards.
+        const send = (type: string, index = 0) => content()
+            .querySelectorAll('.event-picture-host')[index]!
+            .dispatchEvent(new (window as any).MouseEvent(type));
+        const popup = () => document.querySelector('.event-hover-picture') as HTMLElement | null;
+        const requests = () => takePostedMessages()
+            .filter(message => message.command === 'eventPicture')
+            .map(message => message.key);
+        const answer = (key: string, uri: string | null) => window.dispatchEvent(
+            new (window as any).MessageEvent('message', { data: { type: 'eventPicture', key, uri } }),
+        );
+        const uri = 'data:image/png;base64,AAAA';
+
+        beforeEach(() => {
+            // A payload with no pictures first, which forgets what the last test asked for.
+            push(integrationPayload);
+            setToggle('show-picture', true);
+            push(pictured('GFX_a@1'));
+            takePostedMessages();
+        });
+
+        after(() => {
+            push(integrationPayload);
+        });
+
+        it('shows a sized placeholder at once and fills that same popup when the picture arrives', () => {
+            send('mouseenter');
+            const shown = popup()!;
+            assert.deepStrictEqual(requests(), ['GFX_a@1']);
+            assert.strictEqual(shown.style.width, '217px');
+            assert.strictEqual(shown.style.height, '172px');
+            assert.strictEqual(shown.style.backgroundImage, '');
+            assert.ok(shown.classList.contains('event-hover-picture-loading'));
+            const position = [shown.style.left, shown.style.top];
+
+            answer('GFX_a@1', uri);
+            assert.strictEqual(popup(), shown, 'the popup must be neither closed nor replaced');
+            assert.ok(shown.style.backgroundImage.includes(uri), shown.style.backgroundImage);
+            assert.ok(!shown.classList.contains('event-hover-picture-loading'));
+            assert.deepStrictEqual([shown.style.left, shown.style.top, shown.style.width, shown.style.height],
+                [...position, '217px', '172px']);
+            send('mouseleave');
+            assert.strictEqual(popup(), null);
+        });
+
+        it('asks only once, whether or not the picture has arrived yet', () => {
+            send('mouseenter');
+            send('mouseleave');
+            send('mouseenter');
+            assert.deepStrictEqual(requests(), ['GFX_a@1']);
+            send('mouseleave');
+            answer('GFX_a@1', uri);
+            assert.strictEqual(popup(), null, 'a late answer must not reopen the popup');
+
+            send('mouseenter');
+            assert.ok(popup()!.style.backgroundImage.includes(uri));
+            assert.deepStrictEqual(requests(), []);
+            send('mouseleave');
+        });
+
+        it('asks for nothing while pictures are off', () => {
+            setToggle('show-picture', false);
+            send('mouseenter');
+            assert.strictEqual(popup(), null);
+            assert.deepStrictEqual(requests(), []);
+        });
+
+        it('closes the placeholder of a picture that cannot be decoded and leaves it closed', () => {
+            send('mouseenter');
+            assert.deepStrictEqual(requests(), ['GFX_a@1']);
+            answer('GFX_a@1', null);
+            assert.strictEqual(popup(), null);
+
+            send('mouseenter');
+            assert.strictEqual(popup(), null);
+            assert.deepStrictEqual(requests(), []);
+        });
+
+        it('keeps the pictures an edit left alone and drops the answer for one it replaced', () => {
+            push(pictured('GFX_a@1', 'GFX_b@1'));
+            send('mouseenter', 0);
+            answer('GFX_a@1', uri);
+            send('mouseleave', 0);
+            send('mouseenter', 1);
+            assert.deepStrictEqual(requests(), ['GFX_a@1', 'GFX_b@1']);
+
+            push(pictured('GFX_a@1', 'GFX_b@2'));
+            send('mouseenter', 1);
+            assert.deepStrictEqual(requests(), ['GFX_b@2']);
+            answer('GFX_b@1', uri);
+            assert.strictEqual(popup()!.style.backgroundImage, '', 'the old version must not be drawn');
+            send('mouseleave', 1);
+
+            send('mouseenter', 0);
+            assert.ok(popup()!.style.backgroundImage.includes(uri));
+            assert.deepStrictEqual(requests(), []);
+            send('mouseleave', 0);
+        });
+
+        it('asks again for a picture whose request the page moved past and came back to', () => {
+            send('mouseenter');
+            push(pictured('GFX_b@1'));
+            push(pictured('GFX_a@1'));
+            takePostedMessages();
+            send('mouseenter');
+            assert.deepStrictEqual(requests(), ['GFX_a@1']);
+            send('mouseleave');
+        });
     });
 
     it('re-renders from a pushed update instead of reloading', () => {

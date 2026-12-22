@@ -22,6 +22,8 @@ export interface FocusItemLayout {
     overlayOffsetY: number;
     textOffsetX: number;
     textTop: number;
+    // How wide the name may be where it sits on its bar.
+    nameWidth: number;
 }
 
 // The way the tree grows from its first row, which the game takes from the grid's `format`.
@@ -62,6 +64,7 @@ export const standardFocusTreeLayout: FocusTreeLayout = {
         overlayOffsetY: -3,
         textOffsetX: 0,
         textTop: 85,
+        nameWidth: 147,
     },
     // Where the game draws the link: through the middle of the name bar, across the gap between the
     // two bars. The icons' centre sits 28px under the top of `bg` (exclusive item y 28 + exclusive_offset
@@ -110,8 +113,18 @@ export interface FocusShortcutGui {
     toggle?: HOIPartial<ButtonType>;
 }
 
+function topWindows(guiFiles: HOIPartial<GuiFile>[]): Window[] {
+    return guiFiles.flatMap(f => f.guitypes).flatMap(t => [...t.containerwindowtype, ...t.windowtype]);
+}
+
+/** The sprite of the `bg` button the game draws a focus name on. */
+export function findFocusNameBarSprite(guiFiles: HOIPartial<GuiFile>[]): string | undefined {
+    const bg = byName(findWindow(topWindows(guiFiles), 'national_focus_item')?.buttontype, 'bg');
+    return bg?.quadtexturesprite ?? bg?.spritetype;
+}
+
 export function findFocusShortcutGui(guiFiles: HOIPartial<GuiFile>[]): FocusShortcutGui {
-    const windows = guiFiles.flatMap(f => f.guitypes).flatMap(t => [...t.containerwindowtype, ...t.windowtype]);
+    const windows = topWindows(guiFiles);
     return {
         item: findWindow(windows, 'focus_tree_shortcut_item'),
         toggle: byName(findWindow(windows, 'nationalfocusview')?.buttontype, 'toggle_shortcuts'),
@@ -268,6 +281,7 @@ export function buildFocusTreeLayout(guiFiles: HOIPartial<GuiFile>[]): FocusTree
             overlayOffsetY: shift(standard.item.overlayOffsetY, overlay.y, reference.overlay.y),
             textOffsetX: shift(standard.item.textOffsetX, nameCenter, reference.name.x + reference.name.maxWidth / 2),
             textTop: shift(standard.item.textTop, name.y, reference.name.y),
+            nameWidth: length(nameBox?.maxwidth) ?? standard.item.nameWidth,
         },
         ...(links ? { links } : {}),
         ...(center ? { center } : {}),

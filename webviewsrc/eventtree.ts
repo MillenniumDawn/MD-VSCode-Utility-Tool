@@ -68,6 +68,8 @@ initCommon();
 // Marker on every hover-picture popup (appended to body, outside #eventtreecontent) so a re-render
 // can sweep any that were stranded by replacing their host node mid-hover.
 const hoverPictureClass = "event-hover-picture";
+// On the popup until its picture has arrived from the host.
+const hoverPictureLoadingClass = "event-hover-picture-loading";
 // The same, for the effects panel.
 const effectTooltipClass = "ev-effects-tip";
 
@@ -389,8 +391,9 @@ function buildEventCard(node: EventGraphEventNode): HTMLDivElement {
 
 	if (node.picture) {
 		card.classList.add("event-picture-host");
-		card.setAttribute("picture-style-key", node.picture.styleKey);
+		card.setAttribute("picture-key", node.picture.key);
 		card.setAttribute("picture-width", String(node.picture.width));
+		card.setAttribute("picture-height", String(node.picture.height));
 	}
 
 	const head = document.createElement("div");
@@ -713,6 +716,50 @@ function applyToolbarFlags(): void {
 
 //#region Hover picture
 
+// Pictures are asked for on first hover. These outlive a rebuild of the cards; a key carries its
+// texture's version, so a changed picture is a new entry. Null is one the host could not decode.
+const pictureUris = new Map<string, string | null>();
+const requestedPictures = new Set<string>();
+let hoverPicture: { key: string; element: HTMLDivElement } | undefined;
+
+function fillHoverPicture(element: HTMLDivElement, uri: string): void {
+	element.classList.remove(hoverPictureLoadingClass);
+	element.style.backgroundImage = `url("${uri}")`;
+}
+
+// Forgets the pictures an update took away, including requests the host will now never answer.
+function prunePictures(): void {
+	const keys = new Set(
+		payload.nodes.flatMap((node) => (node.kind === "event" && node.picture ? [node.picture.key] : [])),
+	);
+	for (const key of [...pictureUris.keys(), ...requestedPictures]) {
+		if (!keys.has(key)) {
+			pictureUris.delete(key);
+			requestedPictures.delete(key);
+		}
+	}
+}
+
+window.addEventListener(
+	"message",
+	tryRun(function (event: MessageEvent) {
+		const msg = event.data;
+		// An answer for a picture no longer requested belongs to an older version of the page.
+		if (msg?.type !== "eventPicture" || !requestedPictures.delete(msg.key)) {
+			return;
+		}
+		pictureUris.set(msg.key, msg.uri);
+		if (!hoverPicture || hoverPicture.key !== msg.key) {
+			return;
+		}
+		if (msg.uri === null) {
+			hoverPicture.element.remove();
+		} else {
+			fillHoverPicture(hoverPicture.element, msg.uri);
+		}
+	}),
+);
+
 function showPictureWhenHover() {
 	const eventNodes = document.getElementsByClassName(
 		"event-picture-host",
@@ -726,26 +773,30 @@ function showPictureWhenHover() {
 }
 
 function showPictureWhenHoverElement(eventNode: HTMLDivElement) {
-	const pictureKey = eventNode.attributes.getNamedItem("picture-style-key")?.value;
-	const pictureWidthStr = eventNode.attributes.getNamedItem("picture-width")?.value;
-	if (!pictureKey || !pictureWidthStr) {
+	const pictureKey = eventNode.getAttribute("picture-key");
+	const pictureWidth = Number(eventNode.getAttribute("picture-width"));
+	const pictureHeight = Number(eventNode.getAttribute("picture-height"));
+	if (!pictureKey) {
 		return;
 	}
-
-	const pictureWidth = parseInt(pictureWidthStr);
 
 	let hoverElement: HTMLDivElement | undefined = undefined;
 
 	eventNode.addEventListener("mouseenter", () => {
-		if (panning$.value) {
+		const uri = pictureUris.get(pictureKey);
+		if (panning$.value || uri === null) {
 			return;
 		}
-		// getBoundingClientRect is already in zoomed pixels, but the sprite style is not, so the
+		// getBoundingClientRect is already in zoomed pixels, but the picture's size is not, so the
 		// popup is scaled to match the card it belongs to rather than dwarfing it when zoomed out.
 		const scale = currentScale();
 		const position = eventNode.getBoundingClientRect();
 		hoverElement = document.createElement("div");
-		hoverElement.className = pictureKey + " " + hoverPictureClass;
+		hoverElement.className = `${hoverPictureClass} ${hoverPictureLoadingClass}`;
+		// Sized before the picture is here, so its arrival moves nothing.
+		hoverElement.style.width = `${pictureWidth}px`;
+		hoverElement.style.height = `${pictureHeight}px`;
+		hoverElement.style.backgroundSize = `${pictureWidth}px`;
 		hoverElement.style.position = "absolute";
 		hoverElement.style.transform = `scale(${scale})`;
 		hoverElement.style.transformOrigin = "top left";
@@ -756,6 +807,13 @@ function showPictureWhenHoverElement(eventNode: HTMLDivElement) {
 			window.scrollY +
 			"px";
 		document.body.append(hoverElement);
+		hoverPicture = { key: pictureKey, element: hoverElement };
+		if (uri !== undefined) {
+			fillHoverPicture(hoverElement, uri);
+		} else if (!requestedPictures.has(pictureKey)) {
+			requestedPictures.add(pictureKey);
+			vscode.postMessage({ command: "eventPicture", key: pictureKey });
+		}
 	});
 
 	eventNode.addEventListener("mouseleave", () => {
@@ -800,6 +858,7 @@ wireUpdateBody<EventGraphPayload>({
 	dataKey: "eventGraph",
 	apply: (next) => {
 		payload = next;
+		prunePictures();
 	},
 	rebuild: buildContent,
 });

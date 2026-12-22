@@ -36,7 +36,7 @@ async function main(): Promise<void> {
 	try {
 		if (process.argv[2] === "--bench-startup") {
 			const { benchmarkStartup } = await import("./startup/runner");
-			return await benchmarkStartup(version, extensionDevelopmentPath, process.argv[3], process.argv[4]);
+			return await benchmarkStartup(version, extensionDevelopmentPath, process.argv[3], process.argv[4], process.argv[5]);
 		}
 		const workspacePath = fs.mkdtempSync(path.join(os.tmpdir(), "md-utilities-index-"));
 		try {
