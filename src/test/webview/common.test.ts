@@ -1,6 +1,7 @@
-import { recordedPosts, resetWebviewState, takeRuntimeErrors } from './setup';
+import { installWindowClock, recordedPosts, resetWebviewState, takeRuntimeErrors } from './setup';
 import * as assert from 'assert';
-import { copyArray, tryRun, getState, setState, setPreviewOption, enableZoom, scrollToState, subscribeNavigators, subscribeRefreshButton, initCommon } from '../../../webviewsrc/util/common';
+import { copyArray, tryRun, getState, setState, setPreviewOption, enableZoom, scrollToState, subscribeNavigators, subscribeRefreshButton, initCommon, takePayload } from '../../../webviewsrc/util/common';
+import { vscode } from '../../../webviewsrc/util/vscode';
 
 describe('webview/util/common', function () {
     beforeEach(function () {
@@ -481,7 +482,19 @@ describe('webview/util/common', function () {
                 assert.strictEqual(calls.length, perFrame * 2);
                 assert.ok(calls.slice(perFrame).every(c => c[0] === 50 && c[1] === 25), JSON.stringify(calls));
 
-                document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+                // The end of a drag posts the position it left, without waiting for the timer.
+                (window as any).pageXOffset = 50;
+                window.dispatchEvent(new Event('scroll'));
+                const posted: number[] = [];
+                const realSetState = vscode.setState;
+                vscode.setState = (state: any) => { posted.push(state.xOffset); realSetState(state); };
+                try {
+                    document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+                } finally {
+                    vscode.setState = realSetState;
+                    (window as any).pageXOffset = 0;
+                }
+                assert.deepStrictEqual(posted, [50]);
                 move(0, 0);
                 await frame();
                 assert.strictEqual(calls.length, perFrame * 2);
@@ -492,6 +505,100 @@ describe('webview/util/common', function () {
                 window.scroll = orig;
                 document.body.innerHTML = '';
             }
+        });
+    });
+
+    describe('saving the scroll position', function () {
+        let clock: ReturnType<typeof installWindowClock>;
+        let posts: Record<string, any>[];
+        const realSetState = vscode.setState;
+
+        const scrollTo = (x: number, y: number) => {
+            (window as any).pageXOffset = x;
+            (window as any).pageYOffset = y;
+            window.dispatchEvent(new Event('scroll'));
+        };
+
+        before(function () {
+            initCommon();
+            window.dispatchEvent(new Event('load'));
+        });
+
+        beforeEach(function () {
+            clock = installWindowClock();
+            // Whatever an earlier suite's scrolling left waiting goes out before the count starts.
+            setState({});
+            posts = [];
+            vscode.setState = (state: any) => {
+                posts.push({ ...state });
+                realSetState(state);
+            };
+        });
+
+        afterEach(function () {
+            setState({});
+            vscode.setState = realSetState;
+            clock.restore();
+            (window as any).pageXOffset = 0;
+            (window as any).pageYOffset = 0;
+        });
+
+        it('keeps the position at once and posts it once for a run of scrolls', function () {
+            scrollTo(10, 1);
+            clock.advance(60);
+            scrollTo(20, 2);
+            assert.strictEqual(getState().xOffset, 20);
+            assert.strictEqual(posts.length, 0);
+
+            // Counted from the first scroll, so a pan that never stops still posts.
+            clock.advance(40);
+            assert.deepStrictEqual(posts.map(p => [p.xOffset, p.yOffset]), [[20, 2]]);
+
+            scrollTo(30, 3);
+            clock.advance(100);
+            assert.deepStrictEqual(posts.map(p => p.xOffset), [20, 30]);
+        });
+
+        it('lets another write carry the position and drops the waiting post', function () {
+            scrollTo(10, 1);
+            setState({ filter: 'navy' });
+            clock.advance(1000);
+
+            assert.deepStrictEqual(posts.map(p => [p.xOffset, p.yOffset, p.filter]), [[10, 1, 'navy']]);
+        });
+
+        for (const type of ['pagehide', 'blur']) {
+            it(`posts a waiting position on ${type}, and nothing when none waits`, function () {
+                window.dispatchEvent(new Event(type));
+                assert.strictEqual(posts.length, 0);
+
+                scrollTo(10, 1);
+                window.dispatchEvent(new Event(type));
+                clock.advance(1000);
+                assert.deepStrictEqual(posts.map(p => p.xOffset), [10]);
+            });
+        }
+
+        it('posts a waiting position before the refresh button asks for a reload', function () {
+            document.body.innerHTML = '<button id="refresh"></button>';
+            subscribeRefreshButton();
+            scrollTo(10, 1);
+
+            document.getElementById('refresh')!.click();
+
+            assert.deepStrictEqual(posts.map(p => p.xOffset), [10]);
+        });
+    });
+
+    describe('takePayload', function () {
+        it('hands the payload over once and takes it off the window', function () {
+            const payload = { cards: ['one'] };
+            const empty = { cards: [] as string[] };
+            (window as any).bopPreview = payload;
+
+            assert.strictEqual(takePayload('bopPreview', empty), payload);
+            assert.strictEqual('bopPreview' in window, false);
+            assert.strictEqual(takePayload('bopPreview', empty), empty);
         });
     });
 

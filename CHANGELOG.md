@@ -11,6 +11,7 @@ Unreleased
 - [ Localisation ] After a localisation file is added, changed or removed, the next start only reads the changed files again instead of all of them. Issue #942.
 - [ Localisation ] The localisation index now only holds English and your preview language, so it builds faster and uses much less memory. Changing the preview language reads that language's files then. Issue #948.
 - [ Events Previewer ] Event files with many pictures open faster. Each picture now loads the first time you hover its event, with a placeholder until it arrives. Issue #938.
+- [ Previews ] Panning a preview and opening large character files do less repeated work, and card and graph previews no longer keep their first contents in memory after an edit. Issue #947.
 
   Bugfixes:
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.

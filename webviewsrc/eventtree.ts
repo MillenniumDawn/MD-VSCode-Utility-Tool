@@ -4,6 +4,7 @@ import {
 	initCommon,
 	getState,
 	setState,
+	takePayload,
 	panning$,
 	currentScale,
 } from "./util/common";
@@ -104,7 +105,7 @@ const emptyPayload: EventGraphPayload = {
 	effectBlocks: [],
 };
 
-let payload = window.eventGraph ?? emptyPayload;
+let payload = takePayload("eventGraph", emptyPayload);
 
 let showLocalisation: boolean = getState().showLocalisation ?? true;
 // An option's own `trigger = { ... }` gate, shown on the card, and the condition on the arrow that

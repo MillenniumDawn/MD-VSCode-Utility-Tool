@@ -52,6 +52,17 @@ export async function buildCharacterPreviewPayload(
 ): Promise<CharacterPreviewPayload> {
 	const cards: CharacterCard[] = [];
 	const cardIdsByGroup = new Map<CharacterGroupKind, string[]>();
+	// A trait card depends on its id alone, and a file repeats the same ids across many characters.
+	// The promise is kept, not the card, because one card asks for all its traits at once.
+	const builtTraits = new Map<string, Promise<TraitCard>>();
+	const traitCard = (id: string): Promise<TraitCard> => {
+		let built = builtTraits.get(id);
+		if (!built) {
+			built = buildTrait(id, loadResult, styleTable);
+			builtTraits.set(id, built);
+		}
+		return built;
+	};
 
 	for (const character of loadResult.characters.characters) {
 		const roleKinds = character.roles.map((r) => r.kind);
@@ -70,7 +81,7 @@ export async function buildCharacterPreviewPayload(
 				roleKinds,
 				portrait,
 				loadResult,
-				styleTable,
+				traitCard,
 			);
 			cards.push(card);
 			const key: CharacterGroupKind = role?.kind ?? noRole;
@@ -109,7 +120,7 @@ async function buildCard(
 	roleKinds: CharacterRoleKind[],
 	portrait: ResolvedPortrait,
 	loadResult: CharactersLoaderResult,
-	styleTable: StyleTable,
+	traitCard: (id: string) => Promise<TraitCard>,
 ): Promise<CharacterCard> {
 	const definitions = loadResult.modifierDefinitions;
 	const kind: CharacterGroupKind = role?.kind ?? noRole;
@@ -117,9 +128,7 @@ async function buildCard(
 	const [name, desc, traits, skills, modifiers, research] = await Promise.all([
 		buildName(character),
 		localise(character.descKey),
-		Promise.all(
-			(role?.traits ?? []).map((id) => buildTrait(id, loadResult, styleTable)),
-		),
+		Promise.all((role?.traits ?? []).map(traitCard)),
 		// A skill is a count of points, not a modifier: it has no MODIFIER_ key and no percentage
 		// to it, so the definitions are deliberately not consulted.
 		formatModifiers(role?.skills ?? [], {}),

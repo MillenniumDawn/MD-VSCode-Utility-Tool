@@ -1,4 +1,4 @@
-import { tryRun, subscribeNavigators, initCommon, getState, setState } from "./util/common";
+import { tryRun, subscribeNavigators, initCommon, getState, setState, takePayload } from "./util/common";
 import { applyNav } from "./util/card";
 import { bindLocalisationToggle, gateToggle, toggleBinder } from "./util/toolbar";
 import { feLocalize } from "./util/i18n";
@@ -19,8 +19,7 @@ initCommon();
 
 const emptyPayload: BopPreviewPayload = { cards: [], hasLocalisation: false };
 
-let payload: BopPreviewPayload =
-	(window as unknown as { bopPreview?: BopPreviewPayload }).bopPreview ?? emptyPayload;
+let payload = takePayload("bopPreview", emptyPayload);
 
 let showLocalisation: boolean = getState().showLocalisation ?? true;
 
