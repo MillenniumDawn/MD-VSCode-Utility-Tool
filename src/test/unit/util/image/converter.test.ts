@@ -7,6 +7,7 @@ import {
 	ddsToPng,
 	isPngBuffer,
 	pngToPng,
+	readImageSize,
 	readPngHeaderDimensions,
 	tgaToPng,
 } from "../../../../util/image/converter";
@@ -94,6 +95,28 @@ describe("PNG reading", () => {
 	it("reports a broken PNG as bad input, not as a failure of the tool", () => {
 		assert.throws(() => pngToPng(png.subarray(0, 40)), isUserError(/^Unsupported png format: /));
 		assert.throws(() => pngToPng(Buffer.from("not a png at all")), isUserError(/^Unsupported png format: /));
+	});
+});
+
+describe("readImageSize", () => {
+	it("reads a PNG, DDS or TGA size from the header alone", () => {
+		const dds = Buffer.alloc(128);
+		dds.write("DDS ");
+		dds.writeUInt32LE(172, 12);
+		dds.writeUInt32LE(217, 16);
+		const tga = Buffer.alloc(18);
+		tga.writeUInt16LE(397, 12);
+		tga.writeUInt16LE(153, 14);
+
+		assert.deepStrictEqual(readImageSize(pngFile(pngHeader(4, 3, 0)), "a.png"), { width: 4, height: 3 });
+		assert.deepStrictEqual(readImageSize(dds, "a.DDS"), { width: 217, height: 172 });
+		assert.deepStrictEqual(readImageSize(tga, "a.tga"), { width: 397, height: 153 });
+	});
+
+	it("refuses a truncated header, an impossible size and another file type", () => {
+		assert.throws(() => readImageSize(Buffer.from("DDS "), "a.dds"), isUserError(/Unsupported or truncated image/));
+		assert.throws(() => readImageSize(Buffer.alloc(18), "a.tga"), isUserError(/TGA image size 0x0/));
+		assert.throws(() => readImageSize(Buffer.alloc(32), "a.bmp"), isUserError(/Unsupported or truncated image/));
 	});
 });
 

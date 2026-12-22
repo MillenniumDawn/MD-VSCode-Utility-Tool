@@ -4,8 +4,7 @@ import { getFlags } from "../../util/featureflags";
 import { localise } from "../localise";
 import { ConditionComplexExpr } from "../../hoiformat/condition";
 import { Token } from "../../hoiformat/hoiparser";
-import { getSpriteByGfxName } from "../../util/image/imagecache";
-import { StyleTable, normalizeForStyle } from "../../util/styletable";
+import { getSpriteTextureInfo } from "../../util/image/imagecache";
 import { HOIEvent, HOIEventOption } from "./schema";
 import {
 	EventGraphEdge,
@@ -301,7 +300,7 @@ interface BuildContext {
 	nodes: EventGraphNode[];
 	edges: EventGraphEdge[];
 	loaderResult: EventsLoaderResult;
-	styleTable: StyleTable;
+	pictures: Map<string, Promise<EventGraphEventNode["picture"]>>;
 	nextId: { value: number };
 	// See maxFromDepthOf. Bounds how much of the scope stack takes part in node identity.
 	maxFromDepth: number;
@@ -347,13 +346,12 @@ function internEffects(effects: EffectTreeNode[], context: BuildContext): number
 export async function buildEventGraphPayload(
 	graph: EventNode[],
 	loaderResult: EventsLoaderResult,
-	styleTable: StyleTable,
 ): Promise<EventGraphPayload> {
 	const context: BuildContext = {
 		nodes: [],
 		edges: [],
 		loaderResult,
-		styleTable,
+		pictures: new Map(),
 		nextId: { value: 0 },
 		maxFromDepth: maxFromDepthOf(graph),
 		visited: new Map(),
@@ -500,9 +498,7 @@ async function makeEventGraphNode(
 	context: BuildContext,
 ): Promise<EventGraphEventNode> {
 	const event = node.event;
-	const picture = event.picture
-		? await getSpriteByGfxName(event.picture, context.loaderResult.gfxFiles)
-		: undefined;
+	const picture = event.picture ? await pictureOf(event.picture, context) : undefined;
 
 	return {
 		id,
@@ -525,21 +521,20 @@ async function makeEventGraphNode(
 		nav: event.token
 			? { start: event.token.start, end: event.token.end, file: event.file }
 			: undefined,
-		picture: picture
-			? {
-					styleKey: context.styleTable.style(
-						"event-picture-" + normalizeForStyle(event.picture ?? "-empty"),
-						() => `
-                            background-image: url(${picture.image.uri});
-                            background-size: ${picture.image.width}px;
-                            width: ${picture.image.width}px;
-                            height: ${picture.image.height}px;
-                        `,
-					),
-					width: picture.image.width,
-				}
-			: undefined,
+		picture,
 	};
+}
+
+// Looked up once per name, and never decoded here.
+function pictureOf(name: string, context: BuildContext): Promise<EventGraphEventNode["picture"]> {
+	let picture = context.pictures.get(name);
+	if (picture === undefined) {
+		picture = getSpriteTextureInfo(name, context.loaderResult.gfxFiles).then(
+			(info) => info && { key: `${name}@${info.version}`, width: info.width, height: info.height },
+		);
+		context.pictures.set(name, picture);
+	}
+	return picture;
 }
 
 async function makeOptionGraphNode(
