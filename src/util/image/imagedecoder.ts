@@ -80,6 +80,9 @@ const liveWorkers = new Set<WorkerState>();
 // Once every worker has failed to spawn or crashed we never respawn; every subsequent decode uses the
 // sync fallback (see the brief). In-flight jobs at crash time are rejected.
 let workerUnavailable = false;
+// Until some worker has answered a job, a worker that fails is taken as one that cannot start at all
+// (a missing or broken entry file), so its replacements would fail the same way.
+let workerEverAnswered = false;
 // In the bundle __dirname is dist/, next to extension.js, where the imageWorker entry is emitted.
 const defaultWorkerPath = path.join(__dirname, "imageWorker.js");
 let workerPath = defaultWorkerPath;
@@ -166,6 +169,7 @@ if (!IS_WEB_EXT) {
 }
 
 function onWorkerMessage(state: WorkerState, response: WorkerResponse): void {
+	workerEverAnswered = true;
 	state.inFlight = Math.max(0, state.inFlight - 1);
 	const job = pendingJobs.get(response.id);
 	if (job) {
@@ -241,7 +245,7 @@ function removeWorker(state: WorkerState): void {
 	// Only the pool flag flips here: the worker being removed is crashing on its own and keeps
 	// its listeners, so its 'exit' event still reaches onWorkerExit (and liveWorkers) rather
 	// than being cut off by disableWorker's terminate.
-	if (workers.length === 0) {
+	if (workers.length === 0 || !workerEverAnswered) {
 		workerUnavailable = true;
 	}
 	dispatchJobs();
@@ -367,7 +371,7 @@ function dispatchJobs(): void {
 		if (!state) {
 			// With no worker left nothing will take the queue: fail it so each caller falls back
 			// to the sync decode instead of waiting forever.
-			if (workers.length === 0) {
+			if (workers.length === 0 || workerUnavailable) {
 				failQueuedJobs(new Error("no image decode worker available"));
 			}
 			return;
@@ -467,6 +471,7 @@ export function disposeImageDecodeWorkers(): void {
 export function _setImageWorkerPathForTest(newPath: string): void {
 	workerPath = newPath;
 	workerUnavailable = false;
+	workerEverAnswered = false;
 	workerPoolSize = undefined;
 	workers.length = 0;
 	pendingJobs.clear();
