@@ -67,6 +67,7 @@ function makePreview() {
 	const html: string[] = [];
 	let delivery: Promise<boolean> = Promise.resolve(true);
 	let onPost = () => undefined as void;
+	let onViewState = () => undefined as void;
 	const panel = {
 		visible: true,
 		webview: {
@@ -79,13 +80,15 @@ function makePreview() {
 			},
 			onDidReceiveMessage: () => disposable,
 		},
-		onDidChangeViewState: () => disposable,
+		onDidChangeViewState: (listener: () => void) => { onViewState = listener; return disposable; },
 		onDidDispose: () => disposable,
 	};
 	const preview = new TestPreview(uri, panel as unknown as vscode.WebviewPanel);
 	return {
 		preview, posted, html,
 		dropPosts() { delivery = Promise.resolve(false); },
+		deliverPosts() { delivery = Promise.resolve(true); },
+		setVisible(visible: boolean) { panel.visible = visible; onViewState(); },
 		deferPost() {
 			let resolve!: (delivered: boolean) => void;
 			delivery = new Promise<boolean>(done => { resolve = done; });
@@ -163,4 +166,86 @@ describe("previewdef/updateablepreview deferred posts", () => {
 			assert.strictEqual(h.preview.state.htmlPropertyStale, false);
 		});
 	}
+});
+
+describe("previewdef/updateablepreview unchanged stylesheet", () => {
+	const A = ".st-a { top: 0; }\n.st-b { top: 1px; }\n";
+	const reordered = ".st-b { top: 1px; }\n.st-a { top: 0; }\n";
+	const B = ".st-a { top: 2px; }\n.st-b { top: 1px; }\n";
+
+	const styled = (n: string, styleCss: string): LoaderRenderResult => ({
+		html: `<full>${n}</full>`,
+		update: { styleCss, data: { n } },
+	});
+
+	async function open(styleCss = A) {
+		const h = makePreview();
+		let edits = 0;
+		h.preview.next = styled("open", styleCss);
+		await h.preview.full(document);
+		return {
+			...h,
+			// Sends one edit and answers the stylesheet that went to the page with it.
+			async edit(next: string): Promise<string | undefined> {
+				h.preview.next = styled(`edit ${++edits}`, next);
+				await h.preview.update(document);
+				return (h.posted.at(-1) as { styleCss?: string }).styleCss;
+			},
+		};
+	}
+
+	it("leaves out a stylesheet the page has, in either rule order", async () => {
+		const h = await open();
+		assert.strictEqual(await h.edit(A), undefined);
+		assert.strictEqual(await h.edit(reordered), undefined);
+		assert.deepStrictEqual(h.posted.at(-1), { type: "updateBody", data: { n: "edit 2" } });
+		// A repost goes into a page rebuilt from the html, so it carries everything.
+		assert.deepStrictEqual(h.preview.state.latestUpdateMessage, { type: "updateBody", styleCss: reordered, data: { n: "edit 2" } });
+	});
+
+	it("sends every stylesheet after one that differs from the html, even a change back", async () => {
+		const h = await open();
+		assert.strictEqual(await h.edit(B), B);
+		assert.strictEqual(await h.edit(B), B);
+		assert.strictEqual(await h.edit(A), A);
+	});
+
+	it("compares against the html a hidden panel was given", async () => {
+		const h = await open();
+		await h.edit(B);
+		h.setVisible(false);
+		h.setVisible(true);
+		assert.strictEqual(await h.edit(B), undefined);
+		assert.strictEqual(await h.edit(A), A);
+	});
+
+	it("compares against the html assigned while the panel was hidden", async () => {
+		const h = await open();
+		h.setVisible(false);
+		h.preview.next = styled("while hidden", B);
+		await h.preview.update(document);
+		h.setVisible(true);
+		assert.strictEqual(await h.edit(B), undefined);
+	});
+
+	it("compares against the html assigned after a dropped post", async () => {
+		const h = await open();
+		h.dropPosts();
+		await h.edit(B);
+		h.deliverPosts();
+		assert.strictEqual(await h.edit(B), undefined);
+	});
+
+	it("sends the stylesheet when the panel was hidden while a change was in flight", async () => {
+		const h = await open();
+		const gate = h.deferPost();
+		const pending = h.edit(B);
+		await gate.started;
+		h.setVisible(false);
+		gate.resolve(true);
+		await pending;
+		h.deliverPosts();
+		h.setVisible(true);
+		assert.strictEqual(await h.edit(A), A);
+	});
 });

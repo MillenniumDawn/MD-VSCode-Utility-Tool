@@ -1,6 +1,7 @@
 import type * as vscode from "vscode";
 import { PreviewBase } from "./previewbase";
 import { fnv1a32, fnv1a32Value } from "../util/hash";
+import { sameStyleRules } from "../util/styletable";
 
 // Shared base for previews that re-render in place instead of tearing the webview down on every
 // change. LoaderPreview (event/gui/mio/technology), GfxPreview and FocusTreePreview all extend it;
@@ -225,6 +226,10 @@ export abstract class UpdateablePreviewBase extends PreviewBase {
 	private latestUpdateMessage:
 		| (LoaderUpdateMessage & { type: "updateBody" })
 		| undefined = undefined;
+	// The stylesheet in the html the panel holds, while the live page can only be showing that one.
+	// An update that would repeat it goes without it. A post that changes it forgets it until the
+	// next assign: the page can reload from the html at any time, and nothing tells the host.
+	private pageStyleCss: string | undefined = undefined;
 
 	constructor(uri: vscode.Uri, panel: vscode.WebviewPanel, browserSmoke = false) {
 		super(uri, panel, browserSmoke);
@@ -246,6 +251,7 @@ export abstract class UpdateablePreviewBase extends PreviewBase {
 				// a posted render's page gets built.
 				this.latestUpdateMessage = undefined;
 				this.panel.webview.html = renderedHtml(this.latestRender);
+				this.pageStyleCss = this.latestRender.update?.styleCss;
 				this.htmlPropertyStale = false;
 			}
 		}));
@@ -298,6 +304,7 @@ export abstract class UpdateablePreviewBase extends PreviewBase {
 		this.beforeRenderAssign();
 		this.latestUpdateMessage = undefined;
 		this.panel.webview.html = renderedHtml(rendered);
+		this.pageStyleCss = rendered.update?.styleCss;
 	}
 
 	// What the panel currently shows, for the paths that have no new page to hand out.
@@ -339,6 +346,7 @@ export abstract class UpdateablePreviewBase extends PreviewBase {
 		this.lastSideFingerprint = rendered.sideFingerprint;
 		this.latestRender = rendered;
 		this.htmlPropertyStale = false;
+		this.pageStyleCss = rendered.update?.styleCss;
 		await this.onRenderApplied(rendered, true, true);
 		return renderedHtml(rendered);
 	}
@@ -386,9 +394,18 @@ export abstract class UpdateablePreviewBase extends PreviewBase {
 		// Advance bookkeeping only after the apply succeeds. If the post/assign throws, the state
 		// stays un-advanced so the next render retries instead of skipping on a matching hash.
 		if (decision.kind === "post") {
-			const delivered = await this.panel.webview.postMessage(decision.message);
+			const { styleCss, ...withoutStyle } = decision.message;
+			const onPage =
+				styleCss !== undefined &&
+				this.pageStyleCss !== undefined &&
+				sameStyleRules(this.pageStyleCss, styleCss);
+			const delivered = await this.panel.webview.postMessage(onPage ? withoutStyle : decision.message);
 			if (this.isDisposed) {
 				return;
+			}
+			// Cleared after the await, so a hidden-panel flush during it cannot set it back.
+			if (!onPage) {
+				this.pageStyleCss = undefined;
 			}
 			if (delivered) {
 				// The page is not built here: the render is kept so the flush on hide can build it.
