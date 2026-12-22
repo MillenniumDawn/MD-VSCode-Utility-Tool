@@ -244,7 +244,7 @@ function buildStub() {
         workspace,
         window,
         commands,
-        env: { clipboard: { readText: async () => '', writeText: async () => undefined }, openExternal: async () => true },
+        env: { language: 'en', clipboard: { readText: async () => '', writeText: async () => undefined }, openExternal: async () => true },
         FileType,
         ExtensionMode: { Production: 1, Development: 2, Test: 3 },
         ConfigurationTarget,
