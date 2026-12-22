@@ -12,6 +12,7 @@ v1.1.55
 - [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
 - [ Focus Icon Catalog ] Page reloads and file refreshes share one running build and one pending refresh. Issue #987.
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
+- [ Previews ] The editor stays responsive while many pictures load in the browser version, or after the background image decoding has stopped working. Issue #894.
 
 v1.1.54
 
