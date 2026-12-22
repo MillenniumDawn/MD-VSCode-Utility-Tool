@@ -97,6 +97,8 @@ export interface IndexWorld {
 	listings: number;
 	/** How many file reads the builds and the event handlers asked for. */
 	reads: number;
+	/** The documents open in the editor. */
+	textDocuments: vscode.TextDocument[];
 	/** Whether Cancel on the progress notification has been pressed. */
 	cancelled: boolean;
 	/** The cache files, by full path, once the test has given the indexes a disk with useDisk. */
@@ -119,6 +121,7 @@ function editorFor(world: IndexWorld) {
 	const underThisRoot = (path: string) => path === storageRoot || path.startsWith(`${storageRoot}/`);
 	return {
 		ProgressLocation: { Notification: 15 },
+		env: { language: "en" },
 		Uri: {
 			file: (path: string) => new FakeUri(path),
 			joinPath: (base: FakeUri, ...parts: string[]) => new FakeUri(posix.join(base.path, ...parts)),
@@ -131,7 +134,9 @@ function editorFor(world: IndexWorld) {
 			getConfiguration: () => world.settings,
 			workspaceFolders: [{ uri: new FakeUri("/ws") }],
 			getWorkspaceFolder: () => ({ uri: new FakeUri("/ws") }),
-			textDocuments: [],
+			get textDocuments() {
+				return world.textDocuments;
+			},
 			onDidChangeWorkspaceFolders: disposable,
 			onDidChangeConfiguration: disposable,
 			onDidChangeTextDocument: disposable,
@@ -186,6 +191,7 @@ export function useIndexWorld(reset: () => void, settings: Record<string, unknow
 			read: () => Buffer.alloc(0),
 			listings: 0,
 			reads: 0,
+			textDocuments: [],
 			cancelled: false,
 			disk,
 			storageRoot,

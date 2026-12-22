@@ -10,6 +10,10 @@ import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { GuiFileLoader } from "../../../../previewdef/gui/loader";
 import { FocusTreeLoader } from "../../../../previewdef/focustree/loader";
+import { nationalFocusViewGuiFile } from "../../../../previewdef/focustree/layout";
+import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
+import { parseHoi4File } from "../../../../hoiformat/hoiparser";
+import { convertNodeToJson } from "../../../../hoiformat/schema";
 import { handOver } from "../../host";
 
 const file = "common/national_focus/test.txt";
@@ -62,6 +66,30 @@ describe("previewdef/focustree/loader shared load", () => {
 		failOverlay = false;
 		await loader.load(new LoaderSession(false));
 		assert.strictEqual(overlays, 3);
+	});
+
+	// The styles file is one of the tree's dependencies, so an edit to it arrives as dependencyChanged.
+	it("falls back to the gui's name bar once the styles file stops naming a default", async () => {
+		let styled: string | null = "GFX_styled";
+		mock.method(titlebar, "loadDefaultTitlebarSprite", async () => styled);
+		mock.method(guiwindowindex, "listGuiGfxFiles", async () => []);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
+		const gui = convertNodeToJson<GuiFile>(parseHoi4File(`guiTypes = { containerWindowType = {
+			name = "national_focus_item" buttonType = { name = "bg" quadTextureSprite = "GFX_gui_bg" }
+		} }`), guiFileSchema);
+		mock.method(GuiFileLoader.prototype, "load", async () => ({ result: { guiFiles: [{ file: nationalFocusViewGuiFile, data: gui }] }, dependencies: [] }));
+		const loader = new FocusTreeLoader(file, async () => "focus_tree = { id = t focus = { id = f x = 0 y = 0 } }");
+
+		const before = await loader.load(new LoaderSession(false));
+		assert.strictEqual(before.result.defaultTitlebarSprite, "GFX_styled");
+		assert.ok(!before.dependencies.includes(nationalFocusViewGuiFile));
+
+		styled = null;
+		const after = await loader.load(new LoaderSession(true));
+		assert.strictEqual(after.result.defaultTitlebarSprite, "GFX_gui_bg");
+		assert.ok(after.dependencies.includes(nationalFocusViewGuiFile));
+		// The icon pass loads without dependencyChanged and must see the same answer.
+		assert.strictEqual((await loader.load(new LoaderSession(false))).result.defaultTitlebarSprite, "GFX_gui_bg");
 	});
 
 	// A session joins the load another session started and shares its outcome. Whatever the loader

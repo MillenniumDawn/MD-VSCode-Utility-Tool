@@ -17,12 +17,16 @@ import {
 type LocalisationData = Record<string, Record<string, string>>;
 
 interface LocalisationHalf {
+	/** The `l_*` languages this half holds. */
+	readonly wanted: ReadonlySet<string>;
 	languages: Record<string, FilePrecedenceIndex<string>>;
+	/** Per file, the languages it has that are not held here. */
+	unread: Map<string, string[]>;
 }
 
-// 4: records retain each file's own text, including definitions shadowed by another file.
-// Version 3 also contains winner-only records (the failed-read retry migration).
-const LOC_CACHE_VERSION = 4;
+// 5: only the languages a lookup can read, plus a null record for each other language of a file.
+// Version 4 holds every language.
+const LOC_CACHE_VERSION = 5;
 const langSuffixPattern = ymlSuffixes.join("|");
 const localisationFileFilter = new RegExp(
 	`.*_(${langSuffixPattern})\\.yml$`,
@@ -31,13 +35,33 @@ const localisationFileFilter = new RegExp(
 
 /**
  * One language of one .yml file, as one line of the cache. The file's keys are the entries' keys,
- * so the cache no longer carries a second copy of every key alongside the index.
+ * so the cache no longer carries a second copy of every key alongside the index. Null entries mark a
+ * language that was not wanted when the file was parsed; wanting it later parses the file again.
  */
 type LocCacheRecord = [
 	langKey: string,
 	filePath: string,
-	entries: Record<string, string>,
+	entries: Record<string, string> | null,
 ];
+
+function setEntries(
+	{ languages }: LocalisationHalf,
+	langKey: string,
+	filePath: string,
+	entries: Record<string, string>,
+): void {
+	(languages[langKey] ?? (languages[langKey] = new FilePrecedenceIndex())).setFile(filePath, entries);
+}
+
+/** The language previews are localised in: the setting's, else the editor's. */
+function activeLanguage(): string {
+	const setting = getFlags().previewLocalisation;
+	return (setting ? isoBySettingName[setting] : undefined) ?? host().env.language;
+}
+
+function ymlSuffixFor(language: string): string {
+	return ymlSuffixByIso[language.toLowerCase()] || defaultYmlSuffix;
+}
 
 const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>({
 	name: "localisationIndex",
@@ -52,28 +76,49 @@ const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>
 	filter: (relativePath) => localisationFileFilter.test(relativePath),
 	extension: ".yml",
 	cacheVersion: LOC_CACHE_VERSION,
-	fullRebuildOnAnyChange: true,
-	newHalf: () => ({ languages: {} }),
+	// The lookup's two languages: the active one and the English it falls back to.
+	variant: () => [...new Set([defaultYmlSuffix, ymlSuffixFor(activeLanguage())])].join(),
+	newHalf: (_source, variant) => ({ wanted: new Set(variant.split(",")), languages: {}, unread: new Map() }),
 	recordFilePath: ([, file]) => file,
-	hydrate: ({ languages }, [langKey, filePath, entries], skipFiles) => {
-		if (!skipFiles.has(filePath)) {
-			(languages[langKey] ?? (languages[langKey] = new FilePrecedenceIndex())).setFile(filePath, entries);
+	recordNeedsParse: ({ wanted }, [langKey, , entries]) => entries === null && wanted.has(langKey),
+	hydrate: (half, [langKey, filePath, entries], skipFiles) => {
+		if (skipFiles.has(filePath)) {
+			return;
+		}
+		if (entries !== null && half.wanted.has(langKey)) {
+			setEntries(half, langKey, filePath, entries);
+		} else {
+			const unread = half.unread.get(filePath);
+			if (unread) {
+				unread.push(langKey);
+			} else {
+				half.unread.set(filePath, [langKey]);
+			}
 		}
 	},
 	parseFile: fillLocalisationItems,
-	serialize: ({ languages }) => Object.entries(languages).flatMap(([langKey, language]) =>
-		language.records().map(({ file, entries }): LocCacheRecord => [langKey, file, entries])),
-	removeFile: ({ languages }, relative) => {
+	serialize: ({ languages, unread }) => [
+		...Object.entries(languages).flatMap(([langKey, language]) =>
+			language.records().map(({ file, entries }): LocCacheRecord => [langKey, file, entries])),
+		...[...unread].flatMap(([file, langKeys]) =>
+			langKeys.map((langKey): LocCacheRecord => [langKey, file, null])),
+	],
+	removeFile: ({ languages, unread }, relative) => {
 		for (const language of Object.values(languages)) {
 			language.removeFile(relative);
 		}
+		unread.delete(relative);
 	},
-	mergeFile: ({ languages }, parsed, relative) => {
+	mergeFile: (workspace, parsed, relative) => {
 		for (const [langKey, language] of Object.entries(parsed.languages)) {
 			const record = language.records().find(record => record.file === relative);
 			if (record) {
-				(languages[langKey] ?? (languages[langKey] = new FilePrecedenceIndex())).setFile(relative, record.entries);
+				setEntries(workspace, langKey, relative, record.entries);
 			}
+		}
+		const unread = parsed.unread.get(relative);
+		if (unread) {
+			workspace.unread.set(relative, unread);
 		}
 	},
 });
@@ -81,15 +126,10 @@ const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>
 export async function getLocalisedTextQuick(
 	localisationKey: string | undefined,
 ): Promise<string | undefined> {
-	if (getFlags().previewLocalisation) {
-		return getLocalisedText(
-			localisationKey,
-			isoBySettingName[getFlags().previewLocalisation] ?? host().env.language,
-		);
-	}
-	return getLocalisedText(localisationKey, host().env.language);
+	return getLocalisedText(localisationKey, activeLanguage());
 }
 
+/** Only the active language and English are indexed; any other language answers in English. */
 export async function getLocalisedText(
 	localisationKey: string | undefined,
 	language: string,
@@ -104,12 +144,9 @@ export async function getLocalisedText(
 
 	await localisationIndex.ensureBuilt().catch(() => undefined);
 
-	const langKey = ymlSuffixByIso[language.toLowerCase()] || defaultYmlSuffix;
-	const defaultLangKey = defaultYmlSuffix;
-
 	return (
-		lookupLocalisation(langKey, localisationKey) ??
-		lookupLocalisation(defaultLangKey, localisationKey) ??
+		lookupLocalisation(ymlSuffixFor(language), localisationKey) ??
+		lookupLocalisation(defaultYmlSuffix, localisationKey) ??
 		localisationKey
 	);
 }
@@ -127,7 +164,7 @@ function lookupLocalisation(
 
 /** Returns whether the file was read and parsed, so a re-index knows not to discard what it has. */
 async function fillLocalisationItems(
-	{ languages }: LocalisationHalf,
+	half: LocalisationHalf,
 	localisationFile: IndexFile,
 	options: FileSourceOptions,
 ): Promise<boolean> {
@@ -140,13 +177,25 @@ async function fillLocalisationItems(
 	if (fileBuffer === undefined) {
 		return false;
 	}
-	const content = fileBuffer.toString();
+	// The headers decide, not the file name. A file with nothing wanted is not even decoded. A value
+	// that happens to contain a header only costs one spare parse.
+	const present = ymlSuffixes.filter((langKey) => fileBuffer.includes(`${langKey}:`));
+	const unread = present.filter((langKey) => !half.wanted.has(langKey));
 
 	try {
-		const localisations = parseLocalisation(content);
-		for (const langKey in localisations) {
-			const entries = localisations[langKey] ?? {};
-			(languages[langKey] ?? (languages[langKey] = new FilePrecedenceIndex())).setFile(filePath, entries);
+		if (unread.length < present.length) {
+			const localisations = parseLocalisation(fileBuffer.toString());
+			for (const langKey of half.wanted) {
+				const entries = localisations[langKey];
+				if (entries) {
+					setEntries(half, langKey, filePath, entries);
+				}
+			}
+		}
+		if (unread.length > 0) {
+			half.unread.set(filePath, unread);
+		} else {
+			half.unread.delete(filePath);
 		}
 		return true;
 	} catch (e) {

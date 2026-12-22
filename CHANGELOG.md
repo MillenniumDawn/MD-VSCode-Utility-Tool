@@ -9,9 +9,13 @@ v1.1.55
 - [ Previews ] Previews with thousands of pictures spend less time on bookkeeping while they load. Issue #892.
 - [ Previews ] Large .gfx files open much faster and use far less memory, because pictures now load as you scroll to them. Issue #937.
 - [ World Map ] The map uses much less memory for province shapes, both in the editor and in the preview. Issue #933.
+- [ Focus Tree Previewer ] Every focus name now sits on a name bar as in game and wraps to fit it, clear of the mutually exclusive marker. The new Name bars toggle, on by default, replaces Custom titlebars. Issue #996.
+- [ Localisation ] After a localisation file is added, changed or removed, the next start only reads the changed files again instead of all of them. Issue #942.
+- [ Localisation ] The localisation index now only holds English and your preview language, so it builds faster and uses much less memory. Changing the preview language reads that language's files then. Issue #948.
 
   Bugfixes:
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
+- [ Previews ] Text you close without saving no longer comes back in previews after a restart.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
 - [ Focus Icon Catalog ] Ctrl+click reports when the editor cannot open an icon definition and offers to refresh. Issue #986.
