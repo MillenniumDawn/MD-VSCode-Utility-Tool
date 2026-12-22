@@ -1,5 +1,15 @@
 import * as assert from "assert";
-import { sortItems } from "../../../../../previewdef/worldmap/loader/common";
+import { mergeCoverZones, sortItems } from "../../../../../previewdef/worldmap/loader/common";
+
+describe("previewdef/worldmap/loader/common mergeCoverZones", () => {
+	it("weighs packed zones by area and joins the two sides of the seam", () => {
+		assert.deepStrictEqual(mergeCoverZones([0, 0, 2, 2, 98, 0, 2, 4], 100), {
+			boundingBox: { x: 98, y: 0, w: 4, h: 4 },
+			centerOfMass: { x: 99.66666666666667, y: 1.6666666666666667 },
+			mass: 12,
+		});
+	});
+});
 
 type Sortable = { id: number };
 

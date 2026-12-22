@@ -186,6 +186,7 @@ guiTypes = {
             overlayOffsetY: -5,
             textOffsetX: 4,
             textTop: 77,
+            nameWidth: 147,
         });
     });
 
@@ -273,7 +274,15 @@ guiTypes = {
         // Half of 100 against half of the game's 147, from the same left edge.
         assert.strictEqual(item.textOffsetX, standardFocusTreeLayout.item.textOffsetX - 23.5);
         assert.strictEqual(item.textTop, standardFocusTreeLayout.item.textTop);
+        assert.strictEqual(item.nameWidth, 100);
     });
+
+    for (const width of ['100%%', '0']) {
+        it(`keeps the standard name width for maxWidth = ${width}`, () => {
+            const item = buildFocusTreeLayout([parseGui(mdGui.replace('maxWidth = 147', `maxWidth = ${width}`))]).item;
+            assert.strictEqual(item.nameWidth, standardFocusTreeLayout.item.nameWidth);
+        });
+    }
 
     it('finds the shortcut item at any depth and the toggle button on nationalfocusview', () => {
         const gui = parseGui(`guiTypes = {

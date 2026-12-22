@@ -45,7 +45,7 @@ function province(
 		boundingBox,
 		centerOfMass: { x: boundingBox.x, y: boundingBox.y },
 		mass: boundingBox.w * boundingBox.h,
-		coverZones: [boundingBox],
+		coverZones: [boundingBox.x, boundingBox.y, boundingBox.w, boundingBox.h],
 		edges: [],
 	};
 }

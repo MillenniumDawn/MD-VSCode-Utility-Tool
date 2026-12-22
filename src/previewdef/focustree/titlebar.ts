@@ -20,6 +20,8 @@ export { nationalFocusViewGfxFile };
 interface TitlebarStyleDef {
     name: string;
     available: string;
+    unavailable: string;
+    default: boolean;
 }
 
 interface TitlebarStyleFile {
@@ -29,6 +31,8 @@ interface TitlebarStyleFile {
 const titlebarStyleSchema: SchemaDef<TitlebarStyleDef> = {
     name: "string",
     available: "string",
+    unavailable: "string",
+    default: "boolean",
 };
 
 const titlebarStyleFileSchema: SchemaDef<TitlebarStyleFile> = {
@@ -38,13 +42,28 @@ const titlebarStyleFileSchema: SchemaDef<TitlebarStyleFile> = {
     },
 };
 
+async function readTitlebarStyles() {
+    const node = await parseHoi4FileCached(focusTitlebarStylesFile);
+    return convertNodeToJson<TitlebarStyleFile>(node, titlebarStyleFileSchema).style;
+}
+
+// The name bar of a focus that asks for no style, as the game draws one not yet open to the player,
+// which is what the dark bars of a fresh tree are. Null when the file names none, undefined when
+// there is no file to read. Says nothing on failure: loadFocusTitlebarStyles reads the same file in
+// the same render and reports it.
+export async function loadDefaultTitlebarSprite(): Promise<string | null | undefined> {
+    try {
+        return (await readTitlebarStyles()).find(style => style?.default && style.unavailable)?.unavailable ?? null;
+    } catch {
+        return undefined;
+    }
+}
+
 export async function loadFocusTitlebarStyles(): Promise<Record<string, string>> {
     try {
-        const node = await parseHoi4FileCached(focusTitlebarStylesFile);
-        const file = convertNodeToJson<TitlebarStyleFile>(node, titlebarStyleFileSchema);
         const result: Record<string, string> = {};
 
-        for (const style of file.style) {
+        for (const style of await readTitlebarStyles()) {
             if (style?.name && style.available) {
                 result[style.name] = style.available;
             }
@@ -69,6 +88,11 @@ export async function getFocusTitlebarImage(textIcon: string | undefined, titleb
 
     const sprite = await getSpriteByGfxName(gfxName, nationalFocusViewGfxFile);
     return sprite?.image;
+}
+
+// The gui's fallback bar need not be declared beside the focus view's sprites.
+export async function getDefaultTitlebarImage(gfxName: string | undefined, gfxFiles: string[]): Promise<Image | undefined> {
+    return gfxName ? (await getSpriteByGfxName(gfxName, [nationalFocusViewGfxFile, ...gfxFiles]))?.image : undefined;
 }
 
 /**

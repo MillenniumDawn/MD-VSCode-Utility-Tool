@@ -7,9 +7,9 @@ import flatten from "lodash/flatten";
 import { getGfxContainerFiles } from "../../util/gfxindex";
 import { getFlags } from "../../util/featureflags";
 import { findFileByFocusKey } from "../../util/sharedFocusIndex";
-import { focusTitlebarStylesFile, nationalFocusViewGfxFile, getFocusOverlayGfxFiles } from "./titlebar";
+import { focusTitlebarStylesFile, nationalFocusViewGfxFile, getFocusOverlayGfxFiles, loadDefaultTitlebarSprite } from "./titlebar";
 import { GuiFileLoader } from "../gui/loader";
-import { buildFocusTreeLayout, findFocusShortcutGui, FocusShortcutGui, FocusTreeLayout, FocusTreeLayoutMode, nationalFocusViewGuiFile } from "./layout";
+import { buildFocusTreeLayout, findFocusNameBarSprite, findFocusShortcutGui, FocusShortcutGui, FocusTreeLayout, FocusTreeLayoutMode, nationalFocusViewGuiFile } from "./layout";
 import { addInlayGfxWarnings, listGuiGfxFiles, loadFocusInlayWindows, resolveInlayGfxFiles, resolveInlayGuiWindows, resolveInlaysForTree } from "./inlay";
 
 export interface FocusTreeLoaderResult {
@@ -20,6 +20,8 @@ export interface FocusTreeLoaderResult {
     layout?: FocusTreeLayout;
     // Only set when a tree has shortcuts.
     shortcutGui?: FocusShortcutGui;
+    // The sprite of the name bar a focus without a style of its own is drawn on.
+    defaultTitlebarSprite?: string;
 }
 
 export type ProgressCallback = (message: string, current?: number, total?: number) => void;
@@ -139,9 +141,11 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
         let shortcutGui: FocusShortcutGui | undefined = undefined;
         let layoutDependencies: string[] = [];
         const hasShortcuts = focusTrees.some(ft => (ft.shortcuts?.length ?? 0) > 0);
-        if (layoutMode === 'gui' || hasShortcuts) {
+        const styledBar = await loadDefaultTitlebarSprite();
+        let defaultTitlebarSprite = styledBar ?? undefined;
+        if (layoutMode === 'gui' || hasShortcuts || styledBar === null) {
             // Loaded through the dependency loaders, so an edit to the gui reloads this tree. The
-            // shortcut buttons are drawn from it whatever the layout setting says.
+            // shortcut buttons and the fallback name bar come from it whatever the layout setting says.
             const layoutGui = await this.loaderDependencies.loadMultiple([nationalFocusViewGuiFile], session, GuiFileLoader);
             const guiFiles = layoutGui.flatMap(r => r.result.guiFiles).map(g => g.data);
             if (layoutMode === 'gui') {
@@ -150,6 +154,7 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
             if (hasShortcuts) {
                 shortcutGui = findFocusShortcutGui(guiFiles);
             }
+            defaultTitlebarSprite ??= findFocusNameBarSprite(guiFiles);
             layoutDependencies = [nationalFocusViewGuiFile, ...mergeInLoadResult(layoutGui, 'dependencies')];
         }
 
@@ -162,6 +167,7 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
                 overlayGfxFiles,
                 layout,
                 shortcutGui,
+                defaultTitlebarSprite,
             },
             dependencies: uniq([
                 this.file,
