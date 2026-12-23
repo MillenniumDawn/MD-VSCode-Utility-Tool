@@ -16,6 +16,7 @@ Unreleased
 - [ Previews ] Many edits to a previewed file now update picture-heavy previews with much less work, because they no longer send all of the pictures again. Issue #939.
 
   Bugfixes:
+- [ Previews ] When the picture decoder cannot start, previews stop trying a new copy of it for every picture and decode the pictures directly, so a preview with many pictures opens much sooner. Issue #1013.
 - [ MIO Previewer ] Saving an organization file without changing what the preview shows no longer redraws the whole preview, because its traits now come out in the same order every time. Issue #1017.
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
 - [ Previews ] Text you close without saving no longer comes back in previews after a restart.

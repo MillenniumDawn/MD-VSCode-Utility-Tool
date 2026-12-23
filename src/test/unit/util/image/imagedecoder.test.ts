@@ -309,6 +309,66 @@ describe("util/image/imagedecoder fallback", () => {
 			assert.strictEqual((await fourth).width, SCRIPTED_WIDTH);
 		});
 
+		it("starts no replacement for a worker that fails before any worker has answered", async () => {
+			handOver({
+				workspace: { getConfiguration: () => ({ imageDecodeWorkers: 4 }) },
+				window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+			});
+			// `new Worker` reports a missing entry file later, through 'error', and every worker then
+			// fails the same way.
+			const jobs = Array.from({ length: 16 }, () => decoder.decodeImageToPng(tga, "tga"));
+			for (let failed = 0; failed < ScriptedWorker.instances.length; failed++) {
+				const worker = ScriptedWorker.instances[failed];
+				worker.emit("error", new Error("Cannot find module imageWorker.js"));
+				worker.emit("exit", 1);
+			}
+			assert.deepStrictEqual((await Promise.all(jobs)).map((r) => r.width), Array(16).fill(4));
+			assert.strictEqual(ScriptedWorker.instances.length, 4);
+			assert.strictEqual(syncCalls.length, 16);
+			assert.strictEqual(decoder._isWorkerPoolDisabledForTest(), true);
+		});
+
+		it("keeps the workers still running when one fails before any has answered", async () => {
+			handOver({
+				workspace: { getConfiguration: () => ({ imageDecodeWorkers: 2 }) },
+				window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+			});
+			const [first, second, third] = [1, 2, 3].map(() => decoder.decodeImageToPng(tga, "tga"));
+			const [crashing, healthy] = ScriptedWorker.instances;
+			crashing.emit("error", new Error("worker crashed"));
+			assert.strictEqual((await first).width, 4);
+			assert.strictEqual(ScriptedWorker.instances.length, 2, "no replacement until a worker answers");
+			healthy.answer();
+			assert.strictEqual((await second).width, SCRIPTED_WIDTH);
+			// The third job is on the healthy worker, so the next one starts the replacement.
+			const fourth = decoder.decodeImageToPng(tga, "tga");
+			assert.strictEqual(ScriptedWorker.instances.length, 3);
+			healthy.answer();
+			ScriptedWorker.instances[2].answer();
+			assert.deepStrictEqual((await Promise.all([third, fourth])).map((r) => r.width), [SCRIPTED_WIDTH, SCRIPTED_WIDTH]);
+			assert.strictEqual(decoder._isWorkerPoolDisabledForTest(), false);
+		});
+
+		it("replaces a worker that fails after the pool has decoded a picture", async () => {
+			handOver({
+				workspace: { getConfiguration: () => ({ imageDecodeWorkers: 2 }) },
+				window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+			});
+			const [first, second, third] = [1, 2, 3].map(() => decoder.decodeImageToPng(tga, "tga"));
+			const [healthy, crashing] = ScriptedWorker.instances;
+			healthy.answer();
+			assert.strictEqual((await first).width, SCRIPTED_WIDTH);
+			crashing.emit("error", new Error("worker crashed"));
+			assert.strictEqual((await second).width, 4);
+			assert.strictEqual(decoder._isWorkerPoolDisabledForTest(), false);
+			// The third job is on the healthy worker, so the next one starts a replacement.
+			const fourth = decoder.decodeImageToPng(tga, "tga");
+			assert.strictEqual(ScriptedWorker.instances.length, 3);
+			healthy.answer();
+			ScriptedWorker.instances[2].answer();
+			assert.deepStrictEqual((await Promise.all([third, fourth])).map((r) => r.width), [SCRIPTED_WIDTH, SCRIPTED_WIDTH]);
+		});
+
 		it("copies and transfers a burst only up to the live worker pool size", async () => {
 			handOver({
 				workspace: { getConfiguration: () => ({ imageDecodeWorkers: 2 }) },
