@@ -148,4 +148,26 @@ focus_tree = {
 		await assert.rejects(loader.load(new LoaderSession(true, () => true)), (e: unknown) =>
 			e instanceof UserError && /cancelled/.test(e.message));
 	});
+
+	// Issue #1038: the base game's warlord tree went without its Liangguang Incident branch this way.
+	it("merges a joint branch whose file ends with a closing brace too many", async () => {
+		handOver({
+			workspace: { getConfiguration: () => ({ useConditionInFocus: true }) },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }) },
+		});
+		refreshFeatureFlags();
+		mock.method(titlebar, "loadDefaultTitlebarSprite", async () => undefined);
+		mock.method(guiwindowindex, "listGuiGfxFiles", async () => []);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
+		mock.method(fileloader, "readFileFromModOrHOI4", async () => [Buffer.from("joint_focus = { id = joint_root x = 0 y = 0 }\n\n}")]);
+		const loader = new FocusTreeLoader(file, async () => `#!focus:common/national_focus/joint.txt
+focus_tree = {
+	id = main_tree
+	shared_focus = joint_root
+	focus = { id = main_focus x = 2 y = 0 }
+}`);
+
+		const { result } = await loader.load(new LoaderSession(false));
+		assert.deepStrictEqual(result.focusTrees.map((tree) => Object.keys(tree.focuses)), [["main_focus", "joint_root"]]);
+	});
 });

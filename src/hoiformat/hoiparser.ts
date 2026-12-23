@@ -212,6 +212,12 @@ export interface ParseOptions {
 	 * windows were lost the same way.
 	 */
 	closeBlocksAtEof?: boolean;
+	/**
+	 * Given the file's top-level nodes, whether to ignore one closing brace too many at the very end
+	 * of the file. A block closed too early leaves the same brace behind, so only say yes when the
+	 * nodes show that nothing was cut loose.
+	 */
+	allowExtraClose?: (root: Node[]) => boolean;
 }
 
 export function parseHoi4File(
@@ -223,8 +229,14 @@ export function parseHoi4File(
 	const tokens = tokenizer(input, errorMessagePrefix);
 	const value = parseBlockContent(tokens, keepTokens, options.closeBlocksAtEof === true);
 
+	// Only the end of the file or a closing brace too many ends the top level.
+	const extraClose = tokens.peek().type !== "eof" && options.allowExtraClose?.(value) === true;
+	if (extraClose) {
+		tokens.next();
+	}
 	if (tokens.peek().type !== "eof") {
-		tokens.throw("File content can't be completely parsed");
+		// Past an allowed brace, `prev` still points the error at the brace.
+		tokens.throw("File content can't be completely parsed", extraClose);
 	}
 
 	return {

@@ -6,6 +6,7 @@ import {
 	extractOrListIds,
 	getFocusTreeWithFocusFile,
 	FocusTree,
+	holdsOnlySharedFocuses,
 	importedPseudoTreesToShow,
 	focusTreesToDisplay,
 	FocusWarning,
@@ -1502,4 +1503,25 @@ describe("previewdef/focustree continuousFocusSource", () => {
 		assert.strictEqual(trees.length, 2);
 		assert.ok(trees.every((t) => t.continuousFocusSource === undefined));
 	});
+});
+
+describe("previewdef/focustree closing brace too many", () => {
+	const read = (content: string) => parseHoi4File(content, "", { allowExtraClose: holdsOnlySharedFocuses });
+
+	it("is ignored at the end of a file of shared and joint focuses", () => {
+		const root = read("shared_focus = { id = SH_a }\nJoint_Focus = { id = JO_a completion_reward = { } }\n}");
+		assert.deepStrictEqual(extractFocusIds(root), ["SH_a", "JO_a"]);
+	});
+
+	// Each of these focuses lost its position to a brace after completion_reward.
+	const closedEarly: [string, string][] = [
+		["a joint focus", "joint_focus = { id = JO_a completion_reward = { } } x = 3 }"],
+		["a focus in a focus_tree", "focus_tree = { id = t focus = { id = a completion_reward = { } } x = 3 } }"],
+		["a focus in a group of shared focuses", "shared_focus = { id = SH_g focus = { id = SH_a completion_reward = { } } x = 3 } }"],
+	];
+	for (const [title, content] of closedEarly) {
+		it(`is still an error when it closed ${title} too early`, () => {
+			assert.throws(() => read(content), /completely parsed/);
+		});
+	}
 });

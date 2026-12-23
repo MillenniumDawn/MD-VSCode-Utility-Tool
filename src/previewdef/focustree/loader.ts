@@ -1,5 +1,5 @@
 import { ContentLoader, LoadResultOD, Dependency, LoaderSession, mergeInLoadResult } from "../../util/loader/loader";
-import { convertFocusFileNodeToJson, extractOrListIds, FocusTree, getFocusTreeWithFocusFile, importedPseudoTreesToShow } from "./schema";
+import { convertFocusFileNodeToJson, extractOrListIds, FocusTree, getFocusTreeWithFocusFile, holdsOnlySharedFocuses, importedPseudoTreesToShow } from "./schema";
 import { parseHoi4File } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
@@ -57,7 +57,8 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
         const constants = {};
 
         this.emitProgress(localize('focustree.loading.parsing', 'Parsing focus file'));
-        const file = convertFocusFileNodeToJson(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)), constants);
+        const node = parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file), { allowExtraClose: holdsOnlySharedFocuses });
+        const file = convertFocusFileNodeToJson(node, constants);
 
         if (getFlags().sharedFocusIndex) {
             const depPaths = new Set(dependencies.map(d => d.path));
