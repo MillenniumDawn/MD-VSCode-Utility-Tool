@@ -504,7 +504,7 @@ describe("webview/worldmap/FEWorldMapClass warning lookups", function () {
 });
 
 describe("webview/worldmap/Loader protocol", function () {
-	it("applies requested chunks and later deltas after a map summary", function () {
+	it("applies requested chunks and later deltas after a map summary", async function () {
 		const loader = new Loader();
 		takePostedMessages();
 
@@ -576,7 +576,7 @@ describe("webview/worldmap/Loader protocol", function () {
 				terrains: [{ name: "plains", color: 1, isNaval: false, file: "terrain.txt" }],
 				resources: [{ name: "steel", iconFrame: 1, imageUri: "", file: "resources.txt" }],
 			};
-			const messages = buildWorldMapChangeMessages(
+			const messages = await buildWorldMapChangeMessages(
 				{ ...summary, countries: [{ tag: "AAA", color: 1 }] },
 				updated,
 			);

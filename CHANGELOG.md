@@ -3,6 +3,7 @@ Unreleased
 v1.1.55
 
   Functionality:
+- [ World Map ] The editor stays responsive while the map works out what an edit to `map/definition.csv` changed. Issue #1014.
 - [ MIO Previewer ] The warnings panel now names an organization whose `include` points at an organization that no file defines, which usually means a typo. It stays quiet when the game folder or a mod yours depends on cannot be found, since the target could be there. Issue #1016.
 - [ Focus Icon Catalog ] Pictures for the icons on screen now load first when you scroll quickly through a large catalog, and icons you have already passed no longer hold them up. Issue #893.
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
