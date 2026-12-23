@@ -12,6 +12,9 @@ import { feLocalize } from "./util/i18n";
 import { wireUpdateBody } from "./util/updatebody";
 import { cardFoldLabels, conditionPanel } from "./util/conditiontree";
 import { RenderTask, RenderedCard, pushGroupTasks, taskRunner } from "./util/batchrender";
+import { pictureRequests } from "./util/picturerequests";
+import { vscode } from "./util/vscode";
+import { maxPortraitsPerRequest, PortraitAnswer } from "../src/previewdef/character/protocol";
 import {
 	CharacterCard,
 	CharacterPreviewPayload,
@@ -49,6 +52,84 @@ let showSkills: boolean = getState().characterShowSkills ?? true;
 let expandTraits: boolean = getState().characterExpandTraits ?? false;
 let showDescription: boolean = getState().characterShowDescription ?? false;
 let showConditions: boolean = getState().characterShowConditions ?? false;
+
+//#region Portraits
+
+// Asked for as their cards come near the screen. These outlive a rebuild of the cards; a key carries
+// its texture's version, so a changed portrait is a new entry. Null is one the host could not decode.
+const portraitUris = new Map<string, string | null>();
+const requestedPortraits = new Set<string>();
+// The portrait elements on the page that are still waiting for their picture.
+let waitingPortraits: HTMLElement[] = [];
+
+const portraitKeyAttribute = "data-portrait-key";
+
+function fillPortrait(element: HTMLElement, uri: string | null): void {
+	element.removeAttribute(portraitKeyAttribute);
+	if (uri === null) {
+		element.classList.add("char-portrait-missing");
+	} else {
+		element.style.backgroundImage = `url("${uri}")`;
+	}
+}
+
+const portraitRequests = pictureRequests((id, elements) => {
+	const keys: string[] = [];
+	for (const element of elements) {
+		const key = element.getAttribute(portraitKeyAttribute);
+		if (key !== null && !requestedPortraits.has(key) && !portraitUris.has(key) && !keys.includes(key)) {
+			keys.push(key);
+			if (keys.length === maxPortraitsPerRequest) {
+				break;
+			}
+		}
+	}
+	if (keys.length === 0) {
+		return false;
+	}
+	keys.forEach((key) => requestedPortraits.add(key));
+	vscode.postMessage({ command: "characterPortraits", id, keys });
+	return true;
+});
+
+function onPortraits(answers: PortraitAnswer[]): void {
+	for (const { key, uri } of answers) {
+		if (requestedPortraits.delete(key)) {
+			portraitUris.set(key, uri);
+		}
+	}
+	waitingPortraits = waitingPortraits.filter((element) => {
+		const uri = portraitUris.get(element.getAttribute(portraitKeyAttribute) ?? "");
+		if (uri === undefined) {
+			return true;
+		}
+		fillPortrait(element, uri);
+		return false;
+	});
+}
+
+// Forgets the portraits an update took away, including requests the host will now never answer.
+function prunePortraits(): void {
+	const keys = new Set(payload.cards.flatMap((card) => (card.portrait ? [card.portrait.key] : [])));
+	for (const key of [...portraitUris.keys(), ...requestedPortraits]) {
+		if (!keys.has(key)) {
+			portraitUris.delete(key);
+			requestedPortraits.delete(key);
+		}
+	}
+}
+
+window.addEventListener(
+	"message",
+	tryRun(function (event: MessageEvent) {
+		const msg = event.data;
+		if (msg?.type === "characterPortraits") {
+			portraitRequests.answered(String(msg.id), () => onPortraits(msg.portraits ?? []));
+		}
+	}),
+);
+
+//#endregion
 
 //#region Filtering
 
@@ -316,7 +397,14 @@ function buildCard(card: CharacterCard): HTMLDivElement {
 	if (showPortrait) {
 		if (card.portrait) {
 			const portrait = document.createElement("div");
-			portrait.className = "char-portrait " + card.portrait.styleKey;
+			portrait.className = "char-portrait";
+			const uri = portraitUris.get(card.portrait.key);
+			if (uri === undefined) {
+				portrait.setAttribute(portraitKeyAttribute, card.portrait.key);
+				waitingPortraits.push(portrait);
+			} else {
+				fillPortrait(portrait, uri);
+			}
 			if (card.portraitPath !== undefined) {
 				portrait.title = card.portraitPath;
 			}
@@ -466,6 +554,7 @@ function buildContent(): void {
 
 	container.textContent = "";
 	rendered = [];
+	waitingPortraits = [];
 
 	const visibleCards = payload.cards.filter((c) => matchesFilters(c, filters));
 	const visibleIds = new Set(visibleCards.map((c) => c.cardId));
@@ -512,6 +601,7 @@ function buildContent(): void {
 	runTasks(tasks, () => {
 		subscribeNavigators();
 		search.refresh(rendered);
+		portraitRequests.watch(waitingPortraits);
 	});
 }
 
@@ -617,6 +707,7 @@ wireUpdateBody<CharacterPreviewPayload>({
 	dataKey: "characterPreview",
 	apply: (next) => {
 		payload = next;
+		prunePortraits();
 	},
 	rebuild: buildContent,
 });

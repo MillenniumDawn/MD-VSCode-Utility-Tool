@@ -108,6 +108,11 @@ export async function getSpriteTextureInfo(
 	return undefined;
 }
 
+/** The size and version of a texture named by path, as getImageByPath would load it. */
+export function getTextureInfo(texturefile: string): Promise<SpriteTextureInfo | undefined> {
+	return textureInfoCache.get(texturefile);
+}
+
 // The same .dds fallback getImage takes for a .png or .tga that is not there.
 async function resolveTexture(
 	texturefile: string,
