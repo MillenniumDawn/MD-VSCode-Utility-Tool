@@ -140,6 +140,24 @@ describe("util/image/sprite frames", () => {
 		assert.strictEqual(writes.count(), 2);
 	});
 
+	it("serves adopted frames without decoding the strip", () => {
+		const image = makeColumnImage(6, 2);
+		const sprite = new Sprite("s", image, 3);
+		const cut = [0, 1, 2].map((i) => new Sprite("t", image, 3).frame(i)!.pngBuffer);
+		const read = mock.method(PNG.sync, "read");
+
+		sprite.adoptFrames(cut);
+		assert.strictEqual(sprite.frame(1)!.pngBuffer, cut[1]);
+		assert.strictEqual(sprite.frame(1)!.width, 2);
+		assert.strictEqual(read.mock.callCount(), 0);
+	});
+
+	it("ignores adopted frames that do not match its frame count", () => {
+		const sprite = new Sprite("s", makeColumnImage(6, 2), 3);
+		sprite.adoptFrames([Buffer.alloc(1)]);
+		assert.deepStrictEqual(columns(sprite.frame(2)!), [4, 5]);
+	});
+
 	it("has no frame outside the strip or between two frames", () => {
 		const sprite = new Sprite("s", makeColumnImage(10, 2), 5);
 		for (const index of [-1, 5, 0.5, NaN]) {

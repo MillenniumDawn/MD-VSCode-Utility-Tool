@@ -13,7 +13,7 @@ import {
 } from "../fileloader";
 import { fnv1a32 } from "../hash";
 import { PromiseCache } from "../cache";
-import { decodeImageToPng } from "./imagedecoder";
+import { cutFramesOffHost, decodeImageToPng } from "./imagedecoder";
 import { Sprite, Image, CorneredTileSprite } from "./sprite";
 import { localize } from "../i18n";
 import { debug, error } from "../debug";
@@ -270,17 +270,18 @@ async function getSpriteByGfxNameImpl(
 		return undefined;
 	}
 
-	if ("bordersize" in sprite) {
-		return new CorneredTileSprite(
-			name,
-			image,
-			sprite.noofframes,
-			sprite.size,
-			sprite.bordersize,
-		);
+	const result = "bordersize" in sprite
+		? new CorneredTileSprite(name, image, sprite.noofframes, sprite.size, sprite.bordersize)
+		: new Sprite(name, image, sprite.noofframes);
+	// Cutting a frame on the host decodes the whole strip there, which freezes the editor for a
+	// large one.
+	if (result.noOfFrames > 1) {
+		const frames = await cutFramesOffHost(image.pngBuffer, result.noOfFrames);
+		if (frames) {
+			result.adoptFrames(frames);
+		}
 	}
-
-	return new Sprite(name, image, sprite.noofframes);
+	return result;
 }
 
 async function getImage(relativePath: string): Promise<Image | undefined> {

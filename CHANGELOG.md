@@ -15,6 +15,7 @@ Unreleased
 - [ Previews ] Many edits to a previewed file now update picture-heavy previews with much less work, because they no longer send all of the pictures again. Issue #939.
 
   Bugfixes:
+- [ Previews ] A preview showing a large animated picture, such as a strip with many frames, no longer freezes the editor for about a second while it cuts the frames. Issue #1026.
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
 - [ Previews ] Text you close without saving no longer comes back in previews after a restart.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
