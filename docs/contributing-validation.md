@@ -132,8 +132,8 @@ npm run compat -- --mod <mod-directory> [--game <HOI4-install>] \
 The compatibility runner drives each selected preview's loader and content builder on a real mod.
 It can find file names and layouts that hand-written fixtures miss. It does not cover the world map.
 `compat/mods.json` pins the mod revisions CI checks, and `compat/baseline/` records known results.
-The workflow fails on new compatibility problems compared with those checked-in baselines; an
-existing baseline entry is not a claim that the preview works without problems. The fixture-only
+The workflow fails on a problem those baselines do not list, and on an entry that no longer occurs;
+an existing baseline entry is not a claim that the preview works without problems. The fixture-only
 compatibility test runs as part of `npm test` and needs no game installation. See
 [`compat/README.md`](../compat/README.md) for mod pins, baseline updates, and vanilla manifest
 maintenance.

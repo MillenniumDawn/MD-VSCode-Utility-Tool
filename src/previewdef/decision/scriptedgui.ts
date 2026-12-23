@@ -65,7 +65,8 @@ function getScriptedGuisFromFile(node: Node, filePath: string): ScriptedGuiDef[]
 class ScriptedGuiFileLoader extends FileLoader<ScriptedGuiDef[]> {
 	protected async loadFromFile(): Promise<LoadResultOD<ScriptedGuiDef[]>> {
 		try {
-			return { result: getScriptedGuisFromFile(await parseHoi4FileCached(this.file), this.file) };
+			const node = await parseHoi4FileCached(this.file, { closeBlocksAtEof: true });
+			return { result: getScriptedGuisFromFile(node, this.file) };
 		} catch (e) {
 			// One unparseable file must not cost the preview every other scripted GUI.
 			error(e);
