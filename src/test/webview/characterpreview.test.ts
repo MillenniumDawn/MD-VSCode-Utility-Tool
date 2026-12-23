@@ -1,6 +1,6 @@
 // The side effect matters as much as the import: ./setup installs the jsdom globals and the
 // acquireVsCodeApi mock the module under test takes its handle from at import time.
-import { takePostedMessages, loadEntrypoint, useEntrypoint } from "./setup";
+import { takePostedMessages, recordedPosts, loadEntrypoint, useEntrypoint } from "./setup";
 import * as assert from "assert";
 import {
 	CharacterCard,
@@ -139,7 +139,7 @@ function card(
 		roleKind,
 		name: { key: characterId, text: characterId },
 		desc: { key: `${characterId}_desc`, text: `${characterId}_desc` },
-		portrait: { styleKey: "st-char-portrait-x", width: 156, height: 210 },
+		portrait: { key: "gfx/leaders/AFG/X.dds@1" },
 		portraitPath: "gfx/leaders/AFG/X.dds",
 		portraitMissing: false,
 		otherRoles: [],
@@ -472,10 +472,26 @@ describe("webview/characterpreview rendering", () => {
 		assert.ok(subs.includes("Ahmad Shah Massoud"));
 	});
 
-	it("draws the portrait the payload resolved", () => {
-		const portrait = content().querySelector(".char-portrait") as HTMLElement;
-		assert.ok(portrait.classList.contains("st-char-portrait-x"));
-		assert.strictEqual(portrait.title, "gfx/leaders/AFG/X.dds");
+	// The picture is not in the payload: the page asks for each portrait once, however many cards
+	// carry it, and paints every card that does when the answer comes.
+	it("asks for a portrait once and paints every card that carries it", async () => {
+		const portraits = Array.from(content().querySelectorAll(".char-portrait:not(.char-portrait-missing)")) as HTMLElement[];
+		assert.strictEqual(portraits.length, 4);
+		assert.strictEqual(portraits[0]!.title, "gfx/leaders/AFG/X.dds");
+		assert.strictEqual(portraits[0]!.style.backgroundImage, "");
+
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		const asked = recordedPosts().filter((m) => m.command === "characterPortraits");
+		assert.deepStrictEqual(asked.map((m) => m.keys), [["gfx/leaders/AFG/X.dds@1"]]);
+
+		window.dispatchEvent(new (window as any).MessageEvent("message", {
+			data: { type: "characterPortraits", id: asked[0].id, portraits: [{ key: "gfx/leaders/AFG/X.dds@1", uri: "data:image/png;base64,AA==" }] },
+		}));
+		for (const portrait of portraits) {
+			assert.strictEqual(portrait.style.backgroundImage, 'url("data:image/png;base64,AA==")');
+		}
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		assert.strictEqual(recordedPosts().filter((m) => m.command === "characterPortraits").length, 1);
 	});
 
 	// A broken portrait path is exactly what the author needs to see, so it is drawn rather than
@@ -560,6 +576,35 @@ describe("webview/characterpreview rendering", () => {
 			setToggle("show-localisation", true);
 		}
 		assert.ok(subs().includes("Ahmad Shah Massoud"));
+	});
+
+	// Every toggle, filter and update rebuilds the cards, and an answer to the old ones is dropped.
+	it("still gets a portrait whose answer a rebuild overtook", async () => {
+		const key = "gfx/leaders/AFG/Late.dds@1";
+		const uri = "data:image/png;base64,BB==";
+		const late = card("AFG_late", "advisor", { portrait: { key } });
+		const asks = () => recordedPosts().filter((m) => m.command === "characterPortraits");
+		const answer = (id: string) => window.dispatchEvent(new (window as any).MessageEvent("message", {
+			data: { type: "characterPortraits", id, portraits: [{ key, uri }] },
+		}));
+		const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+		post({
+			...integrationPayload,
+			groups: [{ kind: "advisor", title: "Advisors", cardIds: [late.cardId] }],
+			cards: [late],
+		});
+		try {
+			await pause();
+			assert.deepStrictEqual(asks().map((m) => m.keys), [[key]]);
+			setToggle("show-skills", false);
+			answer(asks()[0].id);
+			await pause();
+			answer(asks().at(-1).id);
+			assert.strictEqual((content().querySelector(".char-portrait") as HTMLElement).style.backgroundImage, `url("${uri}")`);
+		} finally {
+			setToggle("show-skills", true);
+			post(integrationPayload);
+		}
 	});
 
 	it("draws every condition panel in the card wording, and the card's own modifier lists", () => {

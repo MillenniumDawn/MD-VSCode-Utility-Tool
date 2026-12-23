@@ -51,8 +51,8 @@ export interface TraitCard {
 //
 // The roster is grouped by role, so a character with three roles is three cards -- the card in the
 // "Advisors" group has to show the advisor's traits and not the field marshal's. The character's
-// own facts (name, portrait) repeat across them, which costs nothing: the portrait is a style key,
-// so the image is written into the stylesheet once however many cards point at it.
+// own facts (name, portrait) repeat across them, which costs nothing: the portrait is a key, and
+// the page asks for each key once however many cards carry it.
 export interface CharacterCard {
 	// `<character id>:<role kind>:<occurrence>`, unique across the whole payload. The occurrence is
 	// the role block's index in file order, and it is what keeps the id unique when a character
@@ -62,7 +62,10 @@ export interface CharacterCard {
 	roleKind: CharacterGroupKind;
 	name: LocText;
 	desc: LocText;
-	portrait: CharacterPortrait | undefined;
+	// The portrait itself is not sent: the page asks for it by `key` as the card scrolls into view.
+	// The key is the portrait as written and its texture's version, so a changed file is asked for
+	// again.
+	portrait: { key: string } | undefined;
 	// The portrait as written, for the tooltip -- and the only thing there is to show when it does
 	// not resolve.
 	portraitPath: string | undefined;
