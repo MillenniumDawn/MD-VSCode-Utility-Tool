@@ -259,7 +259,19 @@ describe("focus audit command", () => {
 		assert.match(state.opened.join(), /Checked 2 focus tree files/);
 		assert.strictEqual(state.shown, 1);
 		assert.deepStrictEqual(state.errors, []);
-		assert.deepStrictEqual(parse.mock.calls.map((call) => call.arguments[2]), [{ keepTokens: false }, { keepTokens: false }]);
+		const options = { keepTokens: false, allowExtraClose: schema.holdsOnlySharedFocuses };
+		assert.deepStrictEqual(parse.mock.calls.map((call) => call.arguments[2]), [options, options]);
+	});
+
+	it("reads a shared focus file with a closing brace too many, and still reports a tree with one", async () => {
+		const state = openWorkspace({
+			"shared.txt": "shared_focus = { id = a x = 0 y = 0 } }",
+			"tree.txt": "focus_tree = { id = t focus = { id = b x = 0 y = 0 } } }",
+		});
+		await auditFocusTrees();
+		const report = state.opened.join();
+		assert.deepStrictEqual(report.match(/^## .*$/gm), ["## common/national_focus/tree.txt"]);
+		assert.match(report, /Could not parse this file/);
 	});
 
 	it("does not check the game folder when includeVanilla is the string 'false'", async () => {

@@ -5,7 +5,7 @@ import { localize } from "./i18n";
 import { FileSourceOptions } from "./fileloader";
 import { readIndexFileContent, reportIndexParseFailure } from "./indexHalf";
 import { createThreeHalfIndex } from "./indexFactory";
-import { extractFocusIds } from "../previewdef/focustree/schema";
+import { extractFocusIds, holdsOnlySharedFocuses } from "../previewdef/focustree/schema";
 import { parseHoi4File } from "../hoiformat/hoiparser";
 import { getFlags } from "./featureflags";
 
@@ -95,7 +95,7 @@ async function readFocusIds(
 			parseHoi4File(
 				fileContent,
 				localize("infile", "In file {0}:\n", filePath),
-				{ keepTokens: false },
+				{ keepTokens: false, allowExtraClose: holdsOnlySharedFocuses },
 			),
 		);
 

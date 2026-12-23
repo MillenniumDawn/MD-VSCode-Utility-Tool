@@ -318,6 +318,20 @@ export function convertFocusFileNodeToJson(
 	return convertNodeToJson<FocusFile>(node, focusFileSchema, constants);
 }
 
+/**
+ * The parser's `allowExtraClose` for focus files, because the base game's
+ * common/national_focus/TSR_lingguang_incident_joint_branch.txt ends with a closing brace too many.
+ * A shared or joint focus that closes too early spills to the top level, where this sees it. One in a
+ * focus_tree or a group would be drawn wrong without a word, so those files keep the error.
+ */
+export function holdsOnlySharedFocuses(root: Node[]): boolean {
+	return root.every(({ name, value }) =>
+		/^(shared|joint)_focus$/i.test(name ?? "") &&
+		Array.isArray(value) &&
+		!value.some((child) => child.name?.toLowerCase() === "focus"),
+	);
+}
+
 export function getFocusTreeWithFocusFile(
 	file: HOIPartial<FocusFile>,
 	sharedFocusTrees: FocusTree[],

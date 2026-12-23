@@ -54,6 +54,14 @@ describe("util/sharedFocusIndex", () => {
 		assert.deepStrictEqual(resolved, [SHARED_FOCUS_FILE, SHARED_FOCUS_FILE]);
 	});
 
+	// Issue #1038: vanilla's Liangguang Incident branch sits in such a file, so no tree could find it.
+	it("indexes a shared focus file that ends with a closing brace too many", async () => {
+		world.list = (_root, half) => (half === "global" ? listed(["shared.txt"]) : []);
+		world.read = () => Buffer.from("shared_focus = { id = my_shared_focus }\n}");
+
+		assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
+	});
+
 	describe("with one file in the workspace", () => {
 		beforeEach(() => {
 			world.list = (_root, half) => (half === "workspace" ? listed(["shared.txt"]) : []);
@@ -161,6 +169,17 @@ describe("util/sharedFocusIndex", () => {
 
 				assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
 				assert.ok(logs.some((line) => line.includes("half-typed focus block")));
+			});
+
+			it("keeps the previously indexed ids when an edit closes a focus too early", async () => {
+				const logs: string[] = [];
+				logsInto(logs, "error");
+				world.read = () => Buffer.from("shared_focus = { id = renamed_shared_focus completion_reward = { } } x = 1 }");
+				closeDirty();
+				await settle();
+
+				assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
+				assert.ok(logs.some((line) => line.includes("completely parsed")));
 			});
 		});
 	});

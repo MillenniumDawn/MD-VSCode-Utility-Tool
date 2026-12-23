@@ -285,6 +285,33 @@ describe("hoiformat/hoiparser", () => {
 		});
 	});
 
+	describe("allowExtraClose", () => {
+		const allowing = (source: string) => parseHoi4File(source, "", { allowExtraClose: () => true });
+
+		// Vanilla's common/national_focus/TSR_lingguang_incident_joint_branch.txt ends with one.
+		it("ignores one closing brace too many at the end of the file", () => {
+			for (const source of ["a = { b = 1 } }", "a = { b = 1 }\n\n}\n# the end\n"]) {
+				assert.deepStrictEqual((allowing(source).value as Node[]).map(shape), [["a", "=", [["b", "=", 1]]]]);
+			}
+		});
+
+		it("still reports that brace when anything but the end of the file follows it", () => {
+			for (const source of ["a = 1 } b = 2", "a = 1 } }", "a = 1 } # c\nb = 2"]) {
+				assert.throws(() => allowing(source), /^UserError: File content can't be completely parsed at \(1, 8\)/);
+			}
+		});
+
+		it("asks about the top-level nodes, and reports the brace when told no", () => {
+			const asked: unknown[][] = [];
+			const allowExtraClose = (root: Node[]) => {
+				asked.push(root.map(shape));
+				return false;
+			};
+			assert.throws(() => parseHoi4File("a = 1 }", "", { allowExtraClose }), { message: "File content can't be completely parsed at (1, 8): (EOF)" });
+			assert.deepStrictEqual(asked, [[["a", "=", 1]]]);
+		});
+	});
+
 	describe("resolveScriptVariables", () => {
 		it("replaces every @constant the file defines, wherever it is defined and used", () => {
 			const root = parse(`
