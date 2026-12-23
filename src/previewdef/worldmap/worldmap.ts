@@ -282,15 +282,23 @@ export class WorldMap {
 			) {
 				return;
 			}
-			const oldCachedWorldMap = this.cachedWorldMap;
 			this.worldMapDependencies = dependencies;
+			const changeMessages =
+				!force && this.cachedWorldMap
+					? await this.compareWorldMaps(this.cachedWorldMap, worldMap)
+					: undefined;
+			// The comparison yields, so a newer request may have started. It compares with the map the
+			// page still shows, which covers these changes too, so this one sends nothing.
+			if (
+				requestSequence !== this.requestSequence ||
+				this.panel === undefined
+			) {
+				return;
+			}
 			this.cachedWorldMap = worldMap;
 
-			if (
-				!force &&
-				oldCachedWorldMap &&
-				(await this.sendDifferences(oldCachedWorldMap, worldMap))
-			) {
+			if (changeMessages) {
+				await this.sendDifferences(changeMessages);
 				return;
 			}
 
@@ -370,21 +378,17 @@ export class WorldMap {
 		});
 	}
 
-	private async sendDifferences(
-		cachedWorldMap: WorldMapData,
+	private async compareWorldMaps(
+		shownWorldMap: WorldMapData,
 		worldMap: WorldMapData,
-	): Promise<boolean> {
+	): Promise<WorldMapMessage[] | undefined> {
 		await this.progressReporter(
 			localize("worldmap.progress.comparing", "Comparing changes..."),
 		);
-		const changeMessages = await buildWorldMapChangeMessages(
-			cachedWorldMap,
-			worldMap,
-		);
-		if (changeMessages === undefined) {
-			return false;
-		}
+		return await buildWorldMapChangeMessages(shownWorldMap, worldMap);
+	}
 
+	private async sendDifferences(changeMessages: WorldMapMessage[]): Promise<void> {
 		await this.progressReporter(
 			localize("worldmap.progress.applying", "Applying changes..."),
 		);
@@ -396,7 +400,6 @@ export class WorldMap {
 			Promise.resolve(),
 		);
 		await this.progressReporter("");
-		return true;
 	}
 
 	/**
