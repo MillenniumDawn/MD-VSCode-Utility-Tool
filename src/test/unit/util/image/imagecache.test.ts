@@ -5,7 +5,7 @@ import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
-import { getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
+import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
 
 // Past the cache's grace period, so the next lookup checks whether the entry is stale.
@@ -32,17 +32,24 @@ describe("util/image/imagecache", () => {
 
 	beforeEach(() => {
 		files = new Map();
+		_clearImageCachesForTest();
 		decoder._resetImageWorkerPathForTest();
 		mock.method(fileloader, "readFileFromModOrHOI4", async (path: string) => {
 			const file = files.get(path);
 			if (!file) {
 				throw new UserError("Can't find file " + path);
 			}
-			return [file.content, { path } as vscode.Uri];
+			return [file.content, { path, toString: () => path } as vscode.Uri];
 		});
 		mock.method(fileloader, "hoiFileExpiryToken", async (path: string) => String(files.get(path)?.version ?? ""));
 		mock.method(gfxindex, "getGfxContainerFile", async () => "interface/test.gfx");
-		mock.method(fileloader, "expiryToken", async (uri: vscode.Uri | undefined) => String(uri && files.get(uri.path)?.version));
+		mock.method(fileloader, "expiryToken", async (uri: vscode.Uri) => {
+			const file = files.get(uri.path);
+			if (!file) {
+				throw new Error("ENOENT " + uri.path);
+			}
+			return String(file.version);
+		});
 	});
 
 	afterEach(() => mock.restoreAll());
@@ -63,6 +70,25 @@ describe("util/image/imagecache", () => {
 		write("gfx/added.png", 3);
 		await pastGrace();
 		assert.strictEqual((await getImageByPath("gfx/added.png"))?.width, 3);
+	});
+
+	it("falls back to the .dds when the .png is deleted, and shows nothing once both are gone", async () => {
+		writeGfx("interface/test.gfx", "GFX_deleted", "gfx/deleted.png");
+		write("gfx/deleted.dds", 1);
+		write("gfx/deleted.png", 3);
+		const widths = async () => [
+			(await getImageByPath("gfx/deleted.png"))?.width,
+			(await getSpriteByGfxName("GFX_deleted", "interface/test.gfx"))?.image.width,
+		];
+		assert.deepStrictEqual(await widths(), [3, 3]);
+
+		files.delete("gfx/deleted.png");
+		await pastGrace();
+		assert.deepStrictEqual(await widths(), [1, 1]);
+
+		files.delete("gfx/deleted.dds");
+		await pastGrace();
+		assert.deepStrictEqual(await widths(), [undefined, undefined]);
 	});
 
 	it("refreshes a sprite whose stand-in .dds changes, and again when its .png is added", async () => {

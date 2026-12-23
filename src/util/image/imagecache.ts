@@ -244,10 +244,13 @@ async function imageCacheExpiryToken(
 ): Promise<string> {
 	const requestedToken = await hoiFileExpiryToken(relativePath);
 	const image = await imagePromise;
-	if (image) {
-		return `${requestedToken}:${await expiryToken(image.path).catch(() => "gone")}`;
-	}
-	return requestedToken;
+	return image ? `${requestedToken}:${await readFileToken(image)}` : requestedToken;
+}
+
+// A picture deleted since it was read is a change, not a failure. The path tells one deleted file from
+// another, so losing a .tga and then the .dds that replaced it is two changes.
+function readFileToken(image: Image): Promise<string> {
+	return expiryToken(image.path).catch(() => `${image.path}@gone`);
 }
 
 async function spriteCacheExpiryToken(
@@ -256,14 +259,14 @@ async function spriteCacheExpiryToken(
 ): Promise<string> {
 	const [gfxFilePath = "", name = ""] = key.split("?");
 	// Read before the sprite settles, so an edit made while it loads still moves the token. The
-	// texture's own token moves when it is edited, when the .dds standing in for it is, and when a
-	// missing texture appears.
+	// texture's own token moves when it is edited and when a missing one appears. A .dds standing in
+	// for it is only known once the sprite has loaded, so that part comes last.
 	const gfxToken = await hoiFileExpiryToken(gfxFilePath);
 	const texturefile = (await gfxMapCache.get(gfxFilePath))[name]?.texturefile;
 	const textureToken = texturefile === undefined ? "" : await hoiFileExpiryToken(texturefile);
 	const sprite = await spritePromise;
 	if (sprite) {
-		return `${gfxToken}:${textureToken}:${await expiryToken(sprite.image.path).catch(() => "gone")}`;
+		return `${gfxToken}:${textureToken}:${await readFileToken(sprite.image)}`;
 	}
 	return `${gfxToken}:${textureToken}`;
 }
