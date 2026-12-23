@@ -27,6 +27,7 @@ Unreleased
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
 - [ Previews ] The editor stays responsive while many pictures load in the browser version, or after the background image decoding has stopped working. Issue #894.
 - [ Decision Previewer ] Four base game decision windows, such as Australia's cabinet trust, are now drawn. Their files leave out the last closing brace, which the game accepts but previews did not. Issue #1029.
+- [ Previews ] Numbers written with a plus sign, such as `+0.10`, are now read. One of them used to keep the whole file from being previewed, including the base game's Ethiopian decisions. Issue #1034.
 
 v1.1.54
 

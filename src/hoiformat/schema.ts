@@ -600,7 +600,7 @@ export function toNumberLike(value: number): NumberLike {
 	};
 }
 
-const numberLikeRegex = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(%%?)$/;
+const numberLikeRegex = /^([-+]?(?:\d+(?:\.\d*)?|\.\d+))(%%?)$/;
 
 export function parseNumberLike(value: string): NumberLike | undefined {
 	const result = numberLikeRegex.exec(value);
