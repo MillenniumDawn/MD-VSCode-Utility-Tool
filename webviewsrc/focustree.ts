@@ -294,7 +294,7 @@ async function buildContent() {
 		.filter((v): v is GridBoxItem => !!v);
 
 	const format = gridbox.format?._name ?? "up";
-	applyExclusiveLinkStyle(focusGrixBoxItems, format);
+	applyExclusiveLinkStyle(focusGrixBoxItems, format, canHideApart);
 
 	// A tree that grows down, left or right lays out towards negative coordinates, so the grid is
 	// moved by however far its focuses reach past its corner. The grid box itself is one slot wide
@@ -845,6 +845,15 @@ function focusToGridItem(
 		gridY: position.y,
 		connections,
 	};
+}
+
+// Outside condition mode the branch filter hides a focus on the built page, so one in a branch that
+// neither end of a link shares can go while the link stays.
+function canHideApart(middle: GridBoxItem, link: GridBoxConnection): boolean {
+	const linkClasses = link.classNames?.split(" ") ?? [];
+	const middleClasses = middle.classNames?.split(" ") ?? [];
+	return !useConditionInFocus
+		&& middleClasses.some((name) => name.startsWith("inbranch_") && !linkClasses.includes(name));
 }
 
 function clearCheckedFocuses() {
