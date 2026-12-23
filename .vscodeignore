@@ -27,6 +27,7 @@ coverage/**
 .opencode/**
 .pi/**
 .pi-subagents/**
+.pi-lens.json
 CLAUDE.md
 AGENTS.md
 .jscpd.json

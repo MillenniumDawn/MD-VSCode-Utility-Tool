@@ -74,11 +74,13 @@ npm run test:web
 ```
 
 The editor integration runner downloads and launches the pinned VS Code `1.138.0` desktop build
-through `@vscode/test-electron`. The browser runner uses Chromium through `@vscode/test-web`, with
-its commit pinned in `src/test/integration/runWebTest.ts`; it runs against the browser smoke
-fixture. Both runners need their corresponding VS Code or browser build available, so the first
-run may download several hundred megabytes. On Linux, the editor runner needs a display server;
-CI provides one with `xvfb-run -a npm run test:integration`.
+through `@vscode/test-electron`. All of its tests share one editor window, so add new ones to
+`src/test/integration/suite/` instead of launching the editor again. The browser runner uses
+Chromium through `@vscode/test-web`, with its commit pinned in
+`src/test/integration/runWebTest.ts`; it runs against the browser smoke fixture. Both runners need
+their corresponding VS Code or browser build available, so the first run may download several
+hundred megabytes. On Linux, run the editor tests with `xvfb-run -a npm run test:integration`, as
+CI does. That keeps the window off your desktop and works without a display server.
 
 The editor and browser commands run a small integration smoke suite, not the full extension inside
 every supported VS Code release or browser. [`test.yml`](../.github/workflows/test.yml) lists the CI
@@ -130,8 +132,8 @@ npm run compat -- --mod <mod-directory> [--game <HOI4-install>] \
 The compatibility runner drives each selected preview's loader and content builder on a real mod.
 It can find file names and layouts that hand-written fixtures miss. It does not cover the world map.
 `compat/mods.json` pins the mod revisions CI checks, and `compat/baseline/` records known results.
-The workflow fails on new compatibility problems compared with those checked-in baselines; an
-existing baseline entry is not a claim that the preview works without problems. The fixture-only
+The workflow fails on a problem those baselines do not list, and on an entry that no longer occurs;
+an existing baseline entry is not a claim that the preview works without problems. The fixture-only
 compatibility test runs as part of `npm test` and needs no game installation. See
 [`compat/README.md`](../compat/README.md) for mod pins, baseline updates, and vanilla manifest
 maintenance.

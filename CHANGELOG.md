@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ World Map ] The editor stays responsive while the map works out what an edit to `map/definition.csv` changed. Issue #1014.
+- [ MIO Previewer ] The warnings panel now names an organization whose `include` points at an organization that no file defines, which usually means a typo. It stays quiet when the game folder or a mod yours depends on cannot be found, since the target could be there. Issue #1016.
 - [ Focus Icon Catalog ] Pictures for the icons on screen now load first when you scroll quickly through a large catalog, and icons you have already passed no longer hold them up. Issue #893.
 - [ World Map ] The editor stays responsive while the map loads province borders and rivers. Closing the map stops that work early. Issue #951.
 - [ MIO Previewer ] Military industrial organization previews open with less memory, and only read other organization files when an `include` needs them. Without one, editing another organization file no longer refreshes the preview. Issue #945.
@@ -16,6 +17,7 @@ Unreleased
 - [ Previews ] Many edits to a previewed file now update picture-heavy previews with much less work, because they no longer send all of the pictures again. Issue #939.
 
   Bugfixes:
+- [ MIO Previewer ] Saving an organization file without changing what the preview shows no longer redraws the whole preview, because its traits now come out in the same order every time. Issue #1017.
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
 - [ Previews ] Text you close without saving no longer comes back in previews after a restart.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
@@ -24,6 +26,7 @@ Unreleased
 - [ Focus Icon Catalog ] Page reloads and file refreshes share one running build and one pending refresh. Issue #987.
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
 - [ Previews ] The editor stays responsive while many pictures load in the browser version, or after the background image decoding has stopped working. Issue #894.
+- [ Decision Previewer ] Four base game decision windows, such as Australia's cabinet trust, are now drawn. Their files leave out the last closing brace, which the game accepts but previews did not. Issue #1029.
 
 v1.1.54
 
