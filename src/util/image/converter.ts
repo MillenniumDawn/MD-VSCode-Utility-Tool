@@ -74,7 +74,8 @@ export function assertDecodablePng(buffer: Buffer): { width: number; height: num
 // extension.
 export function readImageSize(buffer: Buffer, file: string): { width: number; height: number } {
 	const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
-	if (extension === "png") {
+	// Some mods save a PNG with a .dds name, which the DDS decode takes as well.
+	if (extension === "png" || (extension === "dds" && isPngBuffer(buffer))) {
 		return assertDecodablePng(buffer);
 	}
 
