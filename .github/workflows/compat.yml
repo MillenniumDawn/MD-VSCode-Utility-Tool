@@ -21,8 +21,9 @@ env:
 
 # Runs every preview over the real mods in compat/mods.json. The unit tests only
 # ever see fixtures written by hand. A mod is pinned to a commit and measured
-# against compat/baseline/<id>.json, so only a new problem fails the check.
-# Moving a pin is its own pull request. compat/README.md has the rest.
+# against compat/baseline/<id>.json. A new problem fails the check, and so does
+# an entry that no longer occurs. Moving a pin is its own pull request.
+# compat/README.md has the rest.
 
 permissions:
   contents: read
