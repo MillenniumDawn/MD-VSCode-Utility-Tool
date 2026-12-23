@@ -233,7 +233,7 @@ describe('previewdef/mio/schema include', () => {
                 include = base_org
                 remove_trait = { removed }
             }
-        `), 'derived.txt', { files: [{ node, filePath: 'base.txt' }], dependencies: ['base.txt'] });
+        `), 'derived.txt', { files: [{ node, filePath: 'base.txt' }], dependencies: ['base.txt'], searchedEverySource: true });
 
         assert.strictEqual(mios.length, 1);
         assert.deepStrictEqual(Object.keys(mios[0].traits).sort(), ['kept', 'removed', 'root']);
