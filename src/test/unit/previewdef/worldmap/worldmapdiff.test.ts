@@ -264,7 +264,7 @@ describe('previewdef/worldmap/worldmapdiff', () => {
         });
     });
 
-    describe('map item contract', async () => {
+    describe('map item contract', () => {
         it('accepts an object, null and undefined entry', async () => {
             const list: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
             const cachedList: readonly MapItem[] = [buildProvince(1, 3), null, undefined];
