@@ -765,8 +765,9 @@ export function parseHoi4FileCached(
 // place, so this gets its own cache entry; never hand a plain parseHoi4FileCached tree to it.
 export function parseAndResolveHoi4FileCached(
 	relativePath: string,
+	options?: ParseOptions,
 ): Promise<Node> {
-	return parseHoi4FileCachedImpl(relativePath, undefined, true);
+	return parseHoi4FileCachedImpl(relativePath, options, true);
 }
 
 // A fresh tree the caller owns, kept out of parseCache, for loads that walk many files and keep their

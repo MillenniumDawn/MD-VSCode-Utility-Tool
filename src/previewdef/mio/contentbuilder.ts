@@ -97,11 +97,16 @@ async function renderMios(mios: Mio[], styleTable: StyleTable, gfxFiles: string[
     );
 
     const renderedTrait: Record<string, Record<string, string>> = {};
+    // Traits render one at a time, in the organization's order: each adds its styles as it goes, and
+    // the unchanged-update check hashes the stylesheet and the payload in order. Their pictures are
+    // fetched together first, so the loads still overlap.
+    await Promise.all(mios.flatMap(mio => Object.values(mio.traits)).map(trait => loadTraitPictures(trait, gfxFiles)));
     for (const mio of mios) {
         const renderedTraitForMio: Record<string, string> = {};
         renderedTrait[mio.id] = renderedTraitForMio;
-        await Promise.all(Object.values(mio.traits).map(async (trait) =>
-            renderedTraitForMio[trait.id] = (await renderTrait(trait, styleTable, gfxFiles, file)).replace(/\s\s+/g, ' ')));
+        for (const trait of Object.values(mio.traits)) {
+            renderedTraitForMio[trait.id] = (await renderTrait(trait, styleTable, gfxFiles, file)).replace(/\s\s+/g, ' ');
+        }
     }
 
     const renderedHeaders: Record<string, string> = {};
@@ -222,7 +227,7 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
     styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span')}`, `display:inline-block;`);
     styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span-display')}`, `margin-top: -12px;`);
 
-    const traitBg = await getSpriteByGfxName(trait.specialTraitBackground ? 'GFX_country_spefific_org_trait_button' : 'GFX_industrial_org_trait_button', gfxFiles);
+    const traitBg = await getSpriteByGfxName(traitBackgroundGfx(trait), gfxFiles);
 
     // The token may be a quoted string and the localised name is copied verbatim out of the .yml, so
     // both are mod text and are escaped for the context they land in: the title attribute and the body.
@@ -307,6 +312,18 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
             </span>
         </div>
     </div>`;
+}
+
+function traitBackgroundGfx(trait: MioTrait): string {
+    return trait.specialTraitBackground ? 'GFX_country_spefific_org_trait_button' : 'GFX_industrial_org_trait_button';
+}
+
+async function loadTraitPictures(trait: MioTrait, gfxFiles: string[]): Promise<void> {
+    await Promise.all([
+        trait.icon ? getTraitIcon(trait.icon, gfxFiles) : undefined,
+        getSpriteByGfxName(traitBackgroundGfx(trait), gfxFiles),
+        ...trait.effects.map(effect => getTraitIcon(traitEffectIconMap[effect], gfxFiles)),
+    ]);
 }
 
 async function getTraitIcon(name: string, gfxFiles: string[]): Promise<Image | undefined> {

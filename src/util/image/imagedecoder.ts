@@ -80,6 +80,9 @@ const liveWorkers = new Set<WorkerState>();
 // Once every worker has failed to spawn or crashed we never respawn; every subsequent decode uses the
 // sync fallback (see the brief). In-flight jobs at crash time are rejected.
 let workerUnavailable = false;
+// "failed" once a worker crashes before any has answered. Its entry file may be missing or broken, and
+// a replacement would fail the same way, so none is started until a worker still running answers.
+let workerStart: "untried" | "failed" | "proven" = "untried";
 // In the bundle __dirname is dist/, next to extension.js, where the imageWorker entry is emitted.
 const defaultWorkerPath = path.join(__dirname, "imageWorker.js");
 let workerPath = defaultWorkerPath;
@@ -166,6 +169,7 @@ if (!IS_WEB_EXT) {
 }
 
 function onWorkerMessage(state: WorkerState, response: WorkerResponse): void {
+	workerStart = "proven";
 	state.inFlight = Math.max(0, state.inFlight - 1);
 	const job = pendingJobs.get(response.id);
 	if (job) {
@@ -237,6 +241,9 @@ function removeWorker(state: WorkerState): void {
 	const idx = workers.indexOf(state);
 	if (idx >= 0) {
 		workers.splice(idx, 1);
+	}
+	if (workerStart === "untried") {
+		workerStart = "failed";
 	}
 	// Only the pool flag flips here: the worker being removed is crashing on its own and keeps
 	// its listeners, so its 'exit' event still reaches onWorkerExit (and liveWorkers) rather
@@ -326,6 +333,9 @@ function acquireWorker(): WorkerState | null {
 		if (state.inFlight === 0) {
 			return state;
 		}
+	}
+	if (workerStart === "failed") {
+		return null;
 	}
 	workerPoolSize ??= resolveWorkerPoolSize(getConfiguration().imageDecodeWorkers);
 	return workers.length < workerPoolSize ? spawnWorker!() : null;
@@ -467,6 +477,7 @@ export function disposeImageDecodeWorkers(): void {
 export function _setImageWorkerPathForTest(newPath: string): void {
 	workerPath = newPath;
 	workerUnavailable = false;
+	workerStart = "untried";
 	workerPoolSize = undefined;
 	workers.length = 0;
 	pendingJobs.clear();

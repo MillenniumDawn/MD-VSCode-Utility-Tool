@@ -120,7 +120,8 @@ export class BopLoader extends LanguageAwareContentLoader<BopLoaderResult> {
 // game copies them onto the bar once per range, so they are read from the same file the window is.
 async function loadTemplates(guiFile: string): Promise<BopWindowTemplates> {
 	try {
-		const gui = convertNodeToJson<GuiFile>(await parseAndResolveHoi4FileCached(guiFile), guiFileSchema);
+		const guiNode = await parseAndResolveHoi4FileCached(guiFile, { closeBlocksAtEof: true });
+		const gui = convertNodeToJson<GuiFile>(guiNode, guiFileSchema);
 		const icons = gui.guitypes.flatMap((t) => t.icontype);
 		return {
 			rangeBar: icons.find((i) => i.name === "range_bar"),

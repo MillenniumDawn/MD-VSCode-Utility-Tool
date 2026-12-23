@@ -6,9 +6,14 @@ import * as path from "path";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as hoiparser from "../../../../hoiformat/hoiparser";
+import * as installpath from "../../../../util/installpath";
+import * as moddependencies from "../../../../util/moddependencies";
+import * as parentmods from "../../../../util/parentmods";
+import * as vsccommon from "../../../../util/vsccommon";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { MioLoader } from "../../../../previewdef/mio/loader";
 import { Logger } from "../../../../util/logger";
+import { waitFor } from "../../../waitfor";
 import { handOver } from "../../host";
 
 describe("previewdef/mio/loader organization includes", () => {
@@ -152,6 +157,64 @@ describe("previewdef/mio/loader organization includes", () => {
 			assert.deepStrictEqual(mio.warnings, []);
 		}
 		assert.deepStrictEqual(errors, []);
+	});
+
+	describe("an include that names no organization", () => {
+		const missingWarnings = (mio: { warnings: { text: string }[] }) => mio.warnings.filter(warning => warning.text.includes("which no organization file defines"));
+
+		let game: { path: string } | undefined;
+		let folders: string[];
+		let unresolved: string[];
+
+		beforeEach(() => {
+			game = { path: "/game" };
+			folders = ["/game", "/parent"];
+			unresolved = [];
+			mock.method(installpath, "getEffectiveInstallPathUri", () => game);
+			mock.method(parentmods, "getParentModUris", () => [{ path: "/parent" }]);
+			mock.method(parentmods, "getUnresolvedDependencies", () => unresolved);
+			mock.method(vsccommon, "isDirectory", async (uri: { path: string }) => folders.includes(uri.path));
+		});
+
+		it("is reported once the base game and the parent mods are searched too", async () => {
+			await write(`${folder}/A.txt`, "a = { include = typo_org } found = { include = b } loop = { include = loop }");
+			await write(`${folder}/B.txt`, "b = { trait = { token = inherited } }");
+			const { result } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+			const byId = (id: string) => result.mios.find(mio => mio.id === id)!;
+			assert.deepStrictEqual(missingWarnings(byId("a")).map(warning => warning.text), [
+				"Military industrial organization a includes typo_org, which no organization file defines.",
+			]);
+			assert.deepStrictEqual(missingWarnings(byId("found")), []);
+			assert.deepStrictEqual(missingWarnings(byId("loop")), []);
+			assert.deepStrictEqual(errors, []);
+		});
+
+		for (const [when, arrange] of [
+			["no install path is set", () => { game = undefined; }],
+			["the install path is not a folder", () => { folders = ["/parent"]; }],
+			["a parent mod path is not a folder", () => { folders = ["/game"]; }],
+			["a mod it depends on was not found", () => { unresolved = ["Millennium Dawn"]; }],
+		] as const) {
+			it(`is not claimed missing when ${when}`, async () => {
+				arrange();
+				await write(`${folder}/A.txt`, "a = { include = other_org }");
+				const { result } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+				assert.deepStrictEqual(missingWarnings(result.mios[0]!), []);
+			});
+		}
+
+		it("is looked for in parent mods that are still being found", async () => {
+			let settle!: () => void;
+			mock.method(moddependencies, "whenModDependenciesSettled", () => new Promise<void>(resolve => { settle = resolve; }));
+			await write(`${folder}/A.txt`, "a = { include = parent_org }");
+			const loading = new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+			await waitFor(() => settle !== undefined);
+			await write(`${folder}/parent.txt`, "parent_org = { trait = { token = inherited } }");
+			settle();
+			const { result } = await loading;
+			assert.deepStrictEqual(Object.keys(result.mios[0]!.traits), ["inherited"]);
+			assert.deepStrictEqual(missingWarnings(result.mios[0]!), []);
+		});
 	});
 
 	it("reports real cross-file include cycles as organization warnings", async () => {

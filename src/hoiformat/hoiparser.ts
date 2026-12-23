@@ -207,8 +207,9 @@ export interface ParseOptions {
 	keepTokens?: boolean;
 	/**
 	 * When true, a block still open at the end of the file is closed there instead of failing the
-	 * parse. The game reads files this way, and vanilla ships one: interface/powerbalanceview.gfx
-	 * never closes its `spriteTypes`, and failing it lost every balance of power sprite.
+	 * parse. The game reads files this way, and vanilla ships several. interface/powerbalanceview.gfx
+	 * never closes its `spriteTypes`, and failing it lost every balance of power sprite. Four decision
+	 * windows were lost the same way.
 	 */
 	closeBlocksAtEof?: boolean;
 }
