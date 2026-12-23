@@ -23,6 +23,7 @@ Unreleased
 - [ Focus Icon Catalog ] Page reloads and file refreshes share one running build and one pending refresh. Issue #987.
 - [ World Map ] A syntax error in terrain or resource definitions shows a warning without reloading the folder on every check. Editing the file retries it. Issue #981.
 - [ Previews ] The editor stays responsive while many pictures load in the browser version, or after the background image decoding has stopped working. Issue #894.
+- [ Decision Previewer ] Four base game decision windows, such as Australia's cabinet trust, are now drawn. Their files leave out the last closing brace, which the game accepts but previews did not. Issue #1029.
 
 v1.1.54
 
