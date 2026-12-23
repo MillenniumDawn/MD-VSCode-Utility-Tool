@@ -19,6 +19,7 @@ Unreleased
 - [ Previews ] When the picture decoder cannot start, previews stop trying a new copy of it for every picture and decode the pictures directly, so a preview with many pictures opens much sooner. Issue #1013.
 - [ MIO Previewer ] Saving an organization file without changing what the preview shows no longer redraws the whole preview, because its traits now come out in the same order every time. Issue #1017.
 - [ Focus Tree Previewer ] Shortcut buttons no longer cover one another or clip long names, and the fold arrow sits under the list as in game. Issue #997.
+- [ Previews ] When a sprite names a .png or .tga that does not exist and the preview shows the .dds of the same name instead, editing that .dds now updates the picture, and adding the missing .png or .tga later replaces the stand-in. Before, the old picture stayed for up to 10 minutes. Issue #1015.
 - [ Previews ] Text you close without saving no longer comes back in previews after a restart.
 - [ Previews ] A folder load that fails while combining results is retried instead of showing stale data. Issue #982.
 - [ Focus Tree Previewer ] A failed rebuild no longer prevents retrying a layout change. Issue #983.
