@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import { mock } from "node:test";
 import * as nodePath from "path";
-import { parseHoi4File } from "../../../../hoiformat/hoiparser";
+import { parseHoi4File, ParseOptions } from "../../../../hoiformat/hoiparser";
 import { ScriptedGuisLoader, scriptedGuisByName } from "../../../../previewdef/decision/scriptedgui";
 import * as fileloader from "../../../../util/fileloader";
 import { LoaderSession } from "../../../../util/loader/loader";
@@ -59,5 +59,15 @@ describe("previewdef/decision/scriptedgui", () => {
 			(loader as any).subLoaders["good.txt"].toString(),
 			`[ScriptedGuiFileLoader: ${nodePath.join("common/scripted_guis", "good.txt")}]`,
 		);
+	});
+
+	it("reads a file that leaves out its last closing brace, as the game does", async () => {
+		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["AST_cabinet_trust.txt"]);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
+		mock.method(fileloader, "parseHoi4FileCached", async (_path: string, options?: ParseOptions) =>
+			parseHoi4File(`scripted_gui = { cabinet = { window_name = "CABINET" }`, "", options));
+
+		const { result } = await new ScriptedGuisLoader().load(new LoaderSession(true));
+		assert.deepStrictEqual(result.map((gui) => [gui.name, gui.windowName]), [["cabinet", "CABINET"]]);
 	});
 });
