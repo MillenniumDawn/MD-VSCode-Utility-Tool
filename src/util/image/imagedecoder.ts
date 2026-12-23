@@ -28,6 +28,7 @@ type WorkerInstance = import("worker_threads").Worker;
 interface WorkerResponse {
 	id: number;
 	png?: ArrayBuffer;
+	frames?: ArrayBuffer[];
 	width?: number;
 	height?: number;
 	error?: { message: string; name: string };
@@ -37,7 +38,8 @@ interface PendingJob {
 	// The caller-owned source Buffer, held by reference until the job is admitted to a worker.
 	buffer: Buffer;
 	kind: "dds" | "tga";
-	resolve: (value: DecodedImage) => void;
+	frames?: number;
+	resolve: (response: WorkerResponse) => void;
 	reject: (reason: unknown) => void;
 	signal?: AbortSignal;
 	abortListener?: () => void;
@@ -176,15 +178,8 @@ function onWorkerMessage(state: WorkerState, response: WorkerResponse): void {
 		settleJob(response.id, job);
 		if (response.error) {
 			job.reject(reviveError(response.error));
-		} else if (response.png) {
-			// Buffer.from(ArrayBuffer) wraps the transferred buffer without copying.
-			job.resolve({
-				pngBuffer: Buffer.from(response.png),
-				width: response.width ?? 0,
-				height: response.height ?? 0,
-			});
 		} else {
-			job.reject(new Error("image decode worker returned an empty response"));
+			job.resolve(response);
 		}
 	}
 	// The worker is free again even when the response had no caller left (it may have aborted).
@@ -345,10 +340,11 @@ function queueJob(
 	buffer: Buffer,
 	kind: "dds" | "tga",
 	signal?: AbortSignal,
-): Promise<DecodedImage> {
-	return new Promise<DecodedImage>((resolve, reject) => {
+	frames?: number,
+): Promise<WorkerResponse> {
+	return new Promise<WorkerResponse>((resolve, reject) => {
 		const id = nextJobId++;
-		const job: PendingJob = { buffer, kind, resolve, reject, signal };
+		const job: PendingJob = { buffer, kind, frames, resolve, reject, signal };
 		if (signal) {
 			job.abortListener = () => {
 				// A posted job stays until its worker answers or times out: clearing its timer would
@@ -397,7 +393,7 @@ function postToWorker(id: number, job: PendingJob, state: WorkerState): void {
 			buffer.byteOffset + buffer.byteLength,
 		) as ArrayBuffer;
 		state.inFlight++;
-		state.worker.postMessage({ id, kind: job.kind, buffer: payload }, [payload]);
+		state.worker.postMessage({ id, kind: job.kind, buffer: payload, frames: job.frames }, [payload]);
 	} catch (e) {
 		state.inFlight = Math.max(0, state.inFlight - 1);
 		settleJob(id, job);
@@ -443,7 +439,16 @@ export async function decodeImageToPng(
 		const pool = ensureWorkers ? ensureWorkers() : null;
 		if (pool && pool.length > 0) {
 			try {
-				return await queueJob(buffer, kind, signal);
+				const response = await queueJob(buffer, kind, signal);
+				if (!response.png) {
+					throw new Error("image decode worker returned an empty response");
+				}
+				// Buffer.from(ArrayBuffer) wraps the transferred buffer without copying.
+				return {
+					pngBuffer: Buffer.from(response.png),
+					width: response.width ?? 0,
+					height: response.height ?? 0,
+				};
 			} catch (e) {
 				// Bad input, a cancellation and a timed-out decode must not be retried on the
 				// extension host.
@@ -464,6 +469,33 @@ export async function decodeImageToPng(
 	}
 
 	return decodeOnHost(buffer, kind, signal);
+}
+
+// Cuts a strip PNG into `frames` frame PNGs on a worker, so the host never decodes the strip.
+// Undefined when no worker can take it (the web build, or a pool that was given up on): the caller
+// then cuts frames on the host as they are asked for.
+export async function cutFramesOffHost(
+	pngBuffer: Buffer,
+	frames: number,
+): Promise<Buffer[] | undefined> {
+	if (IS_WEB_EXT) {
+		return undefined;
+	}
+	const pool = ensureWorkers ? ensureWorkers() : null;
+	if (!pool || pool.length === 0) {
+		return undefined;
+	}
+	try {
+		const response = await queueJob(pngBuffer, "dds", undefined, frames);
+		return response.frames?.length === frames
+			? response.frames.map((frame) => Buffer.from(frame))
+			: undefined;
+	} catch (e) {
+		if (!(e instanceof UserError)) {
+			error(e);
+		}
+		return undefined;
+	}
 }
 
 // The pool holds up to imageDecodeWorkers threads for the life of the extension host and nothing
