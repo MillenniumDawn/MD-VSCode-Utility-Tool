@@ -190,9 +190,9 @@ interface MioFileSource {
 interface MioIncludeSources {
     files: MioFileSource[];
     dependencies: string[];
-    // Whether the organization files searched for include targets cover the base game, so an
-    // include found in none of them names an organization that does not exist.
-    coversBaseGame: boolean;
+    // Whether the base game and every parent mod were searched for include targets, so an include
+    // found nowhere names an organization that does not exist.
+    searchedEverySource: boolean;
 }
 
 export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncludeSources): Mio[] {
@@ -245,7 +245,7 @@ export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncl
         const mio = getMio(mioDefItem, baseMio, source.filePath);
         resolving.pop();
 
-        if (missingInclude && includes?.coversBaseGame) {
+        if (missingInclude && includes?.searchedEverySource) {
             mio.warnings.push({
                 source: mio.id,
                 text: localize('miopreview.warnings.includenotexist', 'Military industrial organization {0} includes {1}, which no organization file defines.', mio.id, mioDef.include),
