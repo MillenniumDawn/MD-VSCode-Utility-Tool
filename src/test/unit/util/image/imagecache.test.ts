@@ -7,6 +7,7 @@ import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
+import { handOver } from "../../host";
 
 // Past the cache's grace period, so the next lookup checks whether the entry is stale.
 const pastGrace = () => new Promise(resolve => setTimeout(resolve, 250));
@@ -25,8 +26,8 @@ describe("util/image/imagecache", () => {
 		files.set(path, { content: png(width), version: (files.get(path)?.version ?? 0) + 1 });
 	}
 
-	function writeGfx(path: string, sprite: string, texture: string): void {
-		const content = Buffer.from(`spriteTypes = { spriteType = { name = ${sprite} texturefile = "${texture}" } }`);
+	function writeGfx(path: string, sprite: string, texture: string, frames = 1): void {
+		const content = Buffer.from(`spriteTypes = { spriteType = { name = ${sprite} texturefile = "${texture}" noOfFrames = ${frames} } }`);
 		files.set(path, { content, version: (files.get(path)?.version ?? 0) + 1 });
 	}
 
@@ -107,5 +108,24 @@ describe("util/image/imagecache", () => {
 		write("gfx/sprite.png", 3);
 		await pastGrace();
 		assert.strictEqual(await width(), 3);
+	});
+
+	it("loads a sprite with its frames already cut, so the host never decodes the strip", async () => {
+		handOver({
+			workspace: { getConfiguration: () => ({ imageDecodeWorkers: 1 }) },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+		});
+		decoder._setImageWorkerPathForTest(require.resolve("../../../../util/image/imageWorker"));
+		writeGfx("interface/test.gfx", "GFX_strip", "gfx/strip.png", 3);
+		write("gfx/strip.png", 6);
+		const read = mock.method(PNG.sync, "read");
+		try {
+			const sprite = await getSpriteByGfxName("GFX_strip", "interface/test.gfx");
+			assert.deepStrictEqual([0, 1, 2].map((index) => sprite?.frame(index)?.width), [2, 2, 2]);
+			assert.strictEqual(read.mock.callCount(), 0);
+		} finally {
+			await decoder._terminateImageWorkerForTest();
+			decoder._resetImageWorkerPathForTest();
+		}
 	});
 });

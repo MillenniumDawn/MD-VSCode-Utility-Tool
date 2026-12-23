@@ -5,13 +5,15 @@
 import { parentPort } from 'worker_threads';
 import { PNG } from 'pngjs';
 import { DDS } from './dds';
-import { ddsToPng, isPngBuffer, pngToPng, tgaToPng } from './converter';
+import { cutFrame, ddsToPng, isPngBuffer, pngToPng, tgaToPng } from './converter';
 
 interface DecodeRequest {
     id: number;
     kind: 'dds' | 'tga';
     // A standalone ArrayBuffer (byteOffset 0) copied by the decoder before transfer.
     buffer: ArrayBuffer;
+    // Set to cut a decoded strip into this many frames instead of returning it whole.
+    frames?: number;
 }
 
 function decode(request: DecodeRequest): void {
@@ -29,6 +31,17 @@ function decode(request: DecodeRequest): void {
                 : ddsToPng(DDS.parse(request.buffer, 0));
         } else {
             png = tgaToPng(Buffer.from(request.buffer));
+        }
+
+        if (request.frames !== undefined) {
+            const frameWidth = Math.floor(png.width / request.frames);
+            const frames: ArrayBuffer[] = [];
+            for (let i = 0; i < request.frames; i++) {
+                const frame = cutFrame(png, i, frameWidth);
+                frames.push(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
+            }
+            port.postMessage({ id: request.id, frames, width: frameWidth, height: png.height }, frames);
+            return;
         }
 
         const pngBuffer = PNG.sync.write(png);

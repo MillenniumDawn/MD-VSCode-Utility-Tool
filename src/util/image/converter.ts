@@ -125,3 +125,15 @@ export function tgaToPng(buffer: Buffer): PNG {
 	png.data = decoded.pixels;
 	return png;
 }
+
+// Frame `index` of a horizontal strip, `frameWidth` pixels wide and as tall as the strip, as a PNG.
+// The host and the image worker both cut frames with this, so either gives the same bytes.
+export function cutFrame(strip: PNG, index: number, frameWidth: number): Buffer {
+	const frame = new PNG({ width: frameWidth, height: strip.height });
+	const rowBytes = frameWidth * 4;
+	for (let y = 0; y < strip.height; y++) {
+		const start = (y * strip.width + index * frameWidth) * 4;
+		strip.data.copy(frame.data, y * rowBytes, start, start + rowBytes);
+	}
+	return PNG.sync.write(frame);
+}

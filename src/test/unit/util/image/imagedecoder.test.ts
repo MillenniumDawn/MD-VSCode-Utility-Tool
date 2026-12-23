@@ -195,6 +195,23 @@ describe("util/image/imagedecoder fallback", () => {
 		assert.deepStrictEqual(syncCalls, []);
 	});
 
+	it("cuts a strip into frames on the worker, byte for byte as the host would", async () => {
+		const strip = new PNG({ width: 9, height: 2 });
+		strip.data.forEach((_, i) => (strip.data[i] = i % 251));
+		const stripBuffer = PNG.sync.write(strip);
+		const decoded = PNG.sync.read(stripBuffer);
+		const expected = [0, 1, 2].map((i) => converters.cutFrame(decoded, i, 3));
+
+		assert.deepStrictEqual(await decoder.cutFramesOffHost(stripBuffer, 3), expected);
+		assert.deepStrictEqual(syncCalls, []);
+	});
+
+	it("leaves the frames to the host when no worker can cut them", async () => {
+		decoder._resetImageWorkerPathForTest();
+		const strip = PNG.sync.write(new PNG({ width: 4, height: 1 }));
+		assert.strictEqual(await decoder.cutFramesOffHost(strip, 2), undefined);
+	});
+
 	describe("on the host, after the pool is given up on", () => {
 		beforeEach(() => decoder._resetImageWorkerPathForTest());
 
