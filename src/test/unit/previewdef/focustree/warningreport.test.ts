@@ -259,7 +259,8 @@ describe("focus audit command", () => {
 		assert.match(state.opened.join(), /Checked 2 focus tree files/);
 		assert.strictEqual(state.shown, 1);
 		assert.deepStrictEqual(state.errors, []);
-		assert.deepStrictEqual(parse.mock.calls.map((call) => call.arguments[2]?.keepTokens), [false, false]);
+		const options = { keepTokens: false, allowExtraClose: schema.holdsOnlySharedFocuses };
+		assert.deepStrictEqual(parse.mock.calls.map((call) => call.arguments[2]), [options, options]);
 	});
 
 	it("reads a shared focus file with a closing brace too many, and still reports a tree with one", async () => {
