@@ -8,9 +8,8 @@
 // A problem is an exception, a parse failure, an error page, or an ERROR/WARN log line raised
 // while one file previews. Not counted: the mod's own content warnings (the preview shows those to
 // the modder, they are not the extension's fault), and, with no game mounted, a base-game file the
-// manifest lists or any image, since neither is there to be read. With a baseline, only problems
-// it does not already list fail the run, so a mod moving on upstream never breaks an unrelated
-// pull request.
+// manifest lists or any image, since neither is there to be read. With a baseline, the run
+// fails on a problem it does not list, and on an entry that no longer occurs in a preview that ran.
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -229,10 +228,11 @@ export async function runCompat(options: CompatOptions): Promise<CompatResult> {
 	Logger.error = message => { logged.push(message); };
 	console.error = () => undefined;
 
+	const types = options.only ?? previewTypes;
 	const counts = {} as Record<PreviewType, TypeCounts>;
 	const problems: Problem[] = [];
 	try {
-		for (const type of options.only ?? previewTypes) {
+		for (const type of types) {
 			const files = listPreviewFiles(options.modDir, type);
 			if (files.length === 0) {
 				throw new Error(`No ${type} preview files found under ${path.join(options.modDir, previews[type].dir)}`);
@@ -282,7 +282,8 @@ export async function runCompat(options: CompatOptions): Promise<CompatResult> {
 		gameVersion: manifest.manifest.version,
 		counts,
 		problems,
-		...diffBaseline(problems, options.baseline),
+		// An entry for a preview that did not run was not checked, so it is not fixed.
+		...diffBaseline(problems, options.baseline?.filter(key => types.some(type => key.startsWith(`${type}|`)))),
 	};
 }
 

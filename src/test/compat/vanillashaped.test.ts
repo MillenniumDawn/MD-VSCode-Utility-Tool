@@ -153,6 +153,10 @@ describe('compat runner', () => {
 			fs.writeFileSync(baseline, JSON.stringify([...keys, 'technology|gone.txt|fixed since']));
 			assert.strictEqual(await main(args, {}, () => undefined), 1);
 
+			// `idea` did not run, so its entry is neither known nor fixed.
+			fs.writeFileSync(baseline, JSON.stringify([...keys, 'idea|gone.txt|not checked']));
+			assert.strictEqual(await main(args, {}, () => undefined), 0);
+
 			fs.writeFileSync(baseline, '[]');
 			assert.strictEqual(await main(args, {}, () => undefined), 1);
 		});

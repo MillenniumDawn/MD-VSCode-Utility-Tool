@@ -58,7 +58,8 @@ Some useful runs:
 
 - The base game on its own: `npm run compat -- --mod "<HOI4 install>" --game "<HOI4 install>"`
 - Your mod: `npm run compat -- --mod <your mod> --game "<HOI4 install>"`
-- Only some previews: add `--only decision,mio --verbose`.
+- Only some previews: add `--only decision,mio --verbose`. A baseline's entries for the previews left
+  out are ignored.
 
 ## Adding a mod
 
