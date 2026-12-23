@@ -9,7 +9,7 @@ Issues #448–#453 were names like that.
 | `vanilla-manifest.json.gz` | Names only, no content: every file and folder the base game ships under `common`, `events`, `interface`, `gfx`, `map`, `history` and `localisation`, plus every sprite name in `interface/**/*.gfx`, and the game version. |
 | `hardcoded-allowlist.json` | Game paths and `GFX_` names the extension names in its source that the base game does not have. Every entry has a reason, and an issue when it is a bug. |
 | `mods.json` | The real mods the compat workflow checks. This is the only place a mod is named. |
-| `baseline/<id>.json` | Problems already known for a mod. The workflow fails only on problems that are not listed here. |
+| `baseline/<id>.json` | Problems already known for a mod. The workflow fails on a problem that is not listed here, and on a listed one that no longer occurs. |
 | `baseline/vanilla-shaped.json` | The same, for the fixture mod in `src/test/fixtures/vanilla-shaped/`. |
 
 ## What runs where
@@ -28,6 +28,8 @@ Issues #448–#453 were names like that.
      the checkout is cached.
   2. Runs the previews.
   3. Writes a table of counts per preview type to the job summary.
+  4. Fails on a problem the baseline does not list, and on a baseline entry that no longer occurs.
+     A pull request that fixes a listed problem drops its entry with `--update-baseline`.
 
   When the pins, checkout script, or workflow change on `main`, the workflow seeds the checkout
   cache there so other pull requests can restore it. Only the mod files are reused. A pull request
@@ -56,7 +58,8 @@ Some useful runs:
 
 - The base game on its own: `npm run compat -- --mod "<HOI4 install>" --game "<HOI4 install>"`
 - Your mod: `npm run compat -- --mod <your mod> --game "<HOI4 install>"`
-- Only some previews: add `--only decision,mio --verbose`.
+- Only some previews: add `--only decision,mio --verbose`. A baseline's entries for the previews left
+  out are ignored.
 
 ## Adding a mod
 
