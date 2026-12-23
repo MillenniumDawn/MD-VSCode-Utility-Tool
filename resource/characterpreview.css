@@ -83,6 +83,9 @@
 	height: 60px;
 	border-radius: 3px;
 	background-color: var(--ev-surface-alt);
+	background-size: contain;
+	background-repeat: no-repeat;
+	background-position: center;
 }
 
 /* A portrait that was written down and did not resolve. Dashed, like everything else that stands

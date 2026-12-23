@@ -113,6 +113,11 @@ describe("readImageSize", () => {
 		assert.deepStrictEqual(readImageSize(tga, "a.tga"), { width: 397, height: 153 });
 	});
 
+	// As four leaders in Millennium Dawn's gfx/leaders/FRA were.
+	it("reads a PNG saved with a .dds name, which the decoder takes too", () => {
+		assert.deepStrictEqual(readImageSize(pngFile(pngHeader(4, 3, 0)), "a.dds"), { width: 4, height: 3 });
+	});
+
 	it("refuses a truncated header, an impossible size and another file type", () => {
 		assert.throws(() => readImageSize(Buffer.from("DDS "), "a.dds"), isUserError(/Unsupported or truncated image/));
 		assert.throws(() => readImageSize(Buffer.alloc(18), "a.tga"), isUserError(/TGA image size 0x0/));

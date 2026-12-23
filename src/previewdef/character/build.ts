@@ -1,6 +1,6 @@
 import { localise } from "../localise";
 import { navOf } from "../sharedpayload";
-import { getImageByPath, getSpriteByGfxName } from "../../util/image/imagecache";
+import { getSpriteByGfxName, getSpriteTextureInfo, getTextureInfo } from "../../util/image/imagecache";
 import { StyleTable } from "../../util/styletable";
 import { spriteIconStyle } from "../iconstyle";
 import { localize } from "../../util/i18n";
@@ -66,7 +66,7 @@ export async function buildCharacterPreviewPayload(
 
 	for (const character of loadResult.characters.characters) {
 		const roleKinds = character.roles.map((r) => r.kind);
-		const portrait = await buildPortrait(character.portraits, loadResult, styleTable);
+		const portrait = await buildPortrait(character.portraits, loadResult);
 
 		// A character with no role still gets one card, so a half-written entry is visible rather
 		// than silently absent.
@@ -281,7 +281,7 @@ async function buildTraitIcon(
 }
 
 interface ResolvedPortrait {
-	portrait: CharacterPortrait | undefined;
+	portrait: { key: string } | undefined;
 	path: string | undefined;
 	missing: boolean;
 }
@@ -289,7 +289,6 @@ interface ResolvedPortrait {
 async function buildPortrait(
 	portraits: PortraitRef[],
 	loadResult: CharactersLoaderResult,
-	styleTable: StyleTable,
 ): Promise<ResolvedPortrait> {
 	const chosen = pickPortrait(portraits);
 	// A character with no portrait block has nothing to draw and nothing to complain about: the
@@ -299,16 +298,17 @@ async function buildPortrait(
 		return { portrait: undefined, path: undefined, missing: false };
 	}
 
-	const image = isSpriteName(chosen)
-		? (await getSpriteByGfxName(chosen, loadResult.gfxFiles))?.image
-		: await getImageByPath(chosen);
+	// Only the header is read here; the page asks for the picture once its card is on screen.
+	const info = isSpriteName(chosen)
+		? await getSpriteTextureInfo(chosen, loadResult.gfxFiles)
+		: await getTextureInfo(chosen);
 
-	if (!image) {
+	if (!info) {
 		return { portrait: undefined, path: chosen, missing: true };
 	}
 
 	return {
-		portrait: spriteIconStyle(styleTable, "char-portrait-", chosen, image),
+		portrait: { key: `${chosen}@${info.version}` },
 		path: chosen,
 		missing: false,
 	};

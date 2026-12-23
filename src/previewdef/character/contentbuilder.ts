@@ -7,17 +7,29 @@ import { LoaderRender, RenderContentOptions } from "../loaderpreview";
 import { renderLoaderFile } from "../loaderrender";
 import { renderPreviewShell, toolbarWrapper, toggleHtml, searchHtml, filterOption, filterSelectHtml } from "../toolbarparts";
 
-export async function renderCharacterFile(loader: CharactersLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<LoaderRender> {
-	return renderLoaderFile(loader, uri, webview, options, {
+// The portraits a rendered page may ask for, and where their sprites are looked up.
+export interface CharacterPortraits {
+	keys: Set<string>;
+	gfxFiles: string[];
+}
+
+export async function renderCharacterFile(loader: CharactersLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<LoaderRender & { portraits?: CharacterPortraits }> {
+	let portraits: CharacterPortraits | undefined;
+	const rendered = await renderLoaderFile(loader, uri, webview, options, {
 		debugLabel: "Loader session character preview",
 		scripts: ["common.js", "characterpreview.js"],
 		styles: ["codicon.css", "common.css", "hoicard.css", "characterpreview.css"],
 		serverStylesId: "character-server-styles",
 		buildPage: async (result, styleTable) => {
 			const characterPreview = await buildCharacterPreviewPayload(result, styleTable);
+			portraits = {
+				keys: new Set(characterPreview.cards.flatMap((card) => card.portrait ? [card.portrait.key] : [])),
+				gfxFiles: result.gfxFiles,
+			};
 			return { content: renderPreviewShell(styleTable, "characterpreviewcontent", () => renderToolBar(styleTable)), data: { characterPreview } };
 		},
 	});
+	return typeof rendered === "string" ? rendered : { ...rendered, portraits };
 }
 
 function renderToolBar(styleTable: StyleTable): string {
