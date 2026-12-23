@@ -240,7 +240,7 @@ describe("previewdef/worldmap/loader regionloader diff after a province edit", (
 		};
 	}
 
-	it("sends a states change when a province moves while the state file is unchanged", () => {
+	it("sends a states change when a province moves while the state file is unchanged", async () => {
 		// The parsed state object is reused from the file loader cache on the second load.
 		const cachedStateFile = regionItem(1, [1]);
 
@@ -266,7 +266,7 @@ describe("previewdef/worldmap/loader regionloader diff after a province edit", (
 		assert.deepStrictEqual(cachedMap.states[1]?.boundingBox, { x: 0, y: 0, w: 1, h: 1 });
 		assert.deepStrictEqual(changedMap.states[1]?.boundingBox, { x: 5, y: 5, w: 1, h: 1 });
 
-		const messages = buildWorldMapChangeMessages(cachedMap, changedMap);
+		const messages = await buildWorldMapChangeMessages(cachedMap, changedMap);
 		assert.ok(messages, "the diff should be sendable as delta messages");
 		const statesMessage = messages.find(
 			(message): message is MapItemMessage => message.command === "states",
