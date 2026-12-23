@@ -20,7 +20,7 @@ describe(".vscodeignore exclusions", () => {
 		}
 	});
 
-	it("keeps agent scratch and .tmp scratch out of the real packaging candidates", async function () {
+	it("keeps every dotfile, agent scratch and .tmp scratch out of the real packaging candidates", async function () {
 		const agentScratch = path.join(repositoryRoot, ".pi", "subagents", "packaging-regression");
 		const tmpScratch = path.join(repositoryRoot, ".tmp", "vscodeignore-regression");
 		// The first folder each scratch creates, so a checkout without either is left without it.
@@ -43,14 +43,9 @@ describe(".vscodeignore exclusions", () => {
 		assert.ok(candidates.includes("package.json"), "package.json must stay a packaging candidate");
 		assert.ok(candidates.includes("README.md"), "README.md must stay a packaging candidate");
 		assert.strictEqual(
-			candidates.filter((file) => file.startsWith(".pi/")).join(", "),
+			candidates.filter((file) => file.startsWith(".")).join(", "),
 			"",
-			"no .pi path may be a packaging candidate",
-		);
-		assert.strictEqual(
-			candidates.filter((file) => file.startsWith(".tmp/")).join(", "),
-			"",
-			"no .tmp path may be a packaging candidate",
+			"the extension uses no dotfile, so none may be a packaging candidate",
 		);
 	});
 });

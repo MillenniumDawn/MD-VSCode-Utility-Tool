@@ -95,7 +95,7 @@ async function loadGuiWindowNames(guiFile: string): Promise<string[]> {
 	const node = parseHoi4File(
 		buffer.toString().replace(/^﻿/, ""),
 		localize("infile", "In file {0}:\n", realPath),
-		{ keepTokens: false },
+		{ keepTokens: false, closeBlocksAtEof: true },
 	);
 	return Object.keys(collectContainerWindows(convertNodeToJson<GuiFile>(node, guiFileSchema)));
 }
@@ -145,7 +145,7 @@ export async function findContainerWindows(
 		let windows = windowsByFile.get(guiFile);
 		if (windows === undefined) {
 			try {
-				const guiNode = await parseAndResolveHoi4FileCached(guiFile);
+				const guiNode = await parseAndResolveHoi4FileCached(guiFile, { closeBlocksAtEof: true });
 				windows = collectContainerWindows(convertNodeToJson<GuiFile>(guiNode, guiFileSchema));
 			} catch (e) {
 				Logger.error(`Cannot parse ${guiFile} while resolving the container windows it names: ${describeParseFailure(e)}`);
