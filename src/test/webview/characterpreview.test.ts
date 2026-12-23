@@ -578,6 +578,35 @@ describe("webview/characterpreview rendering", () => {
 		assert.ok(subs().includes("Ahmad Shah Massoud"));
 	});
 
+	// Every toggle, filter and update rebuilds the cards, and an answer to the old ones is dropped.
+	it("still gets a portrait whose answer a rebuild overtook", async () => {
+		const key = "gfx/leaders/AFG/Late.dds@1";
+		const uri = "data:image/png;base64,BB==";
+		const late = card("AFG_late", "advisor", { portrait: { key } });
+		const asks = () => recordedPosts().filter((m) => m.command === "characterPortraits");
+		const answer = (id: string) => window.dispatchEvent(new (window as any).MessageEvent("message", {
+			data: { type: "characterPortraits", id, portraits: [{ key, uri }] },
+		}));
+		const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+		post({
+			...integrationPayload,
+			groups: [{ kind: "advisor", title: "Advisors", cardIds: [late.cardId] }],
+			cards: [late],
+		});
+		try {
+			await pause();
+			assert.deepStrictEqual(asks().map((m) => m.keys), [[key]]);
+			setToggle("show-skills", false);
+			answer(asks()[0].id);
+			await pause();
+			answer(asks().at(-1).id);
+			assert.strictEqual((content().querySelector(".char-portrait") as HTMLElement).style.backgroundImage, `url("${uri}")`);
+		} finally {
+			setToggle("show-skills", true);
+			post(integrationPayload);
+		}
+	});
+
 	it("draws every condition panel in the card wording, and the card's own modifier lists", () => {
 		const atLeastOne = (leaf: string) =>
 			({

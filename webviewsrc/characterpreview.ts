@@ -601,6 +601,8 @@ function buildContent(): void {
 	runTasks(tasks, () => {
 		subscribeNavigators();
 		search.refresh(rendered);
+		// Answers still out were for the old cards and are dropped, so their portraits are asked for again.
+		requestedPortraits.clear();
 		portraitRequests.watch(waitingPortraits);
 	});
 }
