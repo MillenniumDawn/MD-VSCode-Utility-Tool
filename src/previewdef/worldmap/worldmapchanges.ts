@@ -28,10 +28,10 @@ const summaryKeys: (keyof WorldMapData)[] = [
 	"badSupplyAreasCount",
 ];
 
-export function buildWorldMapChangeMessages(
+export async function buildWorldMapChangeMessages(
 	cachedWorldMap: WorldMapData,
 	worldMap: WorldMapData,
-): WorldMapMessage[] | undefined {
+): Promise<WorldMapMessage[] | undefined> {
 	if (summaryKeys.some((key) => !isEqual(cachedWorldMap[key], worldMap[key]))) {
 		return undefined;
 	}
@@ -92,7 +92,7 @@ export function buildWorldMapChangeMessages(
 	];
 
 	for (const change of mapItemChanges) {
-		if (!appendMapItemChanges(changeMessages, change)) {
+		if (!(await appendMapItemChanges(changeMessages, change))) {
 			return undefined;
 		}
 	}
@@ -130,11 +130,11 @@ function appendSummaryChanges(
 	}
 }
 
-function appendMapItemChanges(
+async function appendMapItemChanges(
 	changeMessages: WorldMapMessage[],
 	{ command, list, cachedList, start, end }: MapItemChange,
-): boolean {
-	const ranges = diffItemList(
+): Promise<boolean> {
+	const ranges = await diffItemList(
 		list,
 		cachedList,
 		start,

@@ -37,9 +37,9 @@ function map(overrides: Partial<WorldMapData> = {}): WorldMapData {
 }
 
 describe("previewdef/worldmap/worldmapchanges", () => {
-	it("returns no messages for identical maps", () => {
+	it("returns no messages for identical maps", async () => {
 		const worldMap = map();
-		assert.deepStrictEqual(buildWorldMapChangeMessages(worldMap, worldMap), []);
+		assert.deepStrictEqual(await buildWorldMapChangeMessages(worldMap, worldMap), []);
 	});
 
 	for (const key of [
@@ -57,24 +57,24 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 		"badStrategicRegionsCount",
 		"badSupplyAreasCount",
 	] as const) {
-		it(`rejects delta updates when ${key} changes`, () => {
+		it(`rejects delta updates when ${key} changes`, async () => {
 			const changed = map();
 			changed[key] += 1;
 			assert.strictEqual(
-				buildWorldMapChangeMessages(map(), changed),
+				await buildWorldMapChangeMessages(map(), changed),
 				undefined,
 			);
 		});
 	}
 
-	it("requires a full summary when river geometry changes with the same counts", () => {
+	it("requires a full summary when river geometry changes with the same counts", async () => {
 		const river = { colors: { 0: 1 }, ends: [0], boundingBox: { x: 0, y: 0, w: 1, h: 1 } };
 		const cached = map({ rivers: [river] });
-		assert.deepStrictEqual(buildWorldMapChangeMessages(cached, map({ rivers: [{ ...river }] })), []);
-		assert.strictEqual(buildWorldMapChangeMessages(cached, map({ rivers: [{ ...river, colors: { 0: 2 } }] })), undefined);
+		assert.deepStrictEqual(await buildWorldMapChangeMessages(cached, map({ rivers: [{ ...river }] })), []);
+		assert.strictEqual(await buildWorldMapChangeMessages(cached, map({ rivers: [{ ...river, colors: { 0: 2 } }] })), undefined);
 	});
 
-	it("keeps summary and item changes in protocol order", () => {
+	it("keeps summary and item changes in protocol order", async () => {
 		const changed = map({
 			warnings: [{ text: "warning", source: [], relatedFiles: [] }],
 			continents: ["Europe"],
@@ -88,7 +88,7 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 			countriesCount: 1,
 		});
 
-		const messages = buildWorldMapChangeMessages(
+		const messages = await buildWorldMapChangeMessages(
 			map({ countriesCount: 1 }),
 			changed,
 		);
@@ -104,7 +104,7 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 		});
 	});
 
-	it("sends a changed bad province at its negative id", () => {
+	it("sends a changed bad province at its negative id", async () => {
 		const cached = map({ badProvincesCount: 1 });
 		const changed = map({ badProvincesCount: 1 });
 		const cachedProvinces = cached.provinces as unknown as Record<
@@ -118,7 +118,7 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 		cachedProvinces[-1] = { id: -1, name: "before" };
 		changedProvinces[-1] = { id: -1, name: "after" };
 
-		assert.deepStrictEqual(buildWorldMapChangeMessages(cached, changed), [
+		assert.deepStrictEqual(await buildWorldMapChangeMessages(cached, changed), [
 			{
 				command: "provinces",
 				data: JSON.stringify([changedProvinces[-1]]),
@@ -128,7 +128,7 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 		]);
 	});
 
-	it("rejects changes that need more than 30 messages", () => {
+	it("rejects changes that need more than 30 messages", async () => {
 		const countries = Array.from({ length: 61 }, (_, index) => ({
 			tag: `C${index}`,
 			color: index,
@@ -145,6 +145,6 @@ describe("previewdef/worldmap/worldmapchanges", () => {
 			countriesCount: changedCountries.length,
 		});
 
-		assert.strictEqual(buildWorldMapChangeMessages(cached, changed), undefined);
+		assert.strictEqual(await buildWorldMapChangeMessages(cached, changed), undefined);
 	});
 });

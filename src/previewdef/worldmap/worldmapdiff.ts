@@ -7,6 +7,7 @@ export type MapItem = object | null | undefined;
 export type ItemHasher = (item: MapItem) => string;
 
 import { fnv1a32 } from "../../util/hash";
+import { createTimeSlicer } from "../../util/common";
 
 export function createItemHasher(serialize: (item: MapItem) => string = JSON.stringify): ItemHasher {
     const cache = new WeakMap<object, string>();
@@ -38,7 +39,9 @@ export interface ItemRange {
     end: number;
 }
 
-export function diffItemList(
+// Serializing every province of a whole map takes a noticeable fraction of a second after a
+// definition.csv edit, so the comparison gives the event loop a turn as it goes.
+export async function diffItemList(
     list: readonly MapItem[],
     cachedList: readonly MapItem[],
     listStart: number,
@@ -46,7 +49,8 @@ export function diffItemList(
     hashItem: ItemHasher = defaultHashItem,
     changeMessagesCountLimit = 30,
     messageCountLimit = 300,
-): ItemRange[] | undefined {
+    checkpoint = createTimeSlicer(),
+): Promise<ItemRange[] | undefined> {
     if (list === cachedList) {
         return [];
     }
@@ -55,6 +59,7 @@ export function diffItemList(
     let lastDifferenceStart: number | undefined = undefined;
 
     for (let i = listStart; i <= listEnd; i++) {
+        await checkpoint();
         if (i === listEnd || hashItem(list[i]) === hashItem(cachedList[i])) {
             if (lastDifferenceStart !== undefined) {
                 ranges.push({ start: lastDifferenceStart, end: i });

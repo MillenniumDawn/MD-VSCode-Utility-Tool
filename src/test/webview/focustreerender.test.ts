@@ -265,6 +265,35 @@ describe('webview/focustree rendering', () => {
         assert.strictEqual(element.querySelector('#focus_joint_anchor'), null);
     });
 
+    // Millennium Dawn's ENG_queen_eldest, ENG_queen_middle and ENG_queen_youngest: one row, all exclusive.
+    describe('three focuses in a row that exclude each other', () => {
+        async function links(useConditionInFocus: boolean, branchOf: (id: string) => string): Promise<string[]> {
+            const row = ['eldest', 'middle', 'youngest'];
+            const message = updateBody('eldest');
+            message.data.useConditionInFocus = useConditionInFocus;
+            message.data.focusTrees[0].focuses = Object.fromEntries(row.map((id, index) => [id, {
+                ...focus(id), x: index * 5, exclusive: row.filter(other => other !== id), inAllowBranch: [branchOf(id)],
+            }]));
+            const element = document.getElementById('focustreeplaceholder')!;
+            element.innerHTML = '';
+            window.dispatchEvent(new (window as any).MessageEvent('message', { data: message }));
+            await rendered(element);
+            takePostedMessages();
+            return [...element.querySelectorAll<HTMLElement>('[data-conn-type="related"]')]
+                .map(({ dataset }) => [dataset.connFrom, dataset.connTo].sort().join(' '));
+        }
+
+        it('draws no line across the one in the middle', async () => {
+            assert.deepStrictEqual(await links(true, id => id), ['eldest middle', 'middle youngest']);
+            assert.deepStrictEqual(await links(false, () => 'shared_root'), ['eldest middle', 'middle youngest']);
+        });
+
+        // Unticking its branch only hides elements, and the outer two would be left without a line.
+        it('keeps the outer line while the branch filter can hide the middle one alone', async () => {
+            assert.deepStrictEqual(await links(false, id => id), ['eldest middle', 'eldest youngest', 'middle youngest']);
+        });
+    });
+
     // An inlay's `visible` trigger can only be met from the inlay conditions dropdown, which exists
     // only in condition mode. Outside it, ticking the window on is what shows it.
     describe('inlay window visible trigger', () => {

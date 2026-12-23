@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { NumberPosition } from "../common";
-import { pngToPng } from "./converter";
+import { cutFrame, pngToPng } from "./converter";
 import { effectiveFrameCount } from "./framecount";
 export { effectiveFrameCount };
 
@@ -46,8 +46,9 @@ export class Sprite {
 		this.noOfFrames = effectiveFrameCount(noOfFrames, image.width);
 	}
 
-	// Cuts one frame off the strip the first time it is asked for. The strip is decoded again for
-	// each new frame rather than kept: decoded, it outweighs every frame cut from it.
+	// Cuts one frame off the strip the first time it is asked for, unless adoptFrames already gave
+	// it. The strip is decoded again for each new frame rather than kept: decoded, it outweighs every
+	// frame cut from it.
 	public frame(index: number): Image | undefined {
 		if (!Number.isInteger(index) || index < 0 || index >= this.noOfFrames) {
 			return undefined;
@@ -60,9 +61,19 @@ export class Sprite {
 			return cached;
 		}
 		const png = pngRead(this.image.pngBuffer);
-		const frame = extractImageFromPng(png, index * this.width, 0, this.width, png.height, this.image.path);
+		const frame = new Image(cutFrame(png, index, this.width), this.width, png.height, this.image.path);
 		this.cachedFrames[index] = frame;
 		return frame;
+	}
+
+	// Takes every frame at once, as cut by cutFrame off the host, so frame() decodes nothing.
+	public adoptFrames(frames: Buffer[]): void {
+		if (frames.length !== this.noOfFrames || this.noOfFrames === 1) {
+			return;
+		}
+		frames.forEach((buffer, index) => {
+			this.cachedFrames[index] = new Image(buffer, this.width, this.image.height, this.image.path);
+		});
 	}
 
 	// The base image plus every frame cut from it. A single-frame sprite's frame is the image

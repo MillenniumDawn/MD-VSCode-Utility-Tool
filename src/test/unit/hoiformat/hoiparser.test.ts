@@ -70,6 +70,10 @@ describe("hoiformat/hoiparser", () => {
 			["0.25", 0.25],
 			[".5", 0.5],
 			["-.5", -0.5],
+			// The game's own common/decisions/ETH.txt writes `consumer_goods_factor = +0.10`.
+			["+0.10", 0.1],
+			["+3", 3],
+			["+.5", 0.5],
 			// Millennium Dawn writes `nationalist_drift = 0.` in its leader traits.
 			["0.", 0],
 			["2030.1", 2030.1],
@@ -97,6 +101,7 @@ describe("hoiformat/hoiparser", () => {
 			["-[PP]", sym("-[PP]")],
 			["FRA_d'estienne_d'orves_class", sym("FRA_d'estienne_d'orves_class")],
 			["-10%", sym("-10%")],
+			["+10%", sym("+10%")],
 			["123.owner", sym("123.owner")],
 			["50%", sym("50%")],
 			["-2.5%%", sym("-2.5%%")],
@@ -236,6 +241,7 @@ describe("hoiformat/hoiparser", () => {
 			["an empty negated bracket", "a = -[]", "Invalid token at (1, 4)"],
 			["a negated bracket holding only a question mark", "a = -[?]", "Invalid token at (1, 4)"],
 			["a negated bracket left open", "a = -[PP", "Invalid token at (1, 4)"],
+			["a plus sign with no number after it", "a = + 1", "Invalid token at (1, 4)"],
 			["a mistake on a later line", "a = 1\nb = {\n  c = ~\n}", "Invalid token at (3, 6)"],
 		];
 

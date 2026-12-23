@@ -102,8 +102,10 @@ describe("previewdef/event pictures", () => {
 	});
 
 	afterEach(async () => {
-		// Decoding the DDS starts a worker; the pool is shared with the decoder's own tests.
+		// Decoding the DDS starts a worker; the pool is shared with the decoder's own tests, and
+		// with every later file that cuts a sprite's frames, so it is left disabled.
 		await imagedecoder._terminateImageWorkerForTest();
+		imagedecoder._resetImageWorkerPathForTest();
 		mock.restoreAll();
 		imagecache._clearImageCachesForTest();
 	});

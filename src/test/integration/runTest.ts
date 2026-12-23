@@ -63,4 +63,5 @@ async function main(): Promise<void> {
 	}
 }
 
-void main();
+// A stalled VS Code download is retried but leaves its `tar` behind, which would keep this process open.
+void main().then(() => process.exit());

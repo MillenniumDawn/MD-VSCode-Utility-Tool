@@ -1,0 +1,131 @@
+import * as assert from "assert";
+import { mock } from "node:test";
+import type * as vscode from "vscode";
+import { PNG } from "pngjs";
+import { UserError } from "../../../../util/common";
+import * as fileloader from "../../../../util/fileloader";
+import * as gfxindex from "../../../../util/gfxindex";
+import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
+import * as decoder from "../../../../util/image/imagedecoder";
+import { handOver } from "../../host";
+
+// Past the cache's grace period, so the next lookup checks whether the entry is stale.
+const pastGrace = () => new Promise(resolve => setTimeout(resolve, 250));
+
+function png(width: number): Buffer {
+	const image = new PNG({ width, height: 1 });
+	image.data.fill(255);
+	return PNG.sync.write(image);
+}
+
+describe("util/image/imagecache", () => {
+	// A file's content and a version that moves whenever it is written, the way an mtime would.
+	let files: Map<string, { content: Buffer; version: number }>;
+
+	function write(path: string, width: number): void {
+		files.set(path, { content: png(width), version: (files.get(path)?.version ?? 0) + 1 });
+	}
+
+	function writeGfx(path: string, sprite: string, texture: string, frames = 1): void {
+		const content = Buffer.from(`spriteTypes = { spriteType = { name = ${sprite} texturefile = "${texture}" noOfFrames = ${frames} } }`);
+		files.set(path, { content, version: (files.get(path)?.version ?? 0) + 1 });
+	}
+
+	beforeEach(() => {
+		files = new Map();
+		_clearImageCachesForTest();
+		decoder._resetImageWorkerPathForTest();
+		mock.method(fileloader, "readFileFromModOrHOI4", async (path: string) => {
+			const file = files.get(path);
+			if (!file) {
+				throw new UserError("Can't find file " + path);
+			}
+			return [file.content, { path, toString: () => path } as vscode.Uri];
+		});
+		mock.method(fileloader, "hoiFileExpiryToken", async (path: string) => String(files.get(path)?.version ?? ""));
+		mock.method(gfxindex, "getGfxContainerFile", async () => "interface/test.gfx");
+		mock.method(fileloader, "expiryToken", async (uri: vscode.Uri) => {
+			const file = files.get(uri.path);
+			if (!file) {
+				throw new Error("ENOENT " + uri.path);
+			}
+			return String(file.version);
+		});
+	});
+
+	afterEach(() => mock.restoreAll());
+
+	it("shows a changed .dds that stands in for a missing .tga", async () => {
+		write("gfx/standin.dds", 1);
+		assert.strictEqual((await getImageByPath("gfx/standin.tga"))?.width, 1);
+
+		write("gfx/standin.dds", 2);
+		await pastGrace();
+		assert.strictEqual((await getImageByPath("gfx/standin.tga"))?.width, 2);
+	});
+
+	it("replaces the stand-in .dds with a .tga added later", async () => {
+		write("gfx/added.dds", 1);
+		assert.strictEqual((await getImageByPath("gfx/added.png"))?.width, 1);
+
+		write("gfx/added.png", 3);
+		await pastGrace();
+		assert.strictEqual((await getImageByPath("gfx/added.png"))?.width, 3);
+	});
+
+	it("falls back to the .dds when the .png is deleted, and shows nothing once both are gone", async () => {
+		writeGfx("interface/test.gfx", "GFX_deleted", "gfx/deleted.png");
+		write("gfx/deleted.dds", 1);
+		write("gfx/deleted.png", 3);
+		const widths = async () => [
+			(await getImageByPath("gfx/deleted.png"))?.width,
+			(await getSpriteByGfxName("GFX_deleted", "interface/test.gfx"))?.image.width,
+		];
+		assert.deepStrictEqual(await widths(), [3, 3]);
+
+		files.delete("gfx/deleted.png");
+		await pastGrace();
+		assert.deepStrictEqual(await widths(), [1, 1]);
+
+		files.delete("gfx/deleted.dds");
+		await pastGrace();
+		assert.deepStrictEqual(await widths(), [undefined, undefined]);
+	});
+
+	it("refreshes a sprite whose stand-in .dds changes, and again when its .png is added", async () => {
+		writeGfx("interface/test.gfx", "GFX_standin", "gfx/sprite.png");
+		write("gfx/sprite.dds", 1);
+		const width = async () => (await getSpriteByGfxName("GFX_standin", "interface/test.gfx"))?.image.width;
+		assert.strictEqual(await width(), 1);
+
+		// Each edit waits out the grace period first, so the cache has finished taking its token.
+		await pastGrace();
+		write("gfx/sprite.dds", 2);
+		await pastGrace();
+		assert.strictEqual(await width(), 2);
+
+		await pastGrace();
+		write("gfx/sprite.png", 3);
+		await pastGrace();
+		assert.strictEqual(await width(), 3);
+	});
+
+	it("loads a sprite with its frames already cut, so the host never decodes the strip", async () => {
+		handOver({
+			workspace: { getConfiguration: () => ({ imageDecodeWorkers: 1 }) },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+		});
+		decoder._setImageWorkerPathForTest(require.resolve("../../../../util/image/imageWorker"));
+		writeGfx("interface/test.gfx", "GFX_strip", "gfx/strip.png", 3);
+		write("gfx/strip.png", 6);
+		const read = mock.method(PNG.sync, "read");
+		try {
+			const sprite = await getSpriteByGfxName("GFX_strip", "interface/test.gfx");
+			assert.deepStrictEqual([0, 1, 2].map((index) => sprite?.frame(index)?.width), [2, 2, 2]);
+			assert.strictEqual(read.mock.callCount(), 0);
+		} finally {
+			await decoder._terminateImageWorkerForTest();
+			decoder._resetImageWorkerPathForTest();
+		}
+	});
+});
