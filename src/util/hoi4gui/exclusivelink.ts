@@ -265,22 +265,46 @@ export function registerExclusiveLinkStyles(
  * items are built is what makes the target's row known: resolving it there would mean positioning
  * nodes the branch filter has dropped, which would shift the tree's left padding.
  *
+ * The game links only neighbors. Of three nodes in a row that all exclude each other, the outer two get
+ * no link of their own, which would run across the name of the one between them.
+ *
  * Runs in the webview, on the items about to go into `renderGridBoxCommon`. `format` is the grid
  * box's: a `LEFT` or `RIGHT` grid puts a row in one screen column, which takes the vertical link.
+ * `canHideApart` says whether a node can leave the page while a link over it stays; such a link is kept.
  */
-export function applyExclusiveLinkStyle(items: GridBoxItem[], format: Format['_name'] = 'up'): void {
+export function applyExclusiveLinkStyle(
+    items: GridBoxItem[],
+    format: Format['_name'] = 'up',
+    canHideApart: (middle: GridBoxItem, link: GridBoxConnection) => boolean = () => false,
+): void {
     const linkClass = format === 'left' || format === 'right' ? exclusiveLinkVerticalClass : exclusiveLinkClass;
-    const rowById: Record<string, number> = {};
+    const itemById = new Map(items.map(item => [item.id, item]));
+    // Every node an item excludes or is excluded by on its row, since only one of a pair has to name the other.
+    const partners = new Map(items.map(item => [item, new Set<GridBoxItem>()]));
     for (const item of items) {
-        rowById[item.id] = item.gridY;
+        for (const conn of item.connections) {
+            const target = itemById.get(conn.target);
+            if (conn.targetType === 'related' && target?.gridY === item.gridY) {
+                partners.get(item)!.add(target);
+                partners.get(target)!.add(item);
+            }
+        }
     }
+    const isJoinedBetween = (a: GridBoxItem, b: GridBoxItem, link: GridBoxConnection) =>
+        [...partners.get(a)!].some(middle => partners.get(b)!.has(middle)
+            && (middle.gridX - a.gridX) * (middle.gridX - b.gridX) < 0
+            && !canHideApart(middle, link));
 
     const drawn: Record<string, true> = {};
     for (const item of items) {
         const kept: GridBoxConnection[] = [];
         for (const conn of item.connections) {
-            if (conn.targetType !== 'related' || rowById[conn.target] !== item.gridY) {
+            const target = itemById.get(conn.target);
+            if (conn.targetType !== 'related' || target?.gridY !== item.gridY) {
                 kept.push(conn);
+                continue;
+            }
+            if (isJoinedBetween(item, target, conn)) {
                 continue;
             }
 

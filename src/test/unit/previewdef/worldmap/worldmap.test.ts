@@ -384,6 +384,43 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 		assert.notStrictEqual((wm as any).worldMapLoader, loader);
 	});
 
+	it("an edit made while an older one is still being compared is not overwritten by it", async () => {
+		// Slow to write as JSON, so the older comparison yields many times before it is done.
+		const slowProvinces = (terrain: string) => Array.from({ length: 40 }, (_, id) => ({
+			toJSON: () => {
+				const until = performance.now() + 2;
+				while (performance.now() < until) { /* spin */ }
+				return { id, terrain };
+			},
+		}));
+		const mapOf = (provinces: unknown[], owner: string) => ({
+			...emptyMap(2), provinces, provincesCount: provinces.length, states: [{ id: 0, owner }], statesCount: 1,
+		}) as unknown as WorldMapData;
+		const edited = slowProvinces("forest");
+		const posts: { command: string; data: string }[] = [];
+		const panel = webviewPanel(posts);
+		const wm = new WorldMap(panel as any);
+		(wm as any).worldMapLoader = summaryLoader(
+			[mapOf(slowProvinces("plains"), "GER"), mapOf(edited, "FRA"), mapOf(edited, "POL")], [],
+		).loader;
+		await (wm as any).onMessage({ command: "loaded", force: false });
+
+		let newer: Promise<void> | undefined;
+		const post = panel.webview.postMessage;
+		panel.webview.postMessage = async (message: any) => {
+			if (newer === undefined && message.data === "Comparing changes...") {
+				newer = (wm as any).onMessage({ command: "loaded", force: false });
+			}
+			return await post(message);
+		};
+		await (wm as any).onMessage({ command: "loaded", force: false });
+		await newer;
+
+		const last = (command: string) => JSON.parse(posts.filter((p) => p.command === command).at(-1)!.data);
+		assert.deepStrictEqual(last("states"), [{ id: 0, owner: "POL" }]);
+		assert.deepStrictEqual(last("provinces")[0], { id: 0, terrain: "forest" }, "the older edit still reaches the page");
+	});
+
 	it("a failed load posts one error and caches nothing", async () => {
 		const posts: unknown[] = [];
 		const quiet = quietErrors();

@@ -170,8 +170,8 @@ const tokenRegexStrings: Record<HOITokenType, [string, number]> = {
 	// -- every politician trait in the mod -- fails to tokenise. The full-fraction branch is still
 	// first, so `2030.1` keeps its fraction. Hex is ahead of both: behind them, the `0` of
 	// `color = 0xffffffff` was the whole number and `xffffffff` a stray entry after it.
-	number: ["0x[0-9a-fA-F]+|-?\\d*\\.\\d+|-?\\d+\\.?", 50],
-	unitnumber: ["(?:-?\\d*\\.\\d+|-?\\d+)(?:%%?)", 49],
+	number: ["0x[0-9a-fA-F]+|[-+]?\\d*\\.\\d+|[-+]?\\d+\\.?", 50],
+	unitnumber: ["(?:[-+]?\\d*\\.\\d+|[-+]?\\d+)(?:%%?)", 49],
 	eof: ["$", 1000],
 };
 
