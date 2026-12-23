@@ -190,6 +190,9 @@ interface MioFileSource {
 interface MioIncludeSources {
     files: MioFileSource[];
     dependencies: string[];
+    // Whether the base game and every parent mod were searched for include targets, so an include
+    // found nowhere names an organization that does not exist.
+    searchedEverySource: boolean;
 }
 
 export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncludeSources): Mio[] {
@@ -216,6 +219,7 @@ export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncl
         const mioDef = mioDefItem._value;
         let baseMio: Mio | undefined;
         let cutChain: string | undefined;
+        let missingInclude = false;
         resolving.push(mioDefItem);
         if (mioDef.include) {
             // Each file has its own explicit dependencies ahead of automatic discovery.
@@ -227,6 +231,7 @@ export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncl
             const includeSource = externalSources.find(candidate => candidate !== source && candidate.definitions.get(mioDef.include!))
                 ?? source;
             const includeItem = includeSource.definitions.get(mioDef.include);
+            missingInclude = includeItem === undefined;
             if (includeItem) {
                 const cycleStart = resolving.indexOf(includeItem);
                 if (cycleStart >= 0) {
@@ -239,6 +244,13 @@ export function getMiosFromFile(node: Node, filePath: string, includes?: MioIncl
 
         const mio = getMio(mioDefItem, baseMio, source.filePath);
         resolving.pop();
+
+        if (missingInclude && includes?.searchedEverySource) {
+            mio.warnings.push({
+                source: mio.id,
+                text: localize('miopreview.warnings.includenotexist', 'Military industrial organization {0} includes {1}, which no organization file defines.', mio.id, mioDef.include),
+            });
+        }
 
         const chain = cutChain ?? (baseMio === undefined ? undefined : circularIncludes.get(baseMio));
         if (chain !== undefined) {

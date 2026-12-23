@@ -1,6 +1,6 @@
 import * as assert from "assert";
 import { mock } from "node:test";
-import { parseHoi4File } from "../../../../hoiformat/hoiparser";
+import { parseHoi4File, ParseOptions } from "../../../../hoiformat/hoiparser";
 import { BopLoader } from "../../../../previewdef/bop/loader";
 import * as decisions from "../../../../previewdef/bop/decisions";
 import * as decisionLoader from "../../../../previewdef/decision/loader";
@@ -95,6 +95,20 @@ describe("previewdef/bop/loader", () => {
 		]) {
 			assert.ok(result.dependencies.includes(dependency), dependency);
 		}
+	});
+
+	it("reads the range templates from a .gui that leaves out its last closing brace", async () => {
+		mock.method(guiwindowindex, "findContainerWindows", async () => ({
+			powerbalanceview: { file: "interface/powerbalanceview.gui", window: window() },
+		}));
+		mock.method(gfxindex, "getGfxContainerFiles", async () => []);
+		mock.method(fileloader, "parseAndResolveHoi4FileCached", async (_path: string, options?: ParseOptions) =>
+			parseHoi4File(gui.replace(/\}$/, ""), "", options));
+
+		const loader = new BopLoader(file, async () => "SOV_balance = { initial_value = 0 }");
+		const { result } = await loader.load(new LoaderSession(true));
+
+		assert.strictEqual(result.templates.rangeBar?.spritetype, "GFX_bop_splitter");
 	});
 
 	it("keeps the balance when the range templates cannot be read", async () => {
