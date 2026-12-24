@@ -25,6 +25,11 @@ positions — as a clickable list and as red markers on the tree itself. Shift+c
 isolate its prerequisite lines, tick focuses off as completed to see which branches open up, and
 search a tree by focus ID or the translated name on its card.
 
+**Focus Icon Catalog.** Every focus icon from the game, the parent mods and the mod on one page,
+with search and source filters. Click an icon to copy its `GFX_` name, Ctrl+click to open its
+definition. Run **Open Focus Icon Catalog** from the command palette, or use the button in the
+title bar of a focus file.
+
 **Event chains.** An events file becomes a graph of which event fires which, with every arrow
 labelled by its condition, delay and `random_list` weight. `FROM` resolves to the event that
 actually fired the call. Filter by event kind, show or hide hidden events, search by id or title,
@@ -116,6 +121,9 @@ The Settings editor lists them under the extension in these sections.
 | `mdHoi4Utilities.previewWheel` | What a plain mouse wheel does: `scroll` (default), `zoom`, or `auto` (zoom for a mouse, scroll for a trackpad). Ctrl+wheel, the zoom buttons and the +/- keys always zoom. |
 | `mdHoi4Utilities.eventTreePreview`, `decisionPreview`, `ideaPreview`, `characterPreview`, `bopPreview` | Turn an individual preview on or off. |
 | `mdHoi4Utilities.useConditionInFocus` | Show conditions in the focus tree preview. |
+| `mdHoi4Utilities.focusTreeLayout` | Where the focus tree preview takes its layout from: `standard` (default) is the built-in layout, `gui` reads the mod's `interface/nationalfocusview.gui`, then the parent mods', then the game's. Pick `gui` for a mod that changes that file. |
+| `mdHoi4Utilities.focusTreePrerequisiteLines` | Colour of the prerequisite lines: `available` (default) is the blue the game draws for focuses not yet completed, `completed` is the green of completed ones. |
+| `mdHoi4Utilities.focusIconCatalogGfxFiles` | More `.gfx` files (or folders of them) whose sprites the Focus Icon Catalog shows, besides `interface/goals.gfx` and every `.gfx` under `interface/` with "goal" or "focus" in its name. A `focus_icon_gfx = { ... }` list in the mod's `.mod` file adds to this. |
 | `mdHoi4Utilities.inlayWindowGfxRoots` | Folders scanned first for the `.gfx` files that focus inlay windows use, before the whole `interface/` folder. Empty by default. An `inlay_window_gfx_roots = { "interface/scripted_gui" }` list in the mod's `.mod` file does the same. |
 | `mdHoi4Utilities.focusOverlayGfxFiles` | The mod's `.gfx` files (or folders of them) that define focus overlays, searched after the game's `interface/goals.gfx`. A `focus_overlay_gfx = { "interface/goals_overlays.gfx" }` list in the mod's `.mod` file does the same. |
 | `mdHoi4Utilities.decisionGfxFiles` | The mod's `.gfx` files (or folders of them) that define decision sprites, searched after the game's `interface/decisions.gfx`. A `decision_gfx = { "interface/MD_decisions.gfx" }` list in the mod's `.mod` file does the same. |
