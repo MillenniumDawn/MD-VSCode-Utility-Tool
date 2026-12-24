@@ -130,6 +130,12 @@ label.hidden {
     display: none;
 }
 
+/* The gap between toolbar toggles sits on the widget the Checkbox class renders: the margin on the
+   <input> it hides is overridden by input[type=checkbox].hidden and never reaches the page. */
+.toolbar > div.checkbox-container-out {
+    margin-right: 12px;
+}
+
 div.checkbox-container-out {
     display: inline-block;
 }

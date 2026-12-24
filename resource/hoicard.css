@@ -82,13 +82,6 @@ body.vscode-high-contrast-light {
 	z-index: var(--ev-layer-toolbar);
 }
 
-/* The toggles are a row of codicon checkboxes: the gap has to sit on the widget the Checkbox class
-   renders, because the margin on the <input> it hides is overridden by input[type=checkbox].hidden
-   in common.css and never reaches the page. */
-.toolbar > div.checkbox-container-out {
-	margin-right: 12px;
-}
-
 /* ---------- The card ---------- */
 
 /* The lift is a flat gradient rather than a second element, so it stays part of the card's own

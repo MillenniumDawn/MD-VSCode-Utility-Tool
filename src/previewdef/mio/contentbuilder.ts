@@ -168,11 +168,11 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
 
     const toggles = `
         <label for="show-included-traits" class="${styleTable.style('toggleLabel', () => `margin-right:5px`)}">${localize('miopreview.showInheritedTraits', 'Show inherited traits')}</label>
-        <input type="checkbox" id="show-included-traits" class="${styleTable.style('marginRight30', () => `margin-right:30px`)}">
+        <input type="checkbox" id="show-included-traits">
         <label for="show-grid" class="${styleTable.style('toggleLabel', () => `margin-right:5px`)}">${localize('miopreview.showGrid', 'Show grid')}</label>
-        <input type="checkbox" id="show-grid" class="${styleTable.style('marginRight30', () => `margin-right:30px`)}">
+        <input type="checkbox" id="show-grid">
         <label for="show-overlaps" class="${styleTable.style('toggleLabel', () => `margin-right:5px`)}">${localize('miopreview.showOverlaps', 'Show overlapping traits')}</label>
-        <input type="checkbox" id="show-overlaps" class="${styleTable.style('marginRight10', () => `margin-right:10px`)}">`;
+        <input type="checkbox" id="show-overlaps">`;
 
     // The warning buttons are always enabled: an edit can bring in the first warning without a
     // reload, and the panel says so when there is none.
