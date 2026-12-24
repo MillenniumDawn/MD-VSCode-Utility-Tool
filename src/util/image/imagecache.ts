@@ -13,7 +13,7 @@ import {
 } from "../fileloader";
 import { fnv1a32 } from "../hash";
 import { PromiseCache } from "../cache";
-import { cutFramesOffHost, decodeImageToPng } from "./imagedecoder";
+import { cutFramesOffHost, decodeImageToPng, parseGfxOffHost } from "./imagedecoder";
 import { Sprite, Image, CorneredTileSprite } from "./sprite";
 import { localize } from "../i18n";
 import { debug, error } from "../debug";
@@ -52,6 +52,9 @@ const spriteCache = new PromiseCache<Sprite | undefined>({
 });
 
 type GfxMap = Record<string, SpriteType | CorneredTileSpriteType>;
+
+// Parsing takes about 70 ms a megabyte, so a smaller file blocks the host for under 20 ms.
+const gfxParseOffHostBytes = 256 * 1024;
 
 // Sized to hold every .gfx under interface/ across the mod, the game and its DLCs: the icon
 // fallback scan and the inlay sprite scan each walk that whole list, and with a cap below its
@@ -372,13 +375,12 @@ async function loadGfxMap(path: string): Promise<GfxMap> {
 	try {
 		iconResolveStats.gfxMapParses++;
 		const [buffer, realPath] = await readFileFromModOrHOI4(path);
-		const gfx = buffer.toString("utf-8");
-		const node = parseHoi4File(
-			gfx,
-			localize("infile", "In file {0}:\n", realPath),
-			{ closeBlocksAtEof: true },
-		);
-		const spriteTypes = getSpriteTypes(node);
+		const spriteTypes = (buffer.length >= gfxParseOffHostBytes ? await parseGfxOffHost(buffer) : undefined)
+			?? getSpriteTypes(parseHoi4File(
+				buffer.toString("utf-8"),
+				localize("infile", "In file {0}:\n", realPath),
+				{ closeBlocksAtEof: true },
+			));
 
 		for (const spriteType of spriteTypes) {
 			gfxMap[spriteType.name] = spriteType;
