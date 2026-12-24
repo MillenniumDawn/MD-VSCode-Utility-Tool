@@ -16,6 +16,7 @@ import { ddsToPng, isPngBuffer, pngToPng, tgaToPng } from "./converter";
 import { UserError, yieldToEventLoop } from "../common";
 import { debug, error } from "../debug";
 import { getConfiguration } from "../vsccommon";
+import type { CorneredTileSpriteType, SpriteType } from "../../hoiformat/spritetype";
 
 export interface DecodedImage {
 	pngBuffer: Buffer;
@@ -29,6 +30,7 @@ interface WorkerResponse {
 	id: number;
 	png?: ArrayBuffer;
 	frames?: ArrayBuffer[];
+	sprites?: (SpriteType | CorneredTileSpriteType)[];
 	width?: number;
 	height?: number;
 	error?: { message: string; name: string };
@@ -37,7 +39,7 @@ interface WorkerResponse {
 interface PendingJob {
 	// The caller-owned source Buffer, held by reference until the job is admitted to a worker.
 	buffer: Buffer;
-	kind: "dds" | "tga";
+	kind: JobKind;
 	frames?: number;
 	resolve: (response: WorkerResponse) => void;
 	reject: (reason: unknown) => void;
@@ -46,6 +48,8 @@ interface PendingJob {
 	state?: WorkerState;
 	timer?: NodeJS.Timeout;
 }
+
+type JobKind = "dds" | "tga" | "gfx";
 
 interface WorkerState {
 	worker: WorkerInstance;
@@ -338,7 +342,7 @@ function acquireWorker(): WorkerState | null {
 
 function queueJob(
 	buffer: Buffer,
-	kind: "dds" | "tga",
+	kind: JobKind,
 	signal?: AbortSignal,
 	frames?: number,
 ): Promise<WorkerResponse> {
@@ -490,6 +494,32 @@ export async function cutFramesOffHost(
 		return response.frames?.length === frames
 			? response.frames.map((frame) => Buffer.from(frame))
 			: undefined;
+	} catch (e) {
+		if (!(e instanceof UserError)) {
+			error(e);
+		}
+		return undefined;
+	}
+}
+
+// Parsing takes about 70 ms a megabyte, so a smaller file blocks the host for under 20 ms.
+const GFX_OFF_HOST_BYTES = 256 * 1024;
+
+// Reads the sprites out of a large .gfx file on a worker, so it does not block the host while it
+// parses. Undefined for a small file, when no worker can take it, or when the file does not parse:
+// the caller then parses it on the host, which reports a parse error the usual way.
+export async function parseGfxOffHost(
+	content: Buffer | string,
+): Promise<(SpriteType | CorneredTileSpriteType)[] | undefined> {
+	if (IS_WEB_EXT || content.length < GFX_OFF_HOST_BYTES) {
+		return undefined;
+	}
+	const pool = ensureWorkers ? ensureWorkers() : null;
+	if (!pool || pool.length === 0) {
+		return undefined;
+	}
+	try {
+		return (await queueJob(typeof content === "string" ? Buffer.from(content) : content, "gfx")).sprites;
 	} catch (e) {
 		if (!(e instanceof UserError)) {
 			error(e);

@@ -1,10 +1,11 @@
 import * as assert from "assert";
-import { mock } from "node:test";
+import { mock, type Mock } from "node:test";
 import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
+import * as hoiparser from "../../../../hoiformat/hoiparser";
 import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
 import { handOver } from "../../host";
@@ -123,6 +124,33 @@ describe("util/image/imagecache", () => {
 			const sprite = await getSpriteByGfxName("GFX_strip", "interface/test.gfx");
 			assert.deepStrictEqual([0, 1, 2].map((index) => sprite?.frame(index)?.width), [2, 2, 2]);
 			assert.strictEqual(read.mock.callCount(), 0);
+		} finally {
+			await decoder._terminateImageWorkerForTest();
+			decoder._resetImageWorkerPathForTest();
+		}
+	});
+
+	it("reads a large .gfx file on the worker, and a small one on the host", async () => {
+		handOver({
+			workspace: { getConfiguration: () => ({ imageDecodeWorkers: 1 }) },
+			window: { createOutputChannel: () => ({ appendLine: () => undefined }) },
+		});
+		decoder._setImageWorkerPathForTest(require.resolve("../../../../util/image/imageWorker"));
+		const comment = Buffer.from("#" + "x".repeat(300 * 1024) + "\n");
+		writeGfx("interface/large.gfx", "GFX_large", "gfx/large.png");
+		files.get("interface/large.gfx")!.content = Buffer.concat([comment, files.get("interface/large.gfx")!.content]);
+		writeGfx("interface/small.gfx", "GFX_small", "gfx/small.png");
+		write("gfx/large.png", 3);
+		write("gfx/small.png", 5);
+		(gfxindex.getGfxContainerFile as unknown as Mock<typeof gfxindex.getGfxContainerFile>).mock.mockImplementation(async () => undefined);
+		const parse = mock.method(hoiparser, "parseHoi4File");
+		try {
+			const large = await getSpriteByGfxName("GFX_large", ["interface/large.gfx"]);
+			assert.strictEqual(large?.image.width, 3);
+			assert.strictEqual(parse.mock.callCount(), 0);
+			const small = await getSpriteByGfxName("GFX_small", ["interface/small.gfx"]);
+			assert.strictEqual(small?.image.width, 5);
+			assert.strictEqual(parse.mock.callCount(), 1);
 		} finally {
 			await decoder._terminateImageWorkerForTest();
 			decoder._resetImageWorkerPathForTest();
