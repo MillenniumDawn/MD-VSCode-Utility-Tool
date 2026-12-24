@@ -1,6 +1,7 @@
 Unreleased
 
   Bugfixes:
+- [ MIO Previewer ] The toolbar toggles have space between them, instead of each label running into the next checkbox.
 - [ Focus Tree Previewer ] A file of shared or joint focuses that ends with an extra closing brace is now read. The base game has one, so the Liangguang Incident branch was missing from its Chinese warlord focus tree. Issue #1038.
 
 v1.1.55
