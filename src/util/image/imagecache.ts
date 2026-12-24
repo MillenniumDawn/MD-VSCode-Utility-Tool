@@ -13,7 +13,7 @@ import {
 } from "../fileloader";
 import { fnv1a32 } from "../hash";
 import { PromiseCache } from "../cache";
-import { cutFramesOffHost, decodeImageToPng } from "./imagedecoder";
+import { cutFramesOffHost, decodeImageToPng, parseGfxOffHost } from "./imagedecoder";
 import { Sprite, Image, CorneredTileSprite } from "./sprite";
 import { localize } from "../i18n";
 import { debug, error } from "../debug";
@@ -372,13 +372,11 @@ async function loadGfxMap(path: string): Promise<GfxMap> {
 	try {
 		iconResolveStats.gfxMapParses++;
 		const [buffer, realPath] = await readFileFromModOrHOI4(path);
-		const gfx = buffer.toString("utf-8");
-		const node = parseHoi4File(
-			gfx,
-			localize("infile", "In file {0}:\n", realPath),
-			{ closeBlocksAtEof: true },
-		);
-		const spriteTypes = getSpriteTypes(node);
+		const spriteTypes = await parseGfxOffHost(buffer) ?? getSpriteTypes(parseHoi4File(
+				buffer.toString("utf-8"),
+				localize("infile", "In file {0}:\n", realPath),
+				{ closeBlocksAtEof: true },
+			));
 
 		for (const spriteType of spriteTypes) {
 			gfxMap[spriteType.name] = spriteType;

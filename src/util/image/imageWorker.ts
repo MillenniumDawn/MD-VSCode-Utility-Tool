@@ -1,15 +1,17 @@
 // Runs inside a Node worker_threads worker (see imagedecoder.ts). Decodes DDS/TGA image buffers to
-// PNG off the extension-host main thread. It reuses the same converter functions as the synchronous
+// PNG off the extension-host main thread, and reads the sprite list out of large .gfx files. It reuses the same converter functions as the synchronous
 // path, so the decode logic is not duplicated. MUST NOT import 'vscode': the converter/dds graph is
 // vscode-free and this file has to stay that way (the worker runs in plain Node, not the host).
 import { parentPort } from 'worker_threads';
 import { PNG } from 'pngjs';
 import { DDS } from './dds';
 import { cutFrame, ddsToPng, isPngBuffer, pngToPng, tgaToPng } from './converter';
+import { parseHoi4File } from '../../hoiformat/hoiparser';
+import { getSpriteTypes } from '../../hoiformat/spritetype';
 
 interface DecodeRequest {
     id: number;
-    kind: 'dds' | 'tga';
+    kind: 'dds' | 'tga' | 'gfx';
     // A standalone ArrayBuffer (byteOffset 0) copied by the decoder before transfer.
     buffer: ArrayBuffer;
     // Set to cut a decoded strip into this many frames instead of returning it whole.
@@ -23,6 +25,12 @@ function decode(request: DecodeRequest): void {
     }
 
     try {
+        if (request.kind === 'gfx') {
+            const node = parseHoi4File(Buffer.from(request.buffer).toString('utf-8'), '', { closeBlocksAtEof: true });
+            port.postMessage({ id: request.id, sprites: getSpriteTypes(node) });
+            return;
+        }
+
         let png: PNG;
         if (request.kind === 'dds') {
             const buffer = Buffer.from(request.buffer);
