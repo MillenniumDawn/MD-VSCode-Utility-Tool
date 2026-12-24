@@ -5,6 +5,8 @@ import * as path from "path";
 import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
 import { DDS } from "../../../../util/image/dds";
+import { parseHoi4File } from "../../../../hoiformat/hoiparser";
+import { getSpriteTypes } from "../../../../hoiformat/spritetype";
 import * as decoder from "../../../../util/image/imagedecoder";
 import { handOver } from "../../host";
 import { makeDds } from "../../dds";
@@ -206,10 +208,39 @@ describe("util/image/imagedecoder fallback", () => {
 		assert.deepStrictEqual(syncCalls, []);
 	});
 
+	// Large enough that the decoder hands it to a worker.
+	const gfxPadding = "#" + "x".repeat(300 * 1024) + "\n";
+
+	it("reads a large .gfx file's sprites on the worker as the host would", async () => {
+		const gfx = Buffer.from([
+			gfxPadding + "spriteTypes = {",
+			"\tspriteType = { name = \"GFX_a\" texturefile = \"gfx/a.dds\" noOfFrames = 2 }",
+			"\tcorneredTileSpriteType = { name = GFX_b texturefile = gfx/b.dds size = { x = 4 y = 5 } borderSize = { x = 1 y = 1 } }",
+			"",
+		].join("\n"));
+		const expected = getSpriteTypes(parseHoi4File(gfx.toString(), "", { closeBlocksAtEof: true }));
+
+		assert.deepStrictEqual(await decoder.parseGfxOffHost(gfx), expected);
+		assert.deepStrictEqual(expected.map((sprite) => sprite.name), ["GFX_a", "GFX_b"]);
+	});
+
+	it("leaves a .gfx file that does not parse to the host", async () => {
+		assert.strictEqual(await decoder.parseGfxOffHost(gfxPadding + "spriteTypes = { } }"), undefined);
+	});
+
+	it("leaves a small .gfx file to the host", async () => {
+		assert.strictEqual(await decoder.parseGfxOffHost("spriteTypes = { spriteType = { name = GFX_a texturefile = a.dds } }"), undefined);
+	});
+
 	it("leaves the frames to the host when no worker can cut them", async () => {
 		decoder._resetImageWorkerPathForTest();
 		const strip = PNG.sync.write(new PNG({ width: 4, height: 1 }));
 		assert.strictEqual(await decoder.cutFramesOffHost(strip, 2), undefined);
+	});
+
+	it("leaves a .gfx file to the host when no worker can read it", async () => {
+		decoder._resetImageWorkerPathForTest();
+		assert.strictEqual(await decoder.parseGfxOffHost(gfxPadding + "spriteTypes = { }"), undefined);
 	});
 
 	describe("on the host, after the pool is given up on", () => {
