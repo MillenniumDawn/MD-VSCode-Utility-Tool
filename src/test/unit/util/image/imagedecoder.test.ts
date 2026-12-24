@@ -208,9 +208,12 @@ describe("util/image/imagedecoder fallback", () => {
 		assert.deepStrictEqual(syncCalls, []);
 	});
 
-	it("reads a .gfx file's sprites on the worker as the host would", async () => {
+	// Large enough that the decoder hands it to a worker.
+	const gfxPadding = "#" + "x".repeat(300 * 1024) + "\n";
+
+	it("reads a large .gfx file's sprites on the worker as the host would", async () => {
 		const gfx = Buffer.from([
-			"spriteTypes = {",
+			gfxPadding + "spriteTypes = {",
 			"\tspriteType = { name = \"GFX_a\" texturefile = \"gfx/a.dds\" noOfFrames = 2 }",
 			"\tcorneredTileSpriteType = { name = GFX_b texturefile = gfx/b.dds size = { x = 4 y = 5 } borderSize = { x = 1 y = 1 } }",
 			"",
@@ -222,7 +225,11 @@ describe("util/image/imagedecoder fallback", () => {
 	});
 
 	it("leaves a .gfx file that does not parse to the host", async () => {
-		assert.strictEqual(await decoder.parseGfxOffHost(Buffer.from("spriteTypes = { } }")), undefined);
+		assert.strictEqual(await decoder.parseGfxOffHost(gfxPadding + "spriteTypes = { } }"), undefined);
+	});
+
+	it("leaves a small .gfx file to the host", async () => {
+		assert.strictEqual(await decoder.parseGfxOffHost("spriteTypes = { spriteType = { name = GFX_a texturefile = a.dds } }"), undefined);
 	});
 
 	it("leaves the frames to the host when no worker can cut them", async () => {
@@ -233,7 +240,7 @@ describe("util/image/imagedecoder fallback", () => {
 
 	it("leaves a .gfx file to the host when no worker can read it", async () => {
 		decoder._resetImageWorkerPathForTest();
-		assert.strictEqual(await decoder.parseGfxOffHost(Buffer.from("spriteTypes = { }")), undefined);
+		assert.strictEqual(await decoder.parseGfxOffHost(gfxPadding + "spriteTypes = { }"), undefined);
 	});
 
 	describe("on the host, after the pool is given up on", () => {

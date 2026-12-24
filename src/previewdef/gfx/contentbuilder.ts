@@ -2,6 +2,7 @@ import type * as vscode from "vscode";
 import { parseHoi4File } from "../../hoiformat/hoiparser";
 import { getSpriteTypes, SpriteType } from "../../hoiformat/spritetype";
 import { localize } from "../../util/i18n";
+import { parseGfxOffHost } from "../../util/image/imagedecoder";
 import { escapeAttr, html, htmlEscape, previewedFileUriScript, errorPage } from "../../util/html";
 import { StyleTable } from "../../util/styletable";
 import { LoaderRenderResult } from "../updateablepreview";
@@ -21,7 +22,7 @@ export async function renderGfxFile(
 	pictureRevision = 0,
 ): Promise<LoaderRenderResult> {
 	try {
-		const spriteTypes = getSpriteTypes(
+		const spriteTypes = await parseGfxOffHost(fileContent) ?? getSpriteTypes(
 			parseHoi4File(
 				fileContent,
 				localize("infile", "In file {0}:\n", uri.toString()),

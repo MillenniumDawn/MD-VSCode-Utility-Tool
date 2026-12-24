@@ -502,13 +502,16 @@ export async function cutFramesOffHost(
 	}
 }
 
-// Reads the sprites out of a .gfx file on a worker, so a large file does not block the host while it
-// parses. Undefined when no worker can take it, or the file does not parse: the caller then parses
-// it on the host, which reports a parse error the usual way.
+// Parsing takes about 70 ms a megabyte, so a smaller file blocks the host for under 20 ms.
+const GFX_OFF_HOST_BYTES = 256 * 1024;
+
+// Reads the sprites out of a large .gfx file on a worker, so it does not block the host while it
+// parses. Undefined for a small file, when no worker can take it, or when the file does not parse:
+// the caller then parses it on the host, which reports a parse error the usual way.
 export async function parseGfxOffHost(
-	buffer: Buffer,
+	content: Buffer | string,
 ): Promise<(SpriteType | CorneredTileSpriteType)[] | undefined> {
-	if (IS_WEB_EXT) {
+	if (IS_WEB_EXT || content.length < GFX_OFF_HOST_BYTES) {
 		return undefined;
 	}
 	const pool = ensureWorkers ? ensureWorkers() : null;
@@ -516,7 +519,7 @@ export async function parseGfxOffHost(
 		return undefined;
 	}
 	try {
-		return (await queueJob(buffer, "gfx")).sprites;
+		return (await queueJob(typeof content === "string" ? Buffer.from(content) : content, "gfx")).sprites;
 	} catch (e) {
 		if (!(e instanceof UserError)) {
 			error(e);

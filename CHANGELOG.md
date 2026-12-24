@@ -1,7 +1,7 @@
 Unreleased
 
   Bugfixes:
-- [ Previews ] Opening a focus tree no longer freezes the editor for over half a second while it reads a large sprite file, such as Millennium Dawn's 9 MB focus shine file, to find an icon. Issue #1041.
+- [ Previews ] Large .gfx files are read in the background, so opening a focus tree that looks through them for an icon, or previewing one, no longer freezes the editor for over half a second. Issue #1041.
 - [ Focus Tree Previewer ] A file of shared or joint focuses that ends with an extra closing brace is now read. The base game has one, so the Liangguang Incident branch was missing from its Chinese warlord focus tree. Issue #1038.
 
 v1.1.55
