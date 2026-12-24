@@ -60,7 +60,7 @@ describe("loader preview rendering contracts", () => {
 				decision: "ef48119838111e002ba829c5434158bc188bf5329437fb2be1c06f8ff7f83c30",
 				event: "645ea5311473a9ef81ded8881a0219d5de7842d6e5ffdabd625949c2655900ab",
 				idea: "7bae1f5353b78ed41145a23689bd8d2514331b092bc16de681f02b149e098531",
-				mio: "2870121f4b2774e43597d1b8d6c558f005f5926750bbcb110d6463f9e3a4eb07",
+				mio: "dbaa0172694faf487ef83a363338b6ded2fae6b57dae4d5707f46d19edbb98dd",
 				technology: "cc32c8963c6fe8843265609b3a778fee9e00bda7fdb448fb8e1903cfbf119bad",
 			});
 		} finally {
