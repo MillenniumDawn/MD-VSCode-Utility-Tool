@@ -109,7 +109,7 @@ describe('.github/workflows', function () {
     it('names the version on the same line as each pinned action', function () {
         // Dependabot updates the comment there. On a line of its own it kept naming the old version.
         for (const file of workflowFiles()) {
-            for (const line of fs.readFileSync(path.join(workflowDir, file), 'utf8').split('\n')) {
+            for (const line of fs.readFileSync(path.join(workflowDir, file), 'utf8').split(/\r?\n/)) {
                 if (/@[0-9a-f]{40}/.test(line)) {
                     assert.match(line, /@[0-9a-f]{40} +# v\d+\.\d+\.\d+$/, `${file}: ${line.trim()}`);
                 }
