@@ -1,4 +1,4 @@
-import { Province, Terrain } from "./definitions";
+import { Province } from "./definitions";
 import { arrayToMap } from "../util/common";
 import { FEWorldMap } from "./loader";
 import { ColorSet } from "./topbar";
@@ -25,6 +25,9 @@ export function getColorByColorSet(
 		stateToSupplyArea,
 		topBar,
 	} = renderContext;
+	// Each colour set is drawn with a fresh context, so one slot is enough.
+	const oncePerDraw = <T>(compute: () => T): T =>
+		(renderContext.extraState ??= compute()) as T;
 	switch (colorSet) {
 		case "provincetype":
 			return (
@@ -35,23 +38,16 @@ export function getColorByColorSet(
 						: 0x00007f) | (province.coastal ? 0x7f0000 : 0)
 			);
 		case "country": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = countryColorsByTag(worldMap);
-			}
+			const colorsByTag = oncePerDraw(() => countryColorsByTag(worldMap));
 
 			const owner = worldMap.getStateById(provinceToState[province.id])?.owner;
 			return (
-				(owner !== undefined
-					? (renderContext.extraState as Record<string, number | undefined>)[
-							owner
-						]
-					: undefined) ?? defaultColor(province)
+				(owner !== undefined ? colorsByTag[owner] : undefined) ??
+				defaultColor(province)
 			);
 		}
 		case "terrain": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = arrayToMap(worldMap.terrains, "name");
-			}
+			const terrains = oncePerDraw(() => arrayToMap(worldMap.terrains, "name"));
 
 			const navalTerrain =
 				province.type === "land"
@@ -59,31 +55,25 @@ export function getColorByColorSet(
 					: worldMap.getStrategicRegionById(
 							provinceToStrategicRegion[province.id],
 						)?.navalTerrain;
-			return (
-				(renderContext.extraState as Record<string, Terrain | undefined>)[
-					navalTerrain ?? province.terrain
-				]?.color ?? 0
-			);
+			return terrains[navalTerrain ?? province.terrain]?.color ?? 0;
 		}
 		case "continent": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = avoidPowerOf2(
-					highestContinent(worldMap) + 1,
-				);
-			}
+			const maxContinent = oncePerDraw(() =>
+				avoidPowerOf2(highestContinent(worldMap) + 1),
+			);
 			return province.continent !== 0
-				? valueAndMaxToColor(province.continent + 1, renderContext.extraState)
+				? valueAndMaxToColor(province.continent + 1, maxContinent)
 				: defaultColor(province);
 		}
 		case "stateid": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = avoidPowerOf2(worldMap.statesCount);
-			}
+			const maxStateId = oncePerDraw(() =>
+				avoidPowerOf2(worldMap.statesCount),
+			);
 			const stateId = provinceToState[province.id];
 			return stateId !== undefined
 				? valueAndMaxToColor(
 						stateId < 0 ? 0 : stateId,
-						renderContext.extraState,
+						maxStateId,
 					)
 				: defaultColor(province);
 		}
@@ -124,28 +114,24 @@ export function getColorByColorSet(
 				return defaultColor(province);
 			}
 
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = highestManpower(worldMap);
-			}
+			const maxManpower = oncePerDraw(() => highestManpower(worldMap));
 
 			const stateId = provinceToState[province.id];
 			const state = worldMap.getStateById(stateId);
 			const value =
 				manpowerHandler(state?.manpower ?? 0) /
-				manpowerHandler(renderContext.extraState);
+				manpowerHandler(maxManpower);
 			return valueToColorGYR(value);
 		}
 		case "victorypoint": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = highestVictoryPoint(worldMap);
-			}
+			const maxVictoryPoints = oncePerDraw(() => highestVictoryPoint(worldMap));
 
 			const stateId = provinceToState[province.id];
 			const state = worldMap.getStateById(stateId);
 			const value =
 				victoryPointsHandler(
 					state ? (state.victoryPoints[province.id] ?? 0.1) : 0,
-				) / victoryPointsHandler(renderContext.extraState);
+				) / victoryPointsHandler(maxVictoryPoints);
 			return valueToColorGreyScale(value);
 		}
 		case "resources": {
@@ -153,9 +139,7 @@ export function getColorByColorSet(
 				return defaultColor(province);
 			}
 
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = highestResources(worldMap);
-			}
+			const maxResources = oncePerDraw(() => highestResources(worldMap));
 
 			const stateId = provinceToState[province.id];
 			const state = worldMap.getStateById(stateId);
@@ -167,34 +151,32 @@ export function getColorByColorSet(
 				: 0;
 			const value =
 				resourcesHandler(numResources) /
-				resourcesHandler(renderContext.extraState);
+				resourcesHandler(maxResources);
 			return valueToColorGYR(value);
 		}
 		case "strategicregionid": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = avoidPowerOf2(
-					worldMap.strategicRegionsCount,
-				);
-			}
+			const maxRegionId = oncePerDraw(() =>
+				avoidPowerOf2(worldMap.strategicRegionsCount),
+			);
 			const strategicRegionId = provinceToStrategicRegion[province.id];
 			return valueAndMaxToColor(
 				strategicRegionId === undefined || strategicRegionId < 0
 					? 0
 					: strategicRegionId,
-				renderContext.extraState,
+				maxRegionId,
 			);
 		}
 		case "supplyareaid": {
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = avoidPowerOf2(worldMap.supplyAreasCount);
-			}
+			const maxSupplyAreaId = oncePerDraw(() =>
+				avoidPowerOf2(worldMap.supplyAreasCount),
+			);
 			const stateId = provinceToState[province.id];
 			const supplyAreaId =
 				stateId !== undefined ? stateToSupplyArea[stateId] : undefined;
 			return supplyAreaId !== undefined
 				? valueAndMaxToColor(
 						supplyAreaId < 0 ? 0 : supplyAreaId,
-						renderContext.extraState,
+						maxSupplyAreaId,
 					)
 				: defaultColor(province);
 		}
@@ -203,14 +185,12 @@ export function getColorByColorSet(
 				return defaultColor(province);
 			}
 
-			if (renderContext.extraState === undefined) {
-				renderContext.extraState = highestSupplyValue(worldMap);
-			}
+			const maxSupplyValue = oncePerDraw(() => highestSupplyValue(worldMap));
 
 			const stateId = provinceToState[province.id];
 			const supplyAreaId = stateId ? stateToSupplyArea[stateId] : undefined;
 			const supplyArea = worldMap.getSupplyAreaById(supplyAreaId);
-			const value = (supplyArea?.value ?? 0) / renderContext.extraState;
+			const value = (supplyArea?.value ?? 0) / maxSupplyValue;
 			return valueToColorGYR(value);
 		}
 		default:
