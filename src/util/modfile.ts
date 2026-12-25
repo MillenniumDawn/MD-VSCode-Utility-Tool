@@ -266,8 +266,8 @@ async function selectModFile(): Promise<void> {
 		try {
 			await conf.update("modFile", stored, host().ConfigurationTarget.Workspace);
 		} catch (e) {
-			// With no workspace open the write rejects. The status bar used to be updated
-			// regardless, so it showed a mod that had never been stored.
+			// With no workspace open the write rejects, and the status bar must not show a mod that was
+			// never stored.
 			error(e);
 			void host().window.showErrorMessage(
 				localize(

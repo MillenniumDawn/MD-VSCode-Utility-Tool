@@ -99,9 +99,9 @@ async function selectHoiFolder(): Promise<void> {
 		}
 	}
 
-	// After the write, not before it: a rejected write used to leave the in-memory path pointing
-	// at a folder the settings did not name. It also settles a race -- the configuration change
-	// this write raises clears the cache, and doing so after an earlier set would have undone it.
+	// After the write, not before it: a rejected write must not leave the in-memory path pointing at a
+	// folder the settings do not name. The configuration change this write raises also clears the
+	// cache, which would undo an earlier set.
 	setInstallPathUri(uri);
 	void clearDlcZipCache();
 }

@@ -298,8 +298,8 @@ interface OpenFileMessage {
 
 interface ExportMapMessage {
 	command: "exportmap" | "requestexportmap";
-	// The PNG itself. It used to travel as a base64 data URI, which made three copies of a map that
-	// can run to tens of megabytes; structured-cloned bytes make one.
+	// The PNG itself, as bytes: a base64 data URI would hold three copies of a map that can run to
+	// tens of megabytes.
 	data?: Uint8Array | ArrayBuffer;
 }
 

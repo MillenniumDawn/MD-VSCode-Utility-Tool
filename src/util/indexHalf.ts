@@ -106,15 +106,14 @@ function queueCacheWrite(
 /*
  * One build of one half of one index.
  *
- * Every index is built in two halves -- the vanilla install and the workspace -- and all four
- * indexes did it with the same hundred lines: start a timer, list the files, load the manifest,
- * work out what is still fresh, restore that from the cache, parse whatever is left through the
- * shared queue while reporting progress, then write the cache back. Those copies were identical
- * down to the comment text, which is why every fix to the indexing had to be made four times.
+ * Every index is built in two halves, the vanilla install and the workspace, and each half goes
+ * the same way: list the files, load the manifest, work out what is still fresh, restore that from
+ * the cache, parse whatever is left through the shared queue while reporting progress, then write
+ * the cache back.
  *
- * What genuinely differs between them is the shape of what they cache, so that is what the two
+ * What differs between the indexes is the shape of what they cache, so that is what the two
  * callbacks cover: `hydrate` puts one cached record back into the live index, and `serialize` hands
- * back the records that should be written. Everything else is here.
+ * back the records that should be written.
  *
  * A cache is a list of small records -- in practice one per indexed file -- rather than one
  * document, so that neither the write nor the load ever holds the whole index as a single string,
@@ -179,9 +178,8 @@ async function buildIndexHalfWithTimer<TRecord>(
 		await whenModDependenciesSettled();
 	}
 
-	// The listing runs here rather than in the caller so that the timer covers it. On a desktop
-	// install it is now the directory walk and the stamps together, which is where a slow cold build
-	// spends its time, and it used to happen before the timer existed.
+	// The listing runs here rather than in the caller so that the timer covers it: the directory walk
+	// and the stamps are where a slow cold build spends its time on a desktop install.
 	// Captured before the listing so a slow walk never pairs the new namespace with an old one.
 	const cacheScope =
 		spec.cacheScope !== undefined ? spec.cacheScope : captureCacheScope();
@@ -218,11 +216,8 @@ async function buildIndexHalfWithTimer<TRecord>(
 			staleness.removed.length > 0 ||
 			staleness.added.length > 0;
 
-		// Whatever is still fresh gets reused, however much of the listing changed. This used to be
-		// gated on stale + removed + added being fewer than the files listed, so a large pull -- or
-		// a manifest naming files that have since been deleted, which count towards that sum but
-		// not towards the listing -- threw away a cache that was still most of the way good. The
-		// stale files have to be parsed either way, so counting them only ever added work.
+		// Whatever is still fresh gets reused, however much of the listing changed: the stale files have
+		// to be parsed either way.
 		try {
 			const records = await loadCacheRecords(cacheName, cacheScope);
 			if (records) {
@@ -299,9 +294,8 @@ async function buildIndexHalfWithTimer<TRecord>(
 /**
  * Reads one file an index is about to parse, returning undefined when it cannot be read.
  *
- * A file that was listed but cannot be read -- deleted between the listing and the read, or locked
- * -- costs that one file and nothing else. Reading used to sit outside the try in some of these,
- * so one such file rejected the whole build and left the index half-populated for the session.
+ * A file that was listed but cannot be read (deleted between the listing and the read, or locked)
+ * costs that one file, not the whole build.
  */
 export async function readIndexFileContent(
 	indexName: string,

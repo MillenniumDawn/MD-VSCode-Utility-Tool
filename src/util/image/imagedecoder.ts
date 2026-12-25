@@ -1,11 +1,9 @@
 // DDS/TGA -> PNG decode abstraction. On the desktop (node) build it offloads decoding to a pool of
 // long-lived worker_threads workers so a focus tree full of DDS icons doesn't stall the extension
-// host. The pool grows on demand: a single DDS view spawns one worker, while a render that queues
-// many decodes at once (a focus tree) widens the pool so the CPU-bound DDS/TGA->PNG conversion
-// parallelizes across cores instead of serializing on one thread. On the web build (or when no
-// worker can be spawned, after every worker crashes, or when a job fails on its worker for a reason
-// other than bad input or a timeout) it falls back to a synchronous decode that is byte-for-byte
-// identical to the original inline getImage path, one picture per turn of the event loop.
+// host. The pool grows on demand: a single DDS view spawns one worker, a render that queues many
+// decodes at once widens it. On the web build (or when no worker can be spawned, after every worker
+// crashes, or when a job fails on its worker for a reason other than bad input or a timeout) it
+// falls back to a synchronous decode with the same output, one picture per turn of the event loop.
 //
 // worker_threads and every other node-only require live strictly inside `if (!IS_WEB_EXT)` blocks
 // (mirroring fileloader.ts) so terser dead-code-eliminates them from the web bundle.
@@ -56,9 +54,8 @@ interface WorkerState {
 	inFlight: number;
 }
 
-// The guaranteed synchronous fallback. Identical to the original inline decode in getImage; the DDS
-// path deliberately keeps `buffer.buffer`/`buffer.byteOffset` so a pooled Node Buffer is read from
-// the correct offset.
+// The guaranteed synchronous fallback. The DDS path deliberately keeps
+// `buffer.buffer`/`buffer.byteOffset` so a pooled Node Buffer is read from the correct offset.
 export function decodeImageToPngSync(
 	buffer: Buffer,
 	kind: "dds" | "tga",
@@ -84,7 +81,7 @@ const workers: WorkerState[] = [];
 // teardown look here rather than at the pool to find threads that still need terminating.
 const liveWorkers = new Set<WorkerState>();
 // Once every worker has failed to spawn or crashed we never respawn; every subsequent decode uses the
-// sync fallback (see the brief). In-flight jobs at crash time are rejected.
+// sync fallback. In-flight jobs at crash time are rejected.
 let workerUnavailable = false;
 // "failed" once a worker crashes before any has answered. Its entry file may be missing or broken, and
 // a replacement would fail the same way, so none is started until a worker still running answers.

@@ -208,7 +208,7 @@ async function fillProvinceZones(
 		coverZonesByColor.set(province.color, []);
 	}
 
-	// Visit bottom right first as the old stack did, allocating only the squares we keep.
+	// Visit bottom right first, allocating only the squares we keep.
 	function cover(x: number, y: number, size: number): void {
 		const color = colorByPosition[y * width + x] ?? 0;
 		for (let row = y; row < y + size; row++) {

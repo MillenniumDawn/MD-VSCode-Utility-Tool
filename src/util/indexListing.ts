@@ -12,13 +12,11 @@ import { Logger } from "./logger";
 /*
  * What the four index builds ask the filesystem for, in one place.
  *
- * Each of them used to do this in two passes: list the names under a folder, then walk that list
- * resolving every name back to a path and stat'ing it. The second pass was the expensive one -- for
- * the vanilla half it stat'd the install path and every DLC folder, per file, through a filesystem
- * provider that answers by calling vscode.workspace.fs again -- and it was asking for something the
- * listing had already been holding. Now the listing hands back names, URIs and stamps together, and
- * the second pass only runs for files a listing could not date: the web build, a remote install path,
- * or a file deleted between the walk and its stat.
+ * The listing hands back names, URIs and stamps together, because resolving and stat'ing each name
+ * afterwards is the expensive part: for the vanilla half it would stat the install path and every
+ * DLC folder, per file, through a filesystem provider that answers by calling vscode.workspace.fs
+ * again. That second pass runs only for files a listing could not date: the web build, a remote
+ * install path, or a file deleted between the walk and its stat.
  */
 
 export interface IndexListingSpec {

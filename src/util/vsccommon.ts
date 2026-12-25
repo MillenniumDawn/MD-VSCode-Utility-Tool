@@ -94,7 +94,7 @@ async function readDirFilesRecursivelyImpl(
     const nested = await mapLimit(items, DIR_CONCURRENCY, async ([name, type]) => {
         // FileType is a bitfield: a link comes back with the SymbolicLink bit on top of the type of
         // what it points at, so a file carries the File bit and a directory the Directory bit. A
-        // bare SymbolicLink has neither and stays out, as before.
+        // bare SymbolicLink has neither and stays out.
         if ((type & host().FileType.File) !== 0) {
             return [prefix + name];
         } else if ((type & host().FileType.Directory) !== 0) {
@@ -230,8 +230,6 @@ export function uriToFilePathWhenPossible(uri: vscode.Uri): string {
 }
 
 export function getLanguageIdInYml(): string {
-    // The table this used to carry was the composition of the two in localisationIndex.ts, kept in
-    // step by hand. It lives in locales.ts now, with the rest.
     const setting = getConfiguration().previewLocalisation;
     return (setting !== undefined ? ymlSuffixBySettingName[setting] : undefined) ?? defaultYmlSuffix;
 }

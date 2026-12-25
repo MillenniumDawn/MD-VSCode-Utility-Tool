@@ -564,7 +564,7 @@ function collectFocusIds(focus: HOIPartial<FocusDef>, ids: string[]): void {
  * A top-level shared_focus/joint_focus block can be a group container (`id = SH_group  focus =
  * { ... }  focus = { ... }`) instead of a single focus. A container has no real position of its
  * own, so it is unwrapped recursively into its `focus` children instead of becoming a pseudo
- * focus. A block with no nested focus is still a single focus, as before.
+ * focus. A block with no nested focus is a single focus.
  */
 function flattenFocusGroups(
 	hoiFocuses: HOIPartial<FocusDef>[],

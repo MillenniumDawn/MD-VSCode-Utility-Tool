@@ -537,10 +537,9 @@ export function initCommon(): void {
 				setPressed(true);
 			});
 
-			// Mouse events arrive faster than frames are painted, and every scroll forced a layout.
-			// The target is absolute -- pageX is clientX plus the current scroll, so the old
-			// `pageXOffset - pageX + mdx` is `mdx - clientX` -- which is what makes applying only
-			// the last position of a frame exact.
+			// Mouse events arrive faster than frames are painted, and every scroll forces a layout, so only
+			// the last position of a frame is applied. That is exact because the target is absolute: pageX is
+			// clientX plus the current scroll.
 			let lastClientX = 0;
 			let lastClientY = 0;
 			let scrollScheduled = false;

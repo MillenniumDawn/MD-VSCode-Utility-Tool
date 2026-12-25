@@ -7,9 +7,8 @@ import {
 import { error } from "./debug";
 import { PromiseCache } from "./cache";
 
-// `common/country_tags/*.txt` maps a tag to the country file that defines it. Two features read
-// it now -- the world map, which needs the file behind each tag, and the technology preview, which
-// only needs the set of tags -- so the reader lives here rather than in either of them.
+// `common/country_tags/*.txt` maps a tag to the country file that defines it. Read by the world
+// map, which needs the file behind each tag, and the technology preview, which needs only the tags.
 
 interface CountryTagsFile extends CustomMap<string> {}
 
