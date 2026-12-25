@@ -8,7 +8,7 @@
 //   --skip     the pull request that carried a hand-written version bump. It already wrote its own
 //              changelog section on main, so seeding a second bullet from its title would repeat it.
 //   --covered  every pull request the open release pull request has already written a bullet for,
-//              read from its body. This is what stops a bullet reworded by hand from being rewritten
+//              read from its body. This is what stops a bullet reworded by hand from being seeded again
 //              on the next merge.
 //
 // A pull request that changed CHANGELOG.md itself is dropped as well: it wrote its own bullet on

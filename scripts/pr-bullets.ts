@@ -11,7 +11,7 @@
 //
 // The output is JSON: { bullets, pullRequests, entries }, where bullets[i] belongs to
 // pullRequests[i] and entries[i] carries what the rest of the release needs to know about it --
-// its title, the "[ Component ]" prefix its files earned and the subsection its labels put it in.
+// its title, the subsection its labels put it in and whether it wants a seeded bullet at all.
 
 import fs from 'node:fs';
 import { bulletFor, issueFromBody } from './bump-version.ts';
@@ -48,18 +48,13 @@ function bulletsFromPullRequests(pullRequests: PullRequest[]) {
 		seen.add(number);
 		numbers.push(number);
 
-		const issue = issueFromBody(pr.body);
-		const component = componentForFiles(pr.files);
-		const section = sectionForPullRequest(pr);
 		const noChangelog = hasLabel(pr.labels, 'no-changelog');
-		bullets.push(noChangelog ? '' : withComponent(bulletFor(pr.title, issue), component));
+		const bullet = withComponent(bulletFor(pr.title, issueFromBody(pr.body)), componentForFiles(pr.files));
+		bullets.push(noChangelog ? '' : bullet);
 		entries.push({
 			number,
 			title: String(pr.title ?? '').trim(),
-			body: pr.body ?? '',
-			component,
-			section,
-			issue,
+			section: sectionForPullRequest(pr),
 			...(noChangelog ? { noChangelog: true } : {}),
 			wroteChangelog: wroteChangelog(pr),
 		});

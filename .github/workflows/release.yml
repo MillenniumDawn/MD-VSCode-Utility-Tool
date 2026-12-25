@@ -124,9 +124,6 @@ jobs:
     env:
       RELEASE_BRANCH: release/version-bump
       RELEASE_TYPE: ${{ inputs.release_type || 'patch' }}
-      # Without the optional model key, bullets keep their pull request titles.
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
     steps:
       # App tokens start tests on pull requests they open; GITHUB_TOKEN cannot.
       - name: Mint the release bot token
@@ -178,9 +175,6 @@ jobs:
             "require('$RUNNER_TEMP/all-bullets.json')\
           .pullRequests.join(',')")" \
             >> "$GITHUB_OUTPUT"
-      # Make a rejected or exhausted model key visible in the log.
-      - name: Check the release model key
-        run: node scripts/rewrite-bullets.ts --check
       - name: Look for an open release pull request
         id: existing
         run: |
@@ -213,8 +207,6 @@ jobs:
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --output "$RUNNER_TEMP/bullets.json" \
             --skip "$ADOPTED_FROM" >/dev/null
-          node scripts/rewrite-bullets.ts \
-            --bullets-file "$RUNNER_TEMP/bullets.json"
           if [ "$ADOPT" = "true" ]; then
             # Keep the adopted version rather than bumping an unshipped one.
             node scripts/bump-version.ts --append \
@@ -302,7 +294,8 @@ jobs:
             rebuild_changelog
           fi
 
-          # Send only genuinely new bullets to the model, not hand-edited ones.
+          # Add only bullets this pull request does not list yet, so one reworded
+          # by hand is not seeded again.
           gh pr view "$PR" --json body --jq .body \
             > "$RUNNER_TEMP/current-body.md"
           covered=$(sed -n 's/^Included pull requests: //p' \
@@ -311,8 +304,6 @@ jobs:
             --bullets-file "$RUNNER_TEMP/all-bullets.json" \
             --output "$RUNNER_TEMP/fresh.json" \
             --skip "$ADOPTED_FROM" --covered "$covered" >/dev/null
-          node scripts/rewrite-bullets.ts \
-            --bullets-file "$RUNNER_TEMP/fresh.json"
           node scripts/bump-version.ts --append \
             --bullets-file "$RUNNER_TEMP/fresh.json" >/dev/null
 
