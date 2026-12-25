@@ -3,6 +3,7 @@ import type * as vscode from "vscode";
 import {
 	UpdateablePreviewBase,
 	LoaderRenderResult,
+	hashUpdate,
 } from "../../../previewdef/updateablepreview";
 import { handOver } from "../host";
 
@@ -166,6 +167,16 @@ describe("previewdef/updateablepreview deferred posts", () => {
 			assert.strictEqual(h.preview.state.htmlPropertyStale, false);
 		});
 	}
+});
+
+describe("previewdef/updateablepreview hashUpdate", () => {
+	it("ignores the order of the style rules and nothing else about them", () => {
+		const hash = (styleCss: string) => hashUpdate({ styleCss, data: { n: 1 } });
+		const rules = hash(".a { top: 0; }\n.b { top: 1px; }\n");
+		assert.strictEqual(hash(".b { top: 1px; }\n.a { top: 0; }\n"), rules);
+		assert.notStrictEqual(hash(".a { top: 0; }\n.b { top: 2px; }\n"), rules);
+		assert.notStrictEqual(hash(".a { top: 0; }\n"), rules);
+	});
 });
 
 describe("previewdef/updateablepreview unchanged stylesheet", () => {

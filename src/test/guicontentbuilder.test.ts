@@ -2,6 +2,7 @@ import * as assert from "assert";
 import { JSDOM } from "jsdom";
 import * as vscode from "vscode";
 import { renderGuiFile } from "../previewdef/gui/contentbuilder";
+import { normalizeRender, renderedHtml } from "../previewdef/updateablepreview";
 import { toNumberLike } from "../hoiformat/schema";
 
 const webview = {
@@ -9,6 +10,7 @@ const webview = {
 	cspSource: "csp",
 } as unknown as vscode.Webview;
 const uri = vscode.Uri.file("/tmp/interface/test.gui");
+const guiHtml = async (...args: Parameters<typeof renderGuiFile>) => renderedHtml(normalizeRender(await renderGuiFile(...args)));
 
 function loaderWithWindows(windows: any[]): any {
 	return {
@@ -63,12 +65,12 @@ describe("previewdef/gui contentbuilder", () => {
 				},
 			}),
 		};
-		const html = await renderGuiFile(loader, uri, webview);
+		const html = await guiHtml(loader, uri, webview);
 		assert.ok(html.includes("No containerwindowtype"));
 	});
 
 	it("renders single container window", async () => {
-		const html = await renderGuiFile(
+		const html = await guiHtml(
 			loaderWithWindows([minimalWindow("win1")]),
 			uri,
 			webview,
@@ -79,7 +81,7 @@ describe("previewdef/gui contentbuilder", () => {
 	});
 
 	it("renders multiple container windows", async () => {
-		const html = await renderGuiFile(
+		const html = await guiHtml(
 			loaderWithWindows([minimalWindow("a"), minimalWindow("b")]),
 			uri,
 			webview,
@@ -93,7 +95,7 @@ describe("previewdef/gui contentbuilder", () => {
 
 	it("preserves a literal window name without turning it into markup", async () => {
 		const hostileName = "win_</script><img src=x>";
-		const html = await renderGuiFile(
+		const html = await guiHtml(
 			loaderWithWindows([minimalWindow(hostileName)]),
 			uri,
 			webview,
@@ -108,7 +110,7 @@ describe("previewdef/gui contentbuilder", () => {
 		// The parser accepts quoted identifiers, so a window name is workspace text; a raw `"`
 		// would end the attribute and a raw `<img` would be markup rather than text.
 		const hostileName = 'win" onload="x<img src=x>';
-		const html = await renderGuiFile(
+		const html = await guiHtml(
 			loaderWithWindows([minimalWindow(hostileName)]),
 			uri,
 			webview,
@@ -126,7 +128,7 @@ describe("previewdef/gui contentbuilder", () => {
 				throw new Error("gui boom");
 			},
 		};
-		const html = await renderGuiFile(badLoader, uri, webview);
+		const html = await guiHtml(badLoader, uri, webview);
 		assert.ok(html.includes("<pre>Error:&nbsp;gui&nbsp;boom</pre>"), html);
 	});
 
@@ -134,7 +136,7 @@ describe("previewdef/gui contentbuilder", () => {
 		const win = minimalWindow("neg", {
 			position: { x: toNumberLike(-50), y: toNumberLike(-20) },
 		});
-		const html = await renderGuiFile(loaderWithWindows([win]), uri, webview);
+		const html = await guiHtml(loaderWithWindows([win]), uri, webview);
 		// Renderer clamps negative x/y to 0, so should not contain -50
 		assert.ok(!html.includes("left: -50px"));
 	});
@@ -145,7 +147,7 @@ describe("previewdef/gui contentbuilder", () => {
 			containerwindowtype: [child],
 			windowtype: [],
 		});
-		const html = await renderGuiFile(
+		const html = await guiHtml(
 			loaderWithWindows([parentWin]),
 			uri,
 			webview,

@@ -257,8 +257,8 @@ describe("previewdef/focustree contentbuilder", () => {
 		assert.ok(payload);
 		assert.ok(payload!.renderedInlayWindows["lower_left_inlay"]);
 
+		assert.match(payload!.renderedInlayWindows["lower_left_inlay"], /^<div [^>]*style="left: 1800px; top: 50px;"/);
 		const css = payload!.styleTable.toRawCss().replace(/\s+/g, " ");
-		assert.ok(/left: 1800px; top: 50px;/.test(css), "expected the inlay root at the tree position");
 		assert.ok(!/top: 1080px/.test(css), "expected the window not to be anchored to the bottom of the screen");
 	});
 

@@ -14,7 +14,7 @@ import { localize } from "../util/i18n";
 import { buildFocusTreeHtml, buildFocusTreePayload } from "../previewdef/focustree/contentbuilder";
 import { renderGuiFile } from "../previewdef/gui/contentbuilder";
 import { renderMioFile } from "../previewdef/mio/contentbuilder";
-import { LoaderRenderResult, renderedHtml } from "../previewdef/loaderpreview";
+import { LoaderRenderResult, normalizeRender, renderedHtml } from "../previewdef/loaderpreview";
 import { renderWorldMapIcons } from "../previewdef/worldmap/toolbar";
 import { toNumberLike } from "../hoiformat/schema";
 import { refreshFeatureFlags } from "../util/featureflags";
@@ -166,7 +166,7 @@ async function renderedGui(): Promise<string> {
 			},
 		}),
 	};
-	return renderGuiFile(loader, vscode.Uri.file("/tmp/interface/test.gui"), webview);
+	return renderedHtml(normalizeRender(await renderGuiFile(loader, vscode.Uri.file("/tmp/interface/test.gui"), webview)));
 }
 
 async function renderedMio(): Promise<string> {

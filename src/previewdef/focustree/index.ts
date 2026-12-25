@@ -368,8 +368,9 @@ class FocusTreePreview extends UpdateablePreviewBase {
      *    the same edit fingerprints identically whether or not the icon pass has run.
      *  - `shellFingerprint` is the toolbar, which lives in the baked-in shell rather than in the
      *    updatable content, so a change to which toggles it shows needs a full html reload.
-     *  - `sideFingerprint` is the icon identity set plus the dependency epoch: when it moves the
-     *    base calls back into onRenderApplied and the real icons are re-resolved and re-pushed.
+     *  - `sideFingerprint` is the class names the page needs rules for plus the dependency epoch: when
+     *    it moves the base calls back into onRenderApplied and the real icons are re-resolved and
+     *    re-pushed, together with the structure's own rules.
      */
     private renderResultFor(structure: FocusTreePayload, webview: vscode.Webview, uri: vscode.Uri): LoaderRenderResult {
         const styleRecords = structure.styleTable.styleRecords;
