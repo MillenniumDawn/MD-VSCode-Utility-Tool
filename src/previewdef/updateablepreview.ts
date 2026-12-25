@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 import { PreviewBase } from "./previewbase";
 import { fnv1a32, fnv1a32Value } from "../util/hash";
-import { sameStyleRules } from "../util/styletable";
+import { sameStyleRules, sortedStyleRules } from "../util/styletable";
 
 // Shared base for previews that re-render in place instead of tearing the webview down on every
 // change. LoaderPreview (event/gui/mio/technology), GfxPreview and FocusTreePreview all extend it;
@@ -97,9 +97,14 @@ export function renderedHtml(rendered: LoaderRenderResult): string {
 // CSP nonces per render and so never hashes equal), the update parts are deterministic for
 // identical input, so hashing them makes the skip actually fire. The payload is walked straight
 // into the hash rather than serialized first: JSON.stringify over a multi-megabyte payload was a
-// second full pass and a string that size, per debounced edit, only to be hashed and dropped.
+// second full pass and a string that size, per debounced edit, only to be hashed and dropped. The
+// style rules are sorted first: their order can differ between two renders of the same page.
 export function hashUpdate(update: LoaderUpdateMessage): number {
-	return fnv1a32Value(update);
+	return fnv1a32Value(
+		update.styleCss === undefined
+			? update
+			: { ...update, styleCss: sortedStyleRules(update.styleCss) },
+	);
 }
 
 // The full html embeds a fresh randomString nonce per render (util/html.ts) — in each script/style

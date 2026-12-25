@@ -89,11 +89,16 @@ export class StyleTable {
     }
 }
 
-// Whether two toRawCss results hold the same rules. Their order follows which sprite finished
-// loading first, so the same page can write them in two orders.
+// A toRawCss result with its rules in a fixed order. Theirs follows which sprite finished loading
+// first, so the same page can write them in two orders. Only for comparing: the order can matter
+// to the page itself.
+export function sortedStyleRules(css: string): string {
+    return css.split(' }\n').sort().join(' }\n');
+}
+
+// Whether two toRawCss results hold the same rules.
 export function sameStyleRules(a: string, b: string): boolean {
-    const sorted = (css: string) => css.split(' }\n').sort().join(' }\n');
-    return a === b || (a.length === b.length && sorted(a) === sorted(b));
+    return a === b || (a.length === b.length && sortedStyleRules(a) === sortedStyleRules(b));
 }
 
 export function normalizeForStyle(name: string): string {
