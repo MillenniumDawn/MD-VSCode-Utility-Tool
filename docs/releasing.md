@@ -13,10 +13,8 @@ It happens after the merge, on its own:
 2. That pull request carries the +1 patch bump and renames `Unreleased` to `vX.Y.Z`,
    leaving a fresh empty `Unreleased` above it for the branches that come next. Any pull
    request that shipped without writing its own bullet gets one seeded from its title:
-   the `[ Component ]` prefix comes from the files it touched, the
-   `Functionality:` / `Bugfixes:` split from its `enhancement` / `bug` labels, and the
-   wording from a model called through OpenRouter, prompted with the changelog style in
-   [AGENTS.md](../AGENTS.md#changelog-writing-style). "Without
+   the `[ Component ]` prefix comes from the files it touched and the
+   `Functionality:` / `Bugfixes:` split from its `enhancement` / `bug` labels. "Without
    writing its own bullet" means the pull request did not change `CHANGELOG.md`; nothing is
    matched on sentences or issue numbers.
 3. **It stays open and updates itself.** Every later merge into `main` is merged into it
@@ -29,10 +27,8 @@ It happens after the merge, on its own:
    on the release branch is not kept apart from `main`'s copy, so it ends up in the release twice.
    Merging it publishes the extension.
 
-The wording is drafted, not authoritative — read it before merging. Everything degrades
-to the pull request title if the model is unreachable, so a release never waits on it.
-The two settings behind that are the `OPENROUTER_API_KEY` secret and the
-`OPENROUTER_MODEL` variable; neither is required.
+A seeded bullet is only a pull request title, so read it before merging and reword it when a
+user of the extension would not understand it.
 
 ## The release bot
 

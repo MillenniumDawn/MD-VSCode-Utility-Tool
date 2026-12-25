@@ -28,9 +28,6 @@ request only speaks up when a branch touched the version and got it wrong, and i
 
 ### Changelog writing style
 
-This section is also the prompt: [scripts/rewrite-bullets.ts](scripts/rewrite-bullets.ts)
-carries the same rules, so changing one means changing both.
-
 Entries are for users of the extension, not for whoever wrote the code. Keep them
 **short and plain**: one or two sentences per bullet, describing what is different
 when you use the extension.
