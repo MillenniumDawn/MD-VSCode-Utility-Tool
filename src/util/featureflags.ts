@@ -7,9 +7,7 @@ type Configuration = ReturnType<typeof getConfiguration>;
 
 // Feature flags, read through getFlags() at the point of use. A settings change replaces the whole
 // object rather than mutating it, so call getFlags() each time a flag is needed and never keep the
-// result in a module-level constant: a held object keeps the values it was read with. This used to
-// be a set of `export let` bindings, which stayed current only because TypeScript emits CommonJS and
-// every import compiles to a property read; an accessor keeps that guarantee under any module format.
+// result in a module-level constant: a held object keeps the values it was read with.
 // Index-backed flags (sharedFocusIndex/gfxIndex/localisationIndex/ideaSwapIndex) still need a reload
 // to (re)build their index; refreshing here keeps the flag consistent in the meantime.
 export interface FeatureFlags {

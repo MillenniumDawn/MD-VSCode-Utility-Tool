@@ -795,10 +795,9 @@ function technologySpecialProjectClass(styleTable: StyleTable): string {
     return styleTable.style('techSpecialProject', () => `box-shadow: inset 0 0 6px 1px rgba(160, 100, 230, 0.6);`);
 }
 
-// Sprite-name try-list for a sub-technology background. For an SP sub-tech a `_special_project` variant is
-// prepended (mirroring the top-level tech background); the mod defines no such subtechnology sprite today, so
-// it is a harmless forward-compatible fallback and the visible SP treatment is the CSS tint. The non-SP list is
-// unchanged from before the SP feature.
+// Sprite-name try-list for a sub-technology background. An SP sub-tech tries a `_special_project`
+// variant first, like the top-level tech background. Millennium Dawn defines no such sprite, so
+// there the CSS tint is what marks an SP sub-tech.
 export function getSubTechnologySpriteNames(folder: string, isSpecialProject: boolean): string[] {
     const baseNames = [
         `GFX_subtechnology_${folder}_available_item_bg`,

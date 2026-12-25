@@ -236,9 +236,9 @@ export async function buildFocusTreeIconStyles(
     try {
         const tStart = Date.now();
         resetIconResolveStats();
-        // Like today's icon push sites, this pass starts no dependencyChanged session: the loader
-        // reparses its own document only when it must, against the same caches the structure pass
-        // shares. The token is this push's cancellation alone.
+        // This pass starts no dependencyChanged session: the loader reparses its own document only when
+        // it must, against the same caches the structure pass shares. The token is this push's
+        // cancellation alone.
         const session = new LoaderSession(false, () => token?.isCancellationRequested ?? false);
         const loadResult = await loader.load(session);
         const focusTrees = focusTreesToDisplay(loadResult.result.focusTrees);

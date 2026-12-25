@@ -8,9 +8,8 @@ import { ModifierPair } from "../previewdef/sharedpayload";
 //
 // Once a block is declared "raw" the converter stops and hands back the parse node, and whoever
 // wanted it has to walk it. Ideas, decisions and characters all want the same five things out of
-// one -- its children, a scalar, a boolean, a `modifier`-shaped list of key/value pairs, and a
-// trigger block as a condition -- and the idea and decision schemas each carried their own
-// byte-identical copy of them before this file existed.
+// one: its children, a scalar, a boolean, a `modifier`-shaped list of key/value pairs, and a
+// trigger block as a condition.
 
 // Keys that sit inside a `modifier` block without being modifiers: they name a localisation key to
 // print, and rendering them as "Custom Modifier Tooltip: some_tt_key" would be noise on every card

@@ -283,12 +283,9 @@ export async function getIdeaSwaps(ideaIds: string[]): Promise<IdeaSwap[]> {
 // The mod's copy of a file shadows the game's, so a workspace entry replaces the global entry for
 // the same relative path rather than adding to it.
 /*
- * The idea -> swaps lookup, rebuilt only when the index behind it has actually changed.
- *
- * This used to be rebuilt from scratch on every getIdeaSwaps call -- spreading both whole indexes
- * into a new object and walking every swap in the workspace -- and an idea preview calls it once
- * per idea it renders. The revision counter is bumped by everything that writes to either index,
- * so a stale lookup cannot outlive the data it was built from.
+ * The idea -> swaps lookup, rebuilt only when the index behind it has actually changed: an idea
+ * preview asks once per idea it renders. Everything that writes to either index bumps the revision
+ * counter, so a stale lookup cannot outlive the data it was built from.
  */
 let swapRevision = 0;
 let cachedLookup: Map<string, IdeaSwap[]> | undefined;

@@ -26,9 +26,8 @@ interface Tokenizer<T extends string> {
 	throw: (message: string, prev?: boolean) => never;
 }
 
-// These used to be `value.match(/^[,;]$/)`. A regex literal is a fresh RegExp object every time
-// the expression is evaluated, and a matching `.match` allocates a result array on top, two or
-// three times per node parsed -- to ask whether a one-character string is a separator.
+// Not a regex: this runs two or three times per node parsed, and a regex literal with `.match`
+// allocates on every call.
 function isSeparator(value: string): boolean {
 	return value === "," || value === ";";
 }

@@ -45,9 +45,7 @@ import {
 	clearGraphHoverOnPan,
 } from "./util/graphview";
 
-// The condition/effect rendering and the graph layout are shared with the decision preview and now
-// live in webviewsrc/util. They are re-exported here, the way loaderpreview.ts re-exports the update
-// machinery, so this module's tests and any other importer keep reaching them from one place.
+// Re-exported so this module's tests and any other importer reach them from one place.
 export {
 	conditionToDom,
 	conditionToLabel,
@@ -74,10 +72,8 @@ const hoverPictureLoadingClass = "event-hover-picture-loading";
 const effectTooltipClass = "ev-effects-tip";
 
 // The hover popups are appended to <body>, so they are placed in viewport coordinates by hand
-// rather than by the layout. The toolbar strip is drawn above them now, so anything they put under
-// it would simply be invisible: this keeps them clear of it instead.
-// The hover picture and the effects panel are both appended to <body> and both kept the same
-// distance clear of the toolbar and of the window edge.
+// rather than by the layout. The toolbar strip is drawn above them, so this keeps the hover
+// picture and the effects panel clear of it and of the window edge.
 const popupMargin = 4;
 
 const effectTooltipOptions: EffectTooltipOptions = {
@@ -334,8 +330,7 @@ export function matchesQuery(node: EventGraphNode, query: string): boolean {
 
 // One glyph per kind the event actually is, in a fixed order, so the row reads the same way on every
 // card and a major news event is not made to choose which of the two it advertises. Each shape owns
-// one colour, fixed in the stylesheet, so three glyphs on one card are three colours rather than one
-// -- which is what colouring the row by scope used to make them.
+// one colour, fixed in the stylesheet.
 function buildMarkers(node: EventGraphEventNode): HTMLDivElement {
 	const markers = document.createElement("div");
 	markers.className = "ev-markers";
@@ -445,9 +440,8 @@ function buildEventCard(node: EventGraphEventNode): HTMLDivElement {
 			? feLocalize("eventtree.istriggeredonly", "Is triggered only")
 			: `${node.meanTimeToHappenBase} ${feLocalize("days", "day(s)")}`,
 	);
-	// The glyph row's colour used to say which kind of scope the event fires in; it now says which
-	// kinds of event it is, so the scope is written out instead. A country event is the overwhelming
-	// majority and the badge would be on nearly every card, so only the rest is named.
+	// The glyph row says which kinds of event this is, so the scope is written out. A country event is
+	// the overwhelming majority and the badge would be on nearly every card, so only the rest is named.
 	if (node.eventType !== "country") {
 		badge(meta, "", node.eventType + "_event");
 	}

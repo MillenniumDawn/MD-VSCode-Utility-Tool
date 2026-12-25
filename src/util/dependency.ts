@@ -168,7 +168,7 @@ export function collectLinkedEvents(
 				continue;
 			}
 			searched.add(childId);
-			// Two files can define the same id; each one is included, the way the old scan did.
+			// Two files can define the same id; each one is included.
 			(eventsById.get(childId) ?? []).forEach(reach);
 		}
 		for (const parent of parentsById.get(event.id) ?? []) {

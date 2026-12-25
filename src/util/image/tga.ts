@@ -107,7 +107,7 @@ export function decodeTga(buffer: Buffer): { width: number; height: number; pixe
 			target[at + 3] = pixelDepth === 16 && hasAlpha ? buffer[offset + 1] ?? 0 : 255;
 		} else if (palette) {
 			const entry = ((pixelDepth === 16 ? buffer.readUInt16LE(offset) : buffer[offset] ?? 0) - colourMapFirst) * 4;
-			// An index outside the map stays transparent black, as the old decoder left it.
+			// An index outside the map stays transparent black.
 			const inMap = entry >= 0 && entry < palette.length;
 			for (let i = 0; i < 4; i++) {
 				target[at + i] = inMap ? palette[entry + i] ?? 0 : 0;

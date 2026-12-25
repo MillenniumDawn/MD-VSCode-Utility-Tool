@@ -107,8 +107,8 @@ class FocusTreePreview extends UpdateablePreviewBase {
 
     constructor(uri: vscode.Uri, panel: vscode.WebviewPanel) {
         super(uri, panel);
-        // Read from the live document so a parallel update clearing `this.content` can never
-        // make the loader parse an empty string (which used to flip the preview to "No focus tree").
+        // Read from the live document so a parallel update clearing `this.content` can never make
+        // the loader parse an empty string, which would show "No focus tree".
         this.focusTreeLoader = new FocusTreeLoader(
             getRelativePathInWorkspace(this.uri),
             () => Promise.resolve(getDocumentByUri(this.uri)?.getText() ?? this.content ?? ''),
@@ -418,10 +418,10 @@ class FocusTreePreview extends UpdateablePreviewBase {
     }
 
     /**
-     * The CSS an icon push posts, built as the icon pass runs today: only the icon pass's own
-     * styleTable when no structure render is in play (the caller is test or a superseded flow), or the
-     * latest structure pass's CSS with the icon pass's classes appended over it, which is what gives a
-     * page that was updated in place the rules its old stylesheet does not carry.
+     * The CSS an icon push posts: the icon pass's own styleTable when no structure render is in play
+     * (a test, or a superseded flow), or the latest structure pass's CSS with the icon pass's classes
+     * appended over it, which gives a page that was updated in place the rules its old stylesheet
+     * does not carry.
      */
     private pushedIconCss(iconTable: StyleTable): string {
         const structure = this.lastStructurePayload;

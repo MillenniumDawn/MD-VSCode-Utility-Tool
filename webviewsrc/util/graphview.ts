@@ -74,7 +74,7 @@ function renderRails(
 	for (let i = 1; i < layout.columnX.length; i++) {
 		const rail = document.createElement("div");
 		rail.className = "ev-rail";
-		// Down the middle of the gap before this column, which is no longer a fixed width.
+		// Down the middle of the gap before this column.
 		rail.style.left = (layout.gapX[i - 1] ?? 0) + (layout.gapWidth[i - 1] ?? columnGap) / 2 + "px";
 		rail.style.height = layout.height + "px";
 		if (railLabel) {

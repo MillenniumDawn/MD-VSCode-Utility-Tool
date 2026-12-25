@@ -207,9 +207,9 @@ function reloadButtonScript(buttonId: string): DynamicScript {
  * The whole error page, for the previews that render one through `html()`. The DDS viewer assigns
  * the body directly and so uses {@link errorPageContent} on its own.
  *
- * Carries a Retry button: a transient failure used to leave a dead page that only a file edit or
- * reopening the preview could clear. `title` is for the caller that leads with an explanation of
- * its own, like the focus tree's slow-render panel.
+ * Carries a Retry button, so a transient failure can be cleared without editing the file or
+ * reopening the preview. `title` is for the caller that leads with an explanation of its own, like
+ * the focus tree's slow-render panel.
  */
 export function errorPage(webview: vscode.Webview, uri: vscode.Uri, cause: unknown, title?: string): string {
     const buttonId = 'preview-reload';

@@ -1,7 +1,6 @@
 // js-yaml is required lazily so it isn't loaded at activation; it only loads the first time a YAML
-// file is actually parsed (the scan-references command). The 4.x line dropped safeLoad and now
-// defaults to a permissive schema (allows !!js/function); pass JSON_SCHEMA explicitly to preserve
-// the safe-load semantics the 3.x safeLoad provided.
+// file is actually parsed (the scan-references command). Pass JSON_SCHEMA explicitly: the 4.x
+// default schema is more permissive.
 export function parseYaml(content: string): unknown {
 	const yaml = require("js-yaml");
 	let original: unknown;

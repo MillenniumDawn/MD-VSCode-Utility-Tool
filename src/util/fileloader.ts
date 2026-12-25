@@ -171,9 +171,8 @@ export class DlcZip {
 	}
 
 	// Files directly under relativePath as basenames, or -- when `recursively` -- every file beneath
-	// it as its path relative to relativePath, the depth the directory sources list. Matched the
-	// same way the old getEntries loop did: leading slash/backslash stripped, path.resolve +
-	// lowercase compare.
+	// it as its path relative to relativePath, the depth the directory sources list. A leading slash
+	// or backslash is stripped, and paths compare resolved and in lower case.
 	listDir(relativePath: string, recursively: boolean = false): string[] {
 		return this.listEntries(relativePath, recursively).map((entry) => entry.relativePath);
 	}
@@ -445,8 +444,7 @@ async function getFilePathFromModOrHOI4Impl(
 /**
  * Opens (or fetches from the cache) every DLC archive at once rather than one after another.
  * The DLC precedence is decided by whoever scans the result, in `dlcs` order; this only makes the
- * waiting happen together. Each archive is opened at most once per session either way, so a scan
- * that used to stop at the first hit opens nothing it would not have opened on the next lookup.
+ * waiting happen together. Each archive is opened at most once per session.
  */
 function openDlcZips(dlcs: vscode.Uri[]): Promise<(DlcZip | undefined)[]> {
 	const cache = dlcZipCache!;
@@ -1266,11 +1264,10 @@ interface DescriptorLists {
 /**
  * Every `replace_path` in force: the working mod's, plus those of the parent mods it extends. The
  * game applies a `replace_path` from any loaded mod's descriptor, so a submod of Millennium Dawn
- * that declares none of its own still never sees vanilla's focus trees -- MD's descriptor took them
- * out. Without the parents' share, the listings held submod + parent + vanilla for every folder the
- * parent replaces, and the indexes resolved ids the game never loads.
+ * that declares none of its own still never sees vanilla's focus trees: MD's descriptor took them
+ * out.
  *
- * Undefined only when the working mod has no readable descriptor, as before; a parent without a
+ * Undefined only when the working mod has no readable descriptor; a parent without a
  * `descriptor.mod` is an ordinary checkout and simply contributes nothing.
  */
 function getReplacePaths(): Promise<string[] | undefined> {

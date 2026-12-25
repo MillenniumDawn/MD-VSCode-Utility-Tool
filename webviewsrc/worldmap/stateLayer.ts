@@ -6,8 +6,8 @@ import { isSupplyVisible, RenderContext } from "./renderContext";
 export const resourceImages: Record<string, HTMLImageElement | undefined> = {};
 
 // The URI each resource icon was last requested from. The map is re-emitted on every progress
-// step of a load, up to once a frame, and each emit used to start a fresh download of every
-// icon; keyed on the request rather than on the loaded image so the burst before the first load
+// step of a load, up to once a frame, so without this each emit would download every icon again.
+// Keyed on the request rather than on the loaded image, so the burst before the first load
 // completes is deduplicated too.
 const requestedResourceSrc = new Map<string, string>();
 
