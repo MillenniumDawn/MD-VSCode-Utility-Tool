@@ -28,7 +28,7 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
             return html(webview, baseContent, [ previewedFileUriScript(uri) ], []);
         }
 
-        const styleTable = new StyleTable(true);
+        const styleTable = new StyleTable();
         const baseContent = await renderGuiContainerWindows(containerWindows, styleTable, loadResult.result);
 
         return {
