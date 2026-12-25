@@ -3,16 +3,15 @@ import timers from 'node:timers/promises';
 export type Budget = ReturnType<typeof createBudget>;
 interface Completion { choices?: { message?: { content?: string } }[] }
 
-export const endpoint = 'https://openrouter.ai/api/v1';
+const endpoint = 'https://openrouter.ai/api/v1';
 // OpenRouter's free-model router, so no single free model's removal breaks it; OPENROUTER_MODEL overrides.
 const defaultModel = 'openrouter/free';
 const timeoutMs = 120000;
-// Shared by rewrite-bullets (release job: 15 minutes) and close-fixed-issues (10 minutes). Six
-// minutes leaves room for the release job's commit/push work and later issue-closing steps.
-export const modelBudgetMs = 6 * 60 * 1000;
+// The close-fixed-issues job stops after ten minutes, so this leaves room for closing the issues.
+const modelBudgetMs = 6 * 60 * 1000;
 const rateLimitWaitMs = 20000;
 
-export function modelName() {
+function modelName() {
 	return process.env.OPENROUTER_MODEL?.trim() || defaultModel;
 }
 
@@ -31,7 +30,7 @@ export async function post(path: string, body: Record<string, unknown>, key: str
 			'X-Title': title,
 		},
 		body: JSON.stringify(body),
-		// The per-request timer bounds one call; the shared signal caps all tiers, retries, and fallbacks together.
+		// The per-request timer bounds one call; the shared signal caps every call and retry together.
 		signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), budget.signal]),
 	});
 
@@ -52,7 +51,7 @@ export function request(messages: { role: string; content: string }[], maxTokens
 	return {
 		model: modelName(),
 		messages,
-		// Pin generation settings across retries so they do not intentionally change release wording.
+		// Pin the generation settings so a retry asks for the same answer.
 		temperature: 0.2,
 		seed: 7,
 		max_tokens: maxTokens,
