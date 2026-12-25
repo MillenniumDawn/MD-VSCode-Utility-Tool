@@ -6,7 +6,7 @@ The extension has separate paths for image decoding and workspace indexes. On de
 
 `mdHoi4Utilities.imageDecodeWorkers` defaults to `4` and accepts values from `1` through `16`. The pool starts small and grows only when concurrent decodes need more capacity. On desktop, a setting of `1` keeps conversion on one worker. A higher value can speed up a burst of `.dds` or `.tga` conversions on a machine with spare CPU. Each worker is a separate V8 isolate with its own memory overhead and working image buffers. A larger pool can use more CPU and memory, especially for large textures. It will not help when another part of rendering is the limit.
 
-The worker pool converts `.dds` and `.tga` files to PNG. It is desktop-only, and web builds decode synchronously. `.png` files are never converted. They are passed through as they are, and the PNG header is only used to read their dimensions.
+The worker pool converts `.dds` and `.tga` files to PNG. It is desktop-only, and web builds decode synchronously. It also parses `.gfx` files of 256 KB or more, so a large sprite file does not freeze the editor. `.png` files are never converted. They are passed through as they are, and the PNG header is only used to read their dimensions.
 
 If a worker cannot start, all workers fail, or a single worker job fails, the decoder logs the error and retries that image synchronously. A worker job that runs for 30 seconds is treated as timed out. That image request then fails and is not retried synchronously, because the timed-out decode could freeze the extension host. A bad image can therefore be missing from the preview while the rest of the preview continues.
 
@@ -24,7 +24,7 @@ Indexes are built lazily on first use. On desktop, their cache is under the exte
 
 Index parsing uses a shared queue of four tasks on the extension host. Parsing is synchronous work on that host thread, so increasing image workers cannot speed it up. Running more index parses at once would contend with editor messages instead of adding CPU capacity. The queue also yields between files so the editor keeps responding.
 
-Native file walking helps list files. It does not change the parse queue or make the indexes memory-free. Turning off an optional index can reduce the data it holds and skip builds some previews do not need. The cost is the lookup feature that index provides.
+Native file walking helps list files. It does not change the parse queue or make the indexes memory-free. With the GFX index off, an icon is looked up in every interface `.gfx` file in turn, so the first preview that needs icons parses all of them. The result is kept in memory while it is in use. Turning off an optional index can reduce the data it holds and skip builds some previews do not need. The cost is the lookup feature that index provides.
 
 ## Diagnose a slow or stale preview
 
