@@ -718,7 +718,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The App token fires release: published so close-fixed-issues runs.
       - name: Mint the release bot token
         id: app-token
         # v3.3.0
