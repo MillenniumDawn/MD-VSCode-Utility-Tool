@@ -492,7 +492,7 @@ jobs:
       - name: Create GitHub prerelease
         # v3.0.3
         uses: >-
-          softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+          softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag_name: ${{ needs.build-pre-release.outputs.tag }}
@@ -745,7 +745,7 @@ jobs:
       - name: Create GitHub Release
         # v3.0.3
         uses: >-
-          softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+          softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag_name: ${{ needs.check.outputs.tag }}
