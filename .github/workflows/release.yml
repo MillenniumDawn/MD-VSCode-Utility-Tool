@@ -280,8 +280,8 @@ jobs:
           if ! git merge --no-edit origin/main; then
             # Resolve only changelog and version collisions.
             conflicts=$(git diff --name-only --diff-filter=U | sort)
-            if printf '%s\n' "$conflicts" \
-              | grep -qvE '^(CHANGELOG\.md|package\.json)$'; then
+            if grep -qvE '^(CHANGELOG\.md|package\.json)$' \
+              <<< "$conflicts"; then
               git merge --abort || true
               gh pr comment "$PR" --body "\`main\` moved on and this branch \
           no longer merges cleanly. Resolve the conflict here and the next \

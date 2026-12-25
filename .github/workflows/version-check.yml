@@ -1,9 +1,8 @@
 on:
+  # The check only has something to say when a branch touched the version.
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
+    paths:
+      - package.json
 
 name: Version
 

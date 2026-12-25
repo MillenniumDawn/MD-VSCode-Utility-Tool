@@ -49,6 +49,9 @@ jobs:
             hashFiles('src/test/integration/runTest.ts') }}
       - name: Lint
         run: npm run lint
+      - name: Lint workflow files
+        # v1.7.12
+        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca
       - name: Type-check production sources
         run: node scripts/native-tsc.ts --noEmit -p tsconfig.json
       - name: Type-check build and release tooling

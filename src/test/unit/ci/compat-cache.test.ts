@@ -22,8 +22,7 @@ const workflow = yaml.load(fs.readFileSync(path.join(__dirname, "../../../../../
 		schedule: unknown;
 	};
 	jobs: {
-		mods: { if?: string; steps: WorkflowStep[] };
-		compat: { if?: string; name?: string; steps: WorkflowStep[] };
+		compat: { if?: string; steps: WorkflowStep[] };
 	};
 };
 
@@ -40,7 +39,6 @@ describe("compat checkout cache", () => {
 		const steps = workflow.jobs.compat.steps;
 		const cache = steps.findIndex(step => step.with?.path === "compat-mods");
 		assert.ok(cache >= 0);
-		assert.ok(steps[cache].with?.key?.includes("matrix.id"));
 		for (const input of inputs) { assert.ok(steps[cache].with?.key?.includes(`'${input}'`)); }
 		assert.equal(steps[cache].if, gate);
 		const checkout = steps.findIndex(step => step.run?.includes("scripts/compat-checkout.ts"));
@@ -86,6 +84,16 @@ describe("compat docs-only classifier", () => {
 });
 
 describe("compat docs-only wiring", () => {
+	it("checks out and runs every listed mod, and fails when any of them does", () => {
+		const steps = workflow.jobs.compat.steps;
+		for (const command of ["scripts/compat-checkout.ts", "npm run compat"]) {
+			assert.match(steps.find(step => step.run?.includes(command))?.run ?? "", /for mod in \$\(jq -r '\.\[\]\.id' compat\/mods\.json\)/);
+		}
+		const run = steps.find(step => step.run?.includes("npm run compat"))?.run ?? "";
+		assert.match(run, /\|\| failed=1/);
+		assert.match(run, /exit "\$failed"/);
+	});
+
 	it("classifies the pull request merge diff right after the node setup", () => {
 		const steps = workflow.jobs.compat.steps;
 		const classify = steps.find(step => step.id === "classify");
@@ -106,14 +114,10 @@ describe("compat docs-only wiring", () => {
 		assert.match(skip?.run ?? "", /echo /);
 	});
 
-	it("keeps the matrix check green and the release guard and schedule intact", () => {
-		// The job itself is never conditional: the skipped steps leave `compat (<id>)` as a
-		// successful check, which is what branch protection requires.
-		assert.equal(workflow.jobs.compat.if, undefined);
-		assert.equal(workflow.jobs.compat.name, "compat (${{ matrix.id }})");
+	it("skips only the release pull request and keeps the schedule", () => {
 		assert.ok(workflow.on.schedule, "the workflow keeps a scheduled full run");
 		assert.equal(
-			workflow.jobs.mods.if,
+			workflow.jobs.compat.if,
 			"github.head_ref != 'release/version-bump' || github.event.pull_request.head.repo.full_name != github.repository",
 		);
 	});
