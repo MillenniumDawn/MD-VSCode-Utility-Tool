@@ -1,9 +1,8 @@
 on:
+  # The check only has something to say when a branch touched the version.
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
+    paths:
+      - package.json
 
 name: Version
 
@@ -27,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # actions/setup-node v7.2.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Check version bump

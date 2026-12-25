@@ -94,7 +94,7 @@ describe("release pull request checks", () => {
 		const jobs = (file: string) => workflow(file).jobs;
 		assert.strictEqual(jobs("test.yml").test.if, skip);
 		assert.strictEqual(jobs("test.yml").unit.if, skip);
-		assert.strictEqual(jobs("compat.yml").mods.if, skip);
+		assert.strictEqual(jobs("compat.yml").compat.if, skip);
 		assert.strictEqual(jobs("version-check.yml").version.if, undefined);
 	});
 

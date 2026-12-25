@@ -146,7 +146,8 @@ minor bump steps `1.1 -> 1.2 -> 1.4`, over the pre-release line rather than onto
 The daily run has its own concurrency group so it cannot replace a pending stable release.
 Neither group cancels a publish in progress.
 
-The version check on a pull request is advisory and quiet: leaving the version alone
+The version check on a pull request is advisory and quiet. It runs only when the branch
+touches `package.json`, and leaving the version alone
 passes without a comment. It only speaks up when a branch touched the version and got it
 wrong — a version that already shipped, one below `main`, or a CHANGELOG heading that
 disagrees — and even then it never fails the check.
