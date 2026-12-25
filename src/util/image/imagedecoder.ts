@@ -12,7 +12,7 @@
 import * as path from "path";
 import { PNG } from "pngjs";
 import { DDS } from "./dds";
-import { ddsToPng, isPngBuffer, pngToPng, tgaToPng } from "./converter";
+import { ddsToPng, encodePng, isPngBuffer, pngToPng, tgaToPng } from "./converter";
 import { UserError, yieldToEventLoop } from "../common";
 import { debug, error } from "../debug";
 import { getConfiguration } from "../vsccommon";
@@ -72,7 +72,7 @@ export function decodeImageToPngSync(
 		png = tgaToPng(buffer);
 	}
 
-	const pngBuffer = PNG.sync.write(png);
+	const pngBuffer = encodePng(png);
 	return { pngBuffer, width: png.width, height: png.height };
 }
 

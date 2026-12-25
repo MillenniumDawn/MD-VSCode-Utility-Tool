@@ -5,7 +5,7 @@
 import { parentPort } from 'worker_threads';
 import { PNG } from 'pngjs';
 import { DDS } from './dds';
-import { cutFrame, ddsToPng, isPngBuffer, pngToPng, tgaToPng } from './converter';
+import { cutFrame, ddsToPng, encodePng, isPngBuffer, pngToPng, tgaToPng } from './converter';
 import { parseHoi4File } from '../../hoiformat/hoiparser';
 import { getSpriteTypes } from '../../hoiformat/spritetype';
 
@@ -52,7 +52,7 @@ function decode(request: DecodeRequest): void {
             return;
         }
 
-        const pngBuffer = PNG.sync.write(png);
+        const pngBuffer = encodePng(png);
         // Copy into a private, exactly sized ArrayBuffer so transferring it back can never detach a
         // pooled Buffer still in use by this worker. The copy happens off the host's main thread.
         const out = pngBuffer.buffer.slice(pngBuffer.byteOffset, pngBuffer.byteOffset + pngBuffer.byteLength) as ArrayBuffer;
