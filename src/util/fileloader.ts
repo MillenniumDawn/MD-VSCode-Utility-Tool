@@ -774,10 +774,10 @@ export function parseAndResolveHoi4FileCached(
 // own result. The text still comes through readFileFromModOrHOI4, so an open editor is read live.
 export async function parseHoi4FileUncached(
 	relativePath: string,
-	{ resolve = false }: { resolve?: boolean } = {},
+	{ resolve = false, ...options }: ParseOptions & { resolve?: boolean } = {},
 ): Promise<Node> {
 	const [buffer, realPath] = await readFileFromModOrHOI4(relativePath);
-	return parseHoi4Buffer(buffer, realPath, undefined, resolve);
+	return parseHoi4Buffer(buffer, realPath, options, resolve);
 }
 
 async function parseHoi4FileCachedImpl(

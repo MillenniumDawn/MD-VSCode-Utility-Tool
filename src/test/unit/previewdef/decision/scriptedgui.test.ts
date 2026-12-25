@@ -31,7 +31,7 @@ describe("previewdef/decision/scriptedgui", () => {
 		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["good.txt", "README.md", "bad.txt", "empty.txt", "good.txt.bak"]);
 		const parsed: string[] = [];
 		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
-		mock.method(fileloader, "parseHoi4FileCached", async (path: string) => {
+		mock.method(fileloader, "parseHoi4FileUncached", async (path: string) => {
 			parsed.push(nodePath.basename(path));
 			if (path.endsWith("bad.txt")) {
 				throw new Error("half typed");
@@ -64,7 +64,7 @@ describe("previewdef/decision/scriptedgui", () => {
 	it("reads a file that leaves out its last closing brace, as the game does", async () => {
 		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["AST_cabinet_trust.txt"]);
 		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
-		mock.method(fileloader, "parseHoi4FileCached", async (_path: string, options?: ParseOptions) =>
+		mock.method(fileloader, "parseHoi4FileUncached", async (_path: string, options?: ParseOptions) =>
 			parseHoi4File(`scripted_gui = { cabinet = { window_name = "CABINET" }`, "", options));
 
 		const { result } = await new ScriptedGuisLoader().load(new LoaderSession(true));

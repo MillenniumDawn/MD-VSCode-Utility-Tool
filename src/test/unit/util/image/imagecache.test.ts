@@ -111,6 +111,25 @@ describe("util/image/imagecache", () => {
 		assert.strictEqual(await width(), 3);
 	});
 
+	it("takes a sprite from the first listed .gfx whose texture is there, and notices an edited .gfx", async () => {
+		handOver({ workspace: { getConfiguration: () => ({}) } });
+		(gfxindex.getGfxContainerFile as Mock<typeof gfxindex.getGfxContainerFile>).mock.mockImplementation(async () => undefined);
+		writeGfx("interface/other.gfx", "GFX_other", "gfx/other.png");
+		writeGfx("interface/broken.gfx", "GFX_scanned", "gfx/missing.png");
+		writeGfx("interface/good.gfx", "GFX_scanned", "gfx/good.png");
+		write("gfx/good.png", 2);
+		write("gfx/new.png", 5);
+		const scan = async (name: string) =>
+			(await getSpriteByGfxName(name, ["interface/other.gfx", "interface/broken.gfx", "interface/good.gfx"]))?.image.width;
+		assert.strictEqual(await scan("GFX_scanned"), 2);
+		assert.strictEqual(await scan("GFX_added"), undefined);
+		assert.strictEqual(await getSpriteByGfxName("GFX_scanned", []), undefined);
+
+		writeGfx("interface/other.gfx", "GFX_added", "gfx/new.png");
+		await new Promise(resolve => setTimeout(resolve, 500));
+		assert.strictEqual(await scan("GFX_added"), 5);
+	});
+
 	it("loads a sprite with its frames already cut, so the host never decodes the strip", async () => {
 		handOver({
 			workspace: { getConfiguration: () => ({ imageDecodeWorkers: 1 }) },
