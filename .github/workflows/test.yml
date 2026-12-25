@@ -50,8 +50,8 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Lint workflow files
-        # v1.7.12
-        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca
+        # The published image. The action form builds it again on every run.
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
       - name: Type-check production sources
         run: node scripts/native-tsc.ts --noEmit -p tsconfig.json
       - name: Type-check build and release tooling
