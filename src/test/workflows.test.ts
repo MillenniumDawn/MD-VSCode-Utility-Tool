@@ -106,6 +106,17 @@ describe('.github/workflows', function () {
         }
     });
 
+    it('names the version on the same line as each pinned action', function () {
+        // Dependabot updates the comment there. On a line of its own it kept naming the old version.
+        for (const file of workflowFiles()) {
+            for (const line of fs.readFileSync(path.join(workflowDir, file), 'utf8').split('\n')) {
+                if (/@[0-9a-f]{40}/.test(line)) {
+                    assert.match(line, /@[0-9a-f]{40} +# v\d+\.\d+\.\d+$/, `${file}: ${line.trim()}`);
+                }
+            }
+        }
+    });
+
     it('sets up the pinned Node before any job runs it', function () {
         // The check and release pull request jobs used to run release-check.js and the bump
         // scripts on whatever Node the runner image shipped, which GitHub rolls forward without

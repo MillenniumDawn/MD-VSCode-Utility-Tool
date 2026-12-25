@@ -43,15 +43,13 @@ jobs:
     # A cold checkout adds about a minute to the preview run.
     timeout-minutes: 30
     steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           # Two commits of history: the docs-only classifier diffs the
           # pull request merge commit against its first parent.
           fetch-depth: 2
-      # v7.1.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'push' && 'npm' || '' }}
@@ -70,8 +68,7 @@ jobs:
       # Keyed on all of mods.json, because a pinned parent moving changes the
       # checkout too. The script leaves a folder at its pinned commit alone.
       - name: Cache mod checkout
-        # v6.1.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         if: steps.classify.outputs.docs-only != 'true'
         with:
           path: compat-mods
