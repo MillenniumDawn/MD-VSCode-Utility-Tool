@@ -1,7 +1,7 @@
 import { Node, Token } from "../../hoiformat/hoiparser";
 import { readNodeAsString } from "../../hoiformat/schema";
 import { error } from "../../util/debug";
-import { parseHoi4FileCached } from "../../util/fileloader";
+import { parseHoi4FileUncached } from "../../util/fileloader";
 import { FileLoader, FolderLoader, LoadResult, LoadResultOD } from "../../util/loader/loader";
 import flatten from "lodash/flatten";
 
@@ -65,7 +65,7 @@ function getScriptedGuisFromFile(node: Node, filePath: string): ScriptedGuiDef[]
 class ScriptedGuiFileLoader extends FileLoader<ScriptedGuiDef[]> {
 	protected async loadFromFile(): Promise<LoadResultOD<ScriptedGuiDef[]>> {
 		try {
-			const node = await parseHoi4FileCached(this.file, { closeBlocksAtEof: true });
+			const node = await parseHoi4FileUncached(this.file, { closeBlocksAtEof: true });
 			return { result: getScriptedGuisFromFile(node, this.file) };
 		} catch (e) {
 			// One unparseable file must not cost the preview every other scripted GUI.

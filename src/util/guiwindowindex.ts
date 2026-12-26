@@ -79,10 +79,10 @@ export async function listGfxFilesFromConfiguredRoots(
 }
 
 // The window names each .gui file defines, which is all the scan below looks at. The interface tree
-// is several hundred files -- more than the shared parse cache holds -- so parsing them through it
-// evicted the first file before the scan reached the last, and every refresh started cold. Names
-// are a few hundred bytes per file, so all of them fit; only the file a name resolves to is parsed
-// in full, and that one goes through the shared cache as before.
+// is several hundred files, more than the shared parse cache holds, so parsing them through it
+// would evict the first file before the scan reached the last. Names are a few hundred bytes per
+// file, so all of them fit; only the file a name resolves to is parsed in full, through the shared
+// cache.
 const guiWindowNamesCache = new PromiseCache<string[]>({
 	factory: loadGuiWindowNames,
 	expireWhenChange: hoiFileExpiryToken,
