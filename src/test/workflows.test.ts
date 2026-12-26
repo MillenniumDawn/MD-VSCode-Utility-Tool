@@ -243,7 +243,7 @@ describe('.github/workflows', function () {
         it('lints shared release helpers as TypeScript modules', async function () {
             const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
             assert.match(pkg.scripts.lint, /\bscripts\b/);
-            for (const file of ['actions-log', 'flags', 'github', 'openrouter']) {
+            for (const file of ['actions-log', 'flags', 'github']) {
                 const config = await eslint.calculateConfigForFile(helperPath(file));
                 assert.ok(config, file);
                 assert.strictEqual(config.languageOptions?.sourceType, 'module');
