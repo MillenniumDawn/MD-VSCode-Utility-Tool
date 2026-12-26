@@ -24,7 +24,7 @@ export interface RenderContext {
 	renderedProvincesById: Record<number, Province>;
 	overwriteRenderPrecision?: number;
 	preciseEdge?: boolean;
-	extraState: any;
+	extraState: unknown;
 }
 
 // A display option the reader ticked, hidden below minScale while adaptive zooming is on. minScale is
