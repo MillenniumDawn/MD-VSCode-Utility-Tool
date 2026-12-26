@@ -94,12 +94,25 @@ describe('.github/workflows', function () {
     });
 
     it('pins every action to a commit, never to a tag someone else can move', function () {
+        // A published image has no commit. Its digest is just as fixed.
+        const pinned = /^(?:[\w-]+\/[\w.-]+@[0-9a-f]{40}|docker:\/\/[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64})$/;
         for (const file of workflowFiles()) {
             for (const step of steps(load(file))) {
                 if (!step.uses || step.uses.startsWith('./')) {
                     continue;
                 }
-                assert.match(step.uses, /^[\w-]+\/[\w.-]+@[0-9a-f]{40}$/, `${file}: ${step.uses}`);
+                assert.match(step.uses, pinned, `${file}: ${step.uses}`);
+            }
+        }
+    });
+
+    it('names the version on the same line as each pinned action', function () {
+        // Dependabot updates the comment there. On a line of its own it kept naming the old version.
+        for (const file of workflowFiles()) {
+            for (const line of fs.readFileSync(path.join(workflowDir, file), 'utf8').split(/\r?\n/)) {
+                if (/@[0-9a-f]{40}/.test(line)) {
+                    assert.match(line, /@[0-9a-f]{40} +# v\d+\.\d+\.\d+$/, `${file}: ${line.trim()}`);
+                }
             }
         }
     });

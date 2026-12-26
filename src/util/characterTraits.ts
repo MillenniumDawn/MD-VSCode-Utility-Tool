@@ -253,8 +253,8 @@ async function readCharacterTraits([extraKeys, files]: TraitsCacheKey): Promise<
 	const extraStructuralKeys = new Set(extraKeys);
 	const result: CharacterTraits = {};
 
-	// Every file is reported whether or not it parses: a file that fails today is still one an edit
-	// should bring the preview back for.
+	// Every file is reported whether or not it parses: an edit to a file that fails should bring the
+	// preview back.
 	for (const { path, source } of files) {
 		try {
 			const node = await parseHoi4FileUncached(path, { resolve: true });
@@ -389,7 +389,7 @@ function readTrait(
 		}
 
 		// Read for the medal rather than for what the trait grants, so both stay in structuralKeys
-		// below -- these two handlers are the only readers, and they run first.
+		// above -- these two handlers are the only readers, and they run first.
 		if (name === "icon") {
 			const value = readScalar(child.value);
 			trait.icon = typeof value === "string" ? value : undefined;

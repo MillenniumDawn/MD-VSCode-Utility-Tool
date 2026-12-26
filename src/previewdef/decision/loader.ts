@@ -67,9 +67,14 @@ export function decisionSpriteName(icon: string): string {
 	return /^gfx_/i.test(icon) ? icon : `GFX_decision_${icon}`;
 }
 
+// One of each for every decision preview: both read a whole folder (190 files in Millennium Dawn) to
+// look up a few names, and a loader rereads only the files that changed since it last did.
+const sharedCategoriesLoader = new DecisionCategoriesLoader();
+const sharedScriptedGuisLoader = new ScriptedGuisLoader();
+
 export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderResult> {
-	private categoriesLoader = new DecisionCategoriesLoader();
-	private scriptedGuisLoader = new ScriptedGuisLoader();
+	private categoriesLoader = sharedCategoriesLoader;
+	private scriptedGuisLoader = sharedScriptedGuisLoader;
 
 	public override async shouldReloadImpl(session: LoaderSession): Promise<boolean> {
 		return (

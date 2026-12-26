@@ -127,6 +127,13 @@ export function tgaToPng(buffer: Buffer): PNG {
 	return png;
 }
 
+// Every PNG the extension draws is encoded here. pngjs tries all five row filters on every row unless
+// told which one to use. Paeth alone takes half the time and gives files of the same size, measured
+// over Millennium Dawn's icons and portraits.
+export function encodePng(png: PNG): Buffer {
+	return PNG.sync.write(png, { filterType: 4 });
+}
+
 // Frame `index` of a horizontal strip, `frameWidth` pixels wide and as tall as the strip, as a PNG.
 // The host and the image worker both cut frames with this, so either gives the same bytes.
 export function cutFrame(strip: PNG, index: number, frameWidth: number): Buffer {
@@ -136,5 +143,5 @@ export function cutFrame(strip: PNG, index: number, frameWidth: number): Buffer 
 		const start = (y * strip.width + index * frameWidth) * 4;
 		strip.data.copy(frame.data, y * rowBytes, start, start + rowBytes);
 	}
-	return PNG.sync.write(frame);
+	return encodePng(frame);
 }

@@ -21,8 +21,7 @@ interface ParsedInlayFile {
 
 const focusInlayWindowsFolder = "common/focus_inlay_windows";
 
-// The interface-tree scan these used to do here is shared with the decision preview and now lives in
-// util/guiwindowindex.ts. Re-exported because the focus tree loader and its tests reach them here.
+// Re-exported because the focus tree loader and its tests reach these here.
 export { listGuiGfxFiles };
 
 /**

@@ -146,7 +146,7 @@ function convertFourCCPixelFormat(fourCC: number): PixelFormat {
 }
 
 function convertDx10PixelFormat(dxt10Header: DDSHeaderDXT10): PixelFormat {
-	const format = getDxgiFormatMap()[dxt10Header.dxgiFormat];
+	const format = dxgiFormats[dxt10Header.dxgiFormat];
 	if (format) {
 		return format;
 	}
@@ -308,612 +308,147 @@ function compressedPixelFormat(
 	};
 }
 
-let dxgiFormatMap: Partial<Record<DxgiFormat, PixelFormat>> | undefined =
-	undefined;
-function getDxgiFormatMap(): Partial<Record<DxgiFormat, PixelFormat>> {
-	if (dxgiFormatMap) {
-		return dxgiFormatMap;
-	}
-
-	dxgiFormatMap = {
-		[DxgiFormat.DXGI_FORMAT_R32G32B32A32_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.typeless,
-			128,
-			[0, 32, 64, 96],
-			[32, 32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32A32_FLOAT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.float,
-			128,
-			[0, 32, 64, 96],
-			[32, 32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32A32_UINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.uint,
-			128,
-			[0, 32, 64, 96],
-			[32, 32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32A32_SINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.sint,
-			128,
-			[0, 32, 64, 96],
-			[32, 32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.typeless,
-			96,
-			[0, 32, 64],
-			[32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32_FLOAT]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.float,
-			96,
-			[0, 32, 64],
-			[32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32_UINT]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.uint,
-			96,
-			[0, 32, 64],
-			[32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32B32_SINT]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.sint,
-			96,
-			[0, 32, 64],
-			[32, 32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.typeless,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_FLOAT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.float,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_UINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.uint,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_SNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.snorm,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16B16A16_SINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.sint,
-			64,
-			[0, 16, 32, 48],
-			[16, 16, 16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.typeless,
-			64,
-			[0, 32],
-			[32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32_FLOAT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.float,
-			64,
-			[0, 32],
-			[32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32_UINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.uint,
-			64,
-			[0, 32],
-			[32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G32_SINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.sint,
-			64,
-			[0, 32],
-			[32, 32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32G8X24_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.typeless,
-			64,
-			[0, 32],
-			[32, 8],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_D32_FLOAT_S8X24_UINT]: rawPixelFormat(), // not supported because we can't mix two types yet
-		[DxgiFormat.DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.float,
-			64,
-			[0],
-			[32],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_X32_TYPELESS_G8X24_UINT]: rawPixelFormat(), // not supported because first component doesn't start at 0
-		[DxgiFormat.DXGI_FORMAT_R10G10B10A2_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.typeless,
-			32,
-			[0, 10, 20, 30],
-			[10, 10, 10, 2],
-		),
-		[DxgiFormat.DXGI_FORMAT_R10G10B10A2_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			32,
-			[0, 10, 20, 30],
-			[10, 10, 10, 2],
-		),
-		[DxgiFormat.DXGI_FORMAT_R10G10B10A2_UINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.uint,
-			32,
-			[0, 10, 20, 30],
-			[10, 10, 10, 2],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_R11G11B10_FLOAT]: rawPixelFormat(), // not supported because js can't read 10 or 11bits float
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.typeless,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		// An sRGB format reads as plain unorm: the PNG it is written to is sRGB as well.
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UNORM_SRGB]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.uint,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_SNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.snorm,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8B8A8_SINT]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.sint,
-			32,
-			[0, 8, 16, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.typeless,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_FLOAT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.float,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_UNORM]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.unorm,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_UINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.uint,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_SNORM]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.snorm,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16G16_SINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.sint,
-			32,
-			[0, 16],
-			[16, 16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32_TYPELESS]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.typeless,
-			32,
-			[0],
-			[32],
-		),
-		[DxgiFormat.DXGI_FORMAT_D32_FLOAT]: rawPixelFormat(
-			ChannelFormat.d,
-			PixelValueType.float,
-			32,
-			[0],
-			[32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32_FLOAT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.float,
-			32,
-			[0],
-			[32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32_UINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.uint,
-			32,
-			[0],
-			[32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R32_SINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.sint,
-			32,
-			[0],
-			[32],
-		),
-		[DxgiFormat.DXGI_FORMAT_R24G8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.typeless,
-			32,
-			[0, 24],
-			[24, 8],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_D24_UNORM_S8_UINT]: rawPixelFormat(), // not supported because we can't mix two types yet
-		[DxgiFormat.DXGI_FORMAT_R24_UNORM_X8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.unorm,
-			32,
-			[0],
-			[24],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_X24_TYPELESS_G8_UINT]: rawPixelFormat(), // not supported because first component doesn't start at 0
-		[DxgiFormat.DXGI_FORMAT_R8G8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.typeless,
-			16,
-			[0, 8],
-			[8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8_UNORM]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.unorm,
-			16,
-			[0, 8],
-			[8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8_UINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.uint,
-			16,
-			[0, 8],
-			[8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8_SNORM]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.snorm,
-			16,
-			[0, 8],
-			[8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8G8_SINT]: rawPixelFormat(
-			ChannelFormat.rg,
-			PixelValueType.sint,
-			16,
-			[0, 8],
-			[8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_TYPELESS]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.typeless,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_FLOAT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.float,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_D16_UNORM]: rawPixelFormat(
-			ChannelFormat.d,
-			PixelValueType.unorm,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_UNORM]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.unorm,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_UINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.uint,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_SNORM]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.snorm,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R16_SINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.sint,
-			16,
-			[0],
-			[16],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.typeless,
-			8,
-			[0],
-			[8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8_UNORM]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.unorm,
-			8,
-			[0],
-			[8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8_UINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.uint,
-			8,
-			[0],
-			[8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8_SNORM]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.snorm,
-			8,
-			[0],
-			[8],
-		),
-		[DxgiFormat.DXGI_FORMAT_R8_SINT]: rawPixelFormat(
-			ChannelFormat.r,
-			PixelValueType.sint,
-			8,
-			[0],
-			[8],
-		),
-		[DxgiFormat.DXGI_FORMAT_A8_UNORM]: rawPixelFormat(
-			ChannelFormat.a,
-			PixelValueType.unorm,
-			8,
-			[0],
-			[8],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_R1_UNORM]: rawPixelFormat(), // not supported because its bit order is not known
-		//    [DxgiFormat.DXGI_FORMAT_R9G9B9E5_SHAREDEXP]: rawPixelFormat(),  // not supported because we don't have rgbe
-		//    [DxgiFormat.DXGI_FORMAT_R8G8_B8G8_UNORM]: rawPixelFormat(),   // not support packed pixels
-		//    [DxgiFormat.DXGI_FORMAT_G8R8_G8B8_UNORM]: rawPixelFormat(),   // not support packed pixels
-		[DxgiFormat.DXGI_FORMAT_BC1_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc1,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC1_UNORM]: compressedPixelFormat(
-			CompressFormat.bc1,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC1_UNORM_SRGB]: compressedPixelFormat(
-			CompressFormat.bc1,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC2_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc2,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC2_UNORM]: compressedPixelFormat(
-			CompressFormat.bc2,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC2_UNORM_SRGB]: compressedPixelFormat(
-			CompressFormat.bc2,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC3_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc3,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC3_UNORM]: compressedPixelFormat(
-			CompressFormat.bc3,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC3_UNORM_SRGB]: compressedPixelFormat(
-			CompressFormat.bc3,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC4_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc4,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC4_UNORM]: compressedPixelFormat(
-			CompressFormat.bc4,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC4_SNORM]: compressedPixelFormat(
-			CompressFormat.bc4,
-			PixelValueType.snorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC5_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc5,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC5_UNORM]: compressedPixelFormat(
-			CompressFormat.bc5,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC5_SNORM]: compressedPixelFormat(
-			CompressFormat.bc5,
-			PixelValueType.snorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_B5G6R5_UNORM]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.unorm,
-			16,
-			[11, 5, 0],
-			[5, 6, 5],
-		),
-		[DxgiFormat.DXGI_FORMAT_B5G5R5A1_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			16,
-			[10, 5, 0, 15],
-			[5, 5, 5, 1],
-		),
-		[DxgiFormat.DXGI_FORMAT_B8G8R8A8_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			32,
-			[16, 8, 0, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_B8G8R8X8_UNORM]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.unorm,
-			32,
-			[16, 8, 0],
-			[8, 8, 8],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM]: rawPixelFormat(), // not supported because we can't mix two types yet
-		[DxgiFormat.DXGI_FORMAT_B8G8R8A8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.typeless,
-			32,
-			[16, 8, 0, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_B8G8R8A8_UNORM_SRGB]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			32,
-			[16, 8, 0, 24],
-			[8, 8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_B8G8R8X8_TYPELESS]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.typeless,
-			32,
-			[16, 8, 0],
-			[8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_B8G8R8X8_UNORM_SRGB]: rawPixelFormat(
-			ChannelFormat.rgb,
-			PixelValueType.unorm,
-			32,
-			[16, 8, 0],
-			[8, 8, 8],
-		),
-		[DxgiFormat.DXGI_FORMAT_BC6H_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc6h,
-			PixelValueType.typeless,
-		),
-		//    [DxgiFormat.DXGI_FORMAT_BC6H_UF16]: compressedPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_BC6H_SF16]: compressedPixelFormat(),
-		[DxgiFormat.DXGI_FORMAT_BC7_TYPELESS]: compressedPixelFormat(
-			CompressFormat.bc7,
-			PixelValueType.typeless,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC7_UNORM]: compressedPixelFormat(
-			CompressFormat.bc7,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_BC7_UNORM_SRGB]: compressedPixelFormat(
-			CompressFormat.bc7,
-			PixelValueType.unorm,
-		),
-		[DxgiFormat.DXGI_FORMAT_AYUV]: rawPixelFormat(
-			ChannelFormat.yuva,
-			PixelValueType.typeless,
-			32,
-			[16, 8, 0, 24],
-			[8, 8, 8, 8],
-		),
-		//    [DxgiFormat.DXGI_FORMAT_Y410]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_Y416]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_NV12]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_P010]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_P016]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_420_OPAQUE]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_YUY2]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_Y210]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_Y216]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_NV11]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_AI44]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_IA44]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_P8]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_A8P8]: rawPixelFormat(),
-		[DxgiFormat.DXGI_FORMAT_B4G4R4A4_UNORM]: rawPixelFormat(
-			ChannelFormat.rgba,
-			PixelValueType.unorm,
-			16,
-			[8, 4, 0, 12],
-			[4, 4, 4, 4],
-		),
-
-		//    [DxgiFormat.DXGI_FORMAT_P208]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_V208]: rawPixelFormat(),
-		//    [DxgiFormat.DXGI_FORMAT_V408]: rawPixelFormat(),
-	};
-
-	return dxgiFormatMap;
+function rawLayout(
+	format: ChannelFormat,
+	bitsPerPixel: number,
+	channelStartInPixel: number[],
+	channelLengthInPixel: number[],
+): (valueType: PixelValueType) => RawPixelFormat {
+	return (valueType) =>
+		rawPixelFormat(
+			format,
+			valueType,
+			bitsPerPixel,
+			channelStartInPixel,
+			channelLengthInPixel,
+		);
 }
+
+const { typeless, float, uint, unorm, sint, snorm } = PixelValueType;
+
+// Named after the channels and their bits; xN is N unused bits. A bgr layout lists where r, g
+// and b start, so its offsets run backwards.
+const rgba32 = rawLayout(ChannelFormat.rgba, 128, [0, 32, 64, 96], [32, 32, 32, 32]);
+const rgb32 = rawLayout(ChannelFormat.rgb, 96, [0, 32, 64], [32, 32, 32]);
+const rgba16 = rawLayout(ChannelFormat.rgba, 64, [0, 16, 32, 48], [16, 16, 16, 16]);
+const rg32 = rawLayout(ChannelFormat.rg, 64, [0, 32], [32, 32]);
+const r32g8x24 = rawLayout(ChannelFormat.rg, 64, [0, 32], [32, 8]);
+const r32x32 = rawLayout(ChannelFormat.r, 64, [0], [32]);
+const rgba1010102 = rawLayout(ChannelFormat.rgba, 32, [0, 10, 20, 30], [10, 10, 10, 2]);
+const rgba8 = rawLayout(ChannelFormat.rgba, 32, [0, 8, 16, 24], [8, 8, 8, 8]);
+const rg16 = rawLayout(ChannelFormat.rg, 32, [0, 16], [16, 16]);
+const r32 = rawLayout(ChannelFormat.r, 32, [0], [32]);
+const d32 = rawLayout(ChannelFormat.d, 32, [0], [32]);
+const r24g8 = rawLayout(ChannelFormat.rg, 32, [0, 24], [24, 8]);
+const r24x8 = rawLayout(ChannelFormat.r, 32, [0], [24]);
+const rg8 = rawLayout(ChannelFormat.rg, 16, [0, 8], [8, 8]);
+const r16 = rawLayout(ChannelFormat.r, 16, [0], [16]);
+const d16 = rawLayout(ChannelFormat.d, 16, [0], [16]);
+const r8 = rawLayout(ChannelFormat.r, 8, [0], [8]);
+const a8 = rawLayout(ChannelFormat.a, 8, [0], [8]);
+const bgr565 = rawLayout(ChannelFormat.rgb, 16, [11, 5, 0], [5, 6, 5]);
+const bgra5551 = rawLayout(ChannelFormat.rgba, 16, [10, 5, 0, 15], [5, 5, 5, 1]);
+const bgra8 = rawLayout(ChannelFormat.rgba, 32, [16, 8, 0, 24], [8, 8, 8, 8]);
+const bgr8x8 = rawLayout(ChannelFormat.rgb, 32, [16, 8, 0], [8, 8, 8]);
+const ayuv8 = rawLayout(ChannelFormat.yuva, 32, [16, 8, 0, 24], [8, 8, 8, 8]);
+const bgra4 = rawLayout(ChannelFormat.rgba, 16, [8, 4, 0, 12], [4, 4, 4, 4]);
+
+// Left out on purpose:
+// - two value types in one pixel: D32_FLOAT_S8X24, D24_UNORM_S8, R10G10B10_XR_BIAS_A2
+// - first channel not at bit 0: X32_G8X24, X24_G8
+// - float layouts we cannot read: R11G11B10, R9G9B9E5, BC6H_UF16, BC6H_SF16
+// - unknown bit order: R1
+// - packed, planar or palette pixels: R8G8_B8G8, NV12, YUY2, P8 and the like
+//
+// An sRGB format reads as plain unorm: the PNG it is written to is sRGB as well.
+const dxgiFormats: Partial<Record<DxgiFormat, PixelFormat>> = {
+	[DxgiFormat.DXGI_FORMAT_R32G32B32A32_TYPELESS]: rgba32(typeless),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32A32_FLOAT]: rgba32(float),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32A32_UINT]: rgba32(uint),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32A32_SINT]: rgba32(sint),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32_TYPELESS]: rgb32(typeless),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32_FLOAT]: rgb32(float),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32_UINT]: rgb32(uint),
+	[DxgiFormat.DXGI_FORMAT_R32G32B32_SINT]: rgb32(sint),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_TYPELESS]: rgba16(typeless),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_FLOAT]: rgba16(float),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_UNORM]: rgba16(unorm),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_UINT]: rgba16(uint),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_SNORM]: rgba16(snorm),
+	[DxgiFormat.DXGI_FORMAT_R16G16B16A16_SINT]: rgba16(sint),
+	[DxgiFormat.DXGI_FORMAT_R32G32_TYPELESS]: rg32(typeless),
+	[DxgiFormat.DXGI_FORMAT_R32G32_FLOAT]: rg32(float),
+	[DxgiFormat.DXGI_FORMAT_R32G32_UINT]: rg32(uint),
+	[DxgiFormat.DXGI_FORMAT_R32G32_SINT]: rg32(sint),
+	[DxgiFormat.DXGI_FORMAT_R32G8X24_TYPELESS]: r32g8x24(typeless),
+	[DxgiFormat.DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS]: r32x32(float),
+	[DxgiFormat.DXGI_FORMAT_R10G10B10A2_TYPELESS]: rgba1010102(typeless),
+	[DxgiFormat.DXGI_FORMAT_R10G10B10A2_UNORM]: rgba1010102(unorm),
+	[DxgiFormat.DXGI_FORMAT_R10G10B10A2_UINT]: rgba1010102(uint),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_TYPELESS]: rgba8(typeless),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UNORM]: rgba8(unorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UNORM_SRGB]: rgba8(unorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_UINT]: rgba8(uint),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_SNORM]: rgba8(snorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8B8A8_SINT]: rgba8(sint),
+	[DxgiFormat.DXGI_FORMAT_R16G16_TYPELESS]: rg16(typeless),
+	[DxgiFormat.DXGI_FORMAT_R16G16_FLOAT]: rg16(float),
+	[DxgiFormat.DXGI_FORMAT_R16G16_UNORM]: rg16(unorm),
+	[DxgiFormat.DXGI_FORMAT_R16G16_UINT]: rg16(uint),
+	[DxgiFormat.DXGI_FORMAT_R16G16_SNORM]: rg16(snorm),
+	[DxgiFormat.DXGI_FORMAT_R16G16_SINT]: rg16(sint),
+	[DxgiFormat.DXGI_FORMAT_R32_TYPELESS]: r32(typeless),
+	[DxgiFormat.DXGI_FORMAT_D32_FLOAT]: d32(float),
+	[DxgiFormat.DXGI_FORMAT_R32_FLOAT]: r32(float),
+	[DxgiFormat.DXGI_FORMAT_R32_UINT]: r32(uint),
+	[DxgiFormat.DXGI_FORMAT_R32_SINT]: r32(sint),
+	[DxgiFormat.DXGI_FORMAT_R24G8_TYPELESS]: r24g8(typeless),
+	[DxgiFormat.DXGI_FORMAT_R24_UNORM_X8_TYPELESS]: r24x8(unorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8_TYPELESS]: rg8(typeless),
+	[DxgiFormat.DXGI_FORMAT_R8G8_UNORM]: rg8(unorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8_UINT]: rg8(uint),
+	[DxgiFormat.DXGI_FORMAT_R8G8_SNORM]: rg8(snorm),
+	[DxgiFormat.DXGI_FORMAT_R8G8_SINT]: rg8(sint),
+	[DxgiFormat.DXGI_FORMAT_R16_TYPELESS]: r16(typeless),
+	[DxgiFormat.DXGI_FORMAT_R16_FLOAT]: r16(float),
+	[DxgiFormat.DXGI_FORMAT_D16_UNORM]: d16(unorm),
+	[DxgiFormat.DXGI_FORMAT_R16_UNORM]: r16(unorm),
+	[DxgiFormat.DXGI_FORMAT_R16_UINT]: r16(uint),
+	[DxgiFormat.DXGI_FORMAT_R16_SNORM]: r16(snorm),
+	[DxgiFormat.DXGI_FORMAT_R16_SINT]: r16(sint),
+	[DxgiFormat.DXGI_FORMAT_R8_TYPELESS]: r8(typeless),
+	[DxgiFormat.DXGI_FORMAT_R8_UNORM]: r8(unorm),
+	[DxgiFormat.DXGI_FORMAT_R8_UINT]: r8(uint),
+	[DxgiFormat.DXGI_FORMAT_R8_SNORM]: r8(snorm),
+	[DxgiFormat.DXGI_FORMAT_R8_SINT]: r8(sint),
+	[DxgiFormat.DXGI_FORMAT_A8_UNORM]: a8(unorm),
+	[DxgiFormat.DXGI_FORMAT_BC1_TYPELESS]: compressedPixelFormat(CompressFormat.bc1, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC1_UNORM]: compressedPixelFormat(CompressFormat.bc1, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC1_UNORM_SRGB]: compressedPixelFormat(CompressFormat.bc1, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC2_TYPELESS]: compressedPixelFormat(CompressFormat.bc2, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC2_UNORM]: compressedPixelFormat(CompressFormat.bc2, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC2_UNORM_SRGB]: compressedPixelFormat(CompressFormat.bc2, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC3_TYPELESS]: compressedPixelFormat(CompressFormat.bc3, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC3_UNORM]: compressedPixelFormat(CompressFormat.bc3, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC3_UNORM_SRGB]: compressedPixelFormat(CompressFormat.bc3, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC4_TYPELESS]: compressedPixelFormat(CompressFormat.bc4, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC4_UNORM]: compressedPixelFormat(CompressFormat.bc4, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC4_SNORM]: compressedPixelFormat(CompressFormat.bc4, snorm),
+	[DxgiFormat.DXGI_FORMAT_BC5_TYPELESS]: compressedPixelFormat(CompressFormat.bc5, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC5_UNORM]: compressedPixelFormat(CompressFormat.bc5, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC5_SNORM]: compressedPixelFormat(CompressFormat.bc5, snorm),
+	[DxgiFormat.DXGI_FORMAT_B5G6R5_UNORM]: bgr565(unorm),
+	[DxgiFormat.DXGI_FORMAT_B5G5R5A1_UNORM]: bgra5551(unorm),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8A8_UNORM]: bgra8(unorm),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8X8_UNORM]: bgr8x8(unorm),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8A8_TYPELESS]: bgra8(typeless),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8A8_UNORM_SRGB]: bgra8(unorm),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8X8_TYPELESS]: bgr8x8(typeless),
+	[DxgiFormat.DXGI_FORMAT_B8G8R8X8_UNORM_SRGB]: bgr8x8(unorm),
+	[DxgiFormat.DXGI_FORMAT_BC6H_TYPELESS]: compressedPixelFormat(CompressFormat.bc6h, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC7_TYPELESS]: compressedPixelFormat(CompressFormat.bc7, typeless),
+	[DxgiFormat.DXGI_FORMAT_BC7_UNORM]: compressedPixelFormat(CompressFormat.bc7, unorm),
+	[DxgiFormat.DXGI_FORMAT_BC7_UNORM_SRGB]: compressedPixelFormat(CompressFormat.bc7, unorm),
+	[DxgiFormat.DXGI_FORMAT_AYUV]: ayuv8(typeless),
+	[DxgiFormat.DXGI_FORMAT_B4G4R4A4_UNORM]: bgra4(unorm),
+};

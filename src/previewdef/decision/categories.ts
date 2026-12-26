@@ -3,7 +3,7 @@ import { Node, Token } from "../../hoiformat/hoiparser";
 import { readCondition } from "../../hoiformat/rawblock";
 import { HOIPartial, Raw, SchemaDef, convertNodeToJson, readRawAsString } from "../../hoiformat/schema";
 import { error } from "../../util/debug";
-import { parseHoi4FileCached } from "../../util/fileloader";
+import { parseHoi4FileUncached } from "../../util/fileloader";
 import {
 	FileLoader,
 	FolderLoader,
@@ -107,7 +107,7 @@ function readIconToken(def: HOIPartial<CategoryDef>): string | undefined {
 class DecisionCategoryFileLoader extends FileLoader<HOIDecisionCategory[]> {
 	protected async loadFromFile(): Promise<LoadResultOD<HOIDecisionCategory[]>> {
 		try {
-			const node = await parseHoi4FileCached(this.file);
+			const node = await parseHoi4FileUncached(this.file);
 			return { result: getDecisionCategoriesFromFile(node, this.file) };
 		} catch (e) {
 			// One unparseable category file must not cost the preview every other category, so it is

@@ -400,10 +400,10 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	/**
 	 * Re-indexes an edited workspace file: parse first, swap the entry in afterwards.
 	 *
-	 * Clearing the entry up front -- what an edit used to do -- left everything the file defines
-	 * unresolvable for as long as the re-parse took, and a preview refreshing in that window, which
-	 * the same edit triggers on the same debounce, drew it as missing. A file that fails to parse
-	 * midway through an edit keeps what it was last indexed with.
+	 * Clearing the entry up front would leave everything the file defines unresolvable for as long as
+	 * the re-parse takes, and a preview refreshing in that window, which the same edit triggers on the
+	 * same debounce, would draw it as missing. A file that fails to parse midway through an edit keeps
+	 * what it was last indexed with.
 	 */
 	async function reindexFile(file: vscode.Uri): Promise<void> {
 		const relative = toWorkspaceRelativePath(file, rootPrefixes);
