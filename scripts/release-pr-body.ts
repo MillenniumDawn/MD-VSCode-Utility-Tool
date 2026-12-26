@@ -48,8 +48,8 @@ function intro(version?: string) {
 		`Merging it publishes \`v${version}\`.`,
 		'',
 		'The bullets in `CHANGELOG.md` are written for you: the `[ Component ]` prefix comes from the files each '
-			+ 'pull request touched, the Functionality and Bugfixes split from its labels, and the wording from the '
-			+ 'release model. Read them before you merge and edit anything that reads wrong -- a later refresh only '
+			+ 'pull request touched, the Functionality and Bugfixes split from its labels, and the wording from its '
+			+ 'title. Read them before you merge and edit anything that reads wrong -- a later refresh only '
 			+ 'adds bullets for pull requests not already listed below, so an edit of yours is never overwritten.',
 		'',
 	];
