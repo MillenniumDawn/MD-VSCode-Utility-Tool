@@ -637,12 +637,12 @@ async function renderInlayWindow(inlay: FocusTree["inlayWindows"][number], style
         }
     );
 
+    // The position is the element's own, not in the class: moving the window in the focus file then
+    // needs no new CSS on the page, and two windows of a tree can sit in two places.
     return `<div class="${styleTable.style('focus-inlay-window-root', () => `
         position: absolute;
-        left: ${inlay.position.x}px;
-        top: ${inlay.position.y}px;
         z-index: 5;
-    `)}" start="${inlay.token?.start}" end="${inlay.token?.end}" file="${escapeAttr(inlay.file)}">${content}</div>`;
+    `)}" style="left: ${inlay.position.x}px; top: ${inlay.position.y}px;" start="${inlay.token?.start}" end="${inlay.token?.end}" file="${escapeAttr(inlay.file)}">${content}</div>`;
 }
 
 async function renderInlayOverrideChild<T extends keyof RenderChildTypeMap>(

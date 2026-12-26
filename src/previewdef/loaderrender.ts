@@ -31,7 +31,7 @@ export async function renderLoaderFile<T>(
 		const session = new LoaderSession(options?.dependencyChanged ?? false);
 		const loaded = await loader.load(session);
 		debug(renderer.debugLabel, session.loadedLoaderNames());
-		const styleTable = new StyleTable(true);
+		const styleTable = new StyleTable();
 		const page = await renderer.buildPage(loaded.result, styleTable);
 		if (typeof page === "string") {
 			return html(webview, page, [previewedFileUriScript(uri)], []);

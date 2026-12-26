@@ -7,12 +7,12 @@ import { renderStandaloneWindow } from '../../util/hoi4gui/window';
 import { html, previewedFileUriScript, errorPage } from '../../util/html';
 import { localize } from '../../util/i18n';
 import { LoaderSession } from '../../util/loader/loader';
-import { StyleTable, normalizeForStyle } from '../../util/styletable';
+import { StyleTable, normalizeForStyle, sortedStyleRules } from '../../util/styletable';
 import { GuiFileLoader, GuiFileLoaderResult } from "./loader";
 import { actionGroupHtml, iconButtonHtml } from "../toolbaricons";
-import { RenderContentOptions } from "../loaderpreview";
+import { LoaderRender, RenderContentOptions, hashHtml } from "../loaderpreview";
 
-export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<string> {
+export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webview: vscode.Webview, options?: RenderContentOptions): Promise<LoaderRender> {
     try {
         const session = new LoaderSession(options?.dependencyChanged ?? false);
         const loadResult = await loader.load(session);
@@ -31,20 +31,26 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
         const styleTable = new StyleTable();
         const baseContent = await renderGuiContainerWindows(containerWindows, styleTable, loadResult.result);
 
-        return html(
-            webview,
-            baseContent,
-            [
-                previewedFileUriScript(uri),
-                'common.js',
-                'guipreview.js',
-            ],
-            [
-                'common.css',
-                'codicon.css',
-                styleTable,
-            ],
-        );
+        return {
+            html: () => html(
+                webview,
+                baseContent,
+                [
+                    previewedFileUriScript(uri),
+                    'common.js',
+                    'guipreview.js',
+                ],
+                [
+                    'common.css',
+                    'codicon.css',
+                    styleTable,
+                ],
+            ),
+            // The page itself is no identity: its rules come in the order the sprites finished
+            // loading, and a change it does not really have reloads the whole panel. Hashed here,
+            // because the text holds every picture and the render is kept while the panel is open.
+            fingerprint: String(hashHtml(baseContent + sortedStyleRules(styleTable.toRawCss()))),
+        };
 
     } catch (e) {
         return errorPage(webview, uri, e);

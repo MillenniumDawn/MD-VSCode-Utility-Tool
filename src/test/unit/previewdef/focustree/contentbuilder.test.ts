@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { mock } from "node:test";
+import { type Mock, mock } from "node:test";
 import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
 import { convertNodeToJson } from "../../../../hoiformat/schema";
@@ -8,7 +8,7 @@ import { FocusTreeLayout, standardFocusTreeLayout } from "../../../../previewdef
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
-import { CorneredTileSprite } from "../../../../util/image/sprite";
+import { CorneredTileSprite, Image, Sprite } from "../../../../util/image/sprite";
 import * as localisationIndex from "../../../../util/localisationIndex";
 import { handOver } from "../../host";
 import { shape } from "../../markup";
@@ -96,6 +96,58 @@ describe("previewdef/focustree contentbuilder", () => {
 		});
 	});
 
+	describe("inlay window", () => {
+		let slowSprite: string;
+
+		beforeEach(() => {
+			slowSprite = "";
+			(imagecache.getSpriteByGfxName as unknown as Mock<typeof imagecache.getSpriteByGfxName>).mock.mockImplementation(async (name: string) => {
+				await new Promise(resolve => setTimeout(resolve, name === slowSprite ? 20 : 0));
+				return new Sprite(name, { uri: `cache://${name}`, width: 8, height: 8 } as Image, 1);
+			});
+		});
+
+		function inlay(id: string, position: { x: number; y: number }) {
+			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(`guiTypes = {
+				containerWindowType = {
+					name = "${id}"
+					position = { x = 0 y = 0 }
+					size = { width = 100 height = 100 }
+					iconType = { name = "left" spriteType = "GFX_left" position = { x = 10 y = 10 } }
+					iconType = { name = "right" spriteType = "GFX_right" position = { x = 60 y = 10 } }
+				}
+			}`)), guiFileSchema);
+			return {
+				id, file, token: undefined, windowName: id, guiWindow: gui.guitypes[0]!.containerwindowtype[0]!, internal: true,
+				visible: true, position, scriptedImages: [], scriptedButtons: [], conditionExprs: [],
+			};
+		}
+
+		it("carries its position in the markup, which an edit sends without new CSS", async () => {
+			const before = await build(tree({ inlayWindows: [inlay("a", { x: 10, y: 20 }), inlay("b", { x: 30, y: 40 })] }));
+			assert.match(before.renderedInlayWindows["a"]!, /^<div [^>]*style="left: 10px; top: 20px;"/);
+			assert.match(before.renderedInlayWindows["b"]!, /^<div [^>]*style="left: 30px; top: 40px;"/);
+
+			const moved = await build(tree({ inlayWindows: [inlay("a", { x: 50, y: 20 }), inlay("b", { x: 30, y: 40 })] }));
+			assert.notStrictEqual(moved.renderedInlayWindows["a"], before.renderedInlayWindows["a"]);
+			assert.strictEqual(moved.styleTable.toRawCss(), before.styleTable.toRawCss());
+		});
+
+		it("draws the same whichever sprite loads first", async () => {
+			const render = () => build(tree({ inlayWindows: [inlay("a", { x: 0, y: 0 })] }));
+
+			slowSprite = "GFX_left";
+			const first = await render();
+			slowSprite = "GFX_right";
+			const second = await render();
+
+			assert.ok(first.renderedInlayWindows["a"]!.includes("GFX_right"));
+			assert.deepStrictEqual(second.renderedInlayWindows, first.renderedInlayWindows);
+			assert.notDeepStrictEqual(Object.keys(second.styleTable.styleRecords), Object.keys(first.styleTable.styleRecords));
+			assert.deepStrictEqual(second.styleTable.styleRecords, first.styleTable.styleRecords);
+		});
+	});
+
 	describe("shortcut buttons", () => {
 		// The vanilla focus_tree_shortcut_item, cut to what decides its look.
 		const itemGui = `guiTypes = {
@@ -127,7 +179,7 @@ describe("previewdef/focustree contentbuilder", () => {
 
 		/** The declarations of every rule whose class the markup carries under this style name. */
 		function declarations(css: string, markup: string, name: string): string {
-			const classes = [...new Set(markup.match(new RegExp(`st-${name}(-\\d+)?(?![\\w-])`, "g")) ?? [])];
+			const classes = [...new Set(markup.match(new RegExp(`st-${name}(-[0-9a-f]{16})?(?![\\w-])`, "g")) ?? [])];
 			assert.ok(classes.length > 0, `no ${name} class in ${markup}`);
 			return classes.map(cls => new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? "").join(" ");
 		}

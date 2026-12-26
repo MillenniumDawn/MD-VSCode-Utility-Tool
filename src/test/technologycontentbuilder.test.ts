@@ -151,7 +151,7 @@ describe("previewdef/technology renderTechnologyFile in-place update", () => {
 
 	it("gives the shell elements suffix-free stable class names carried by the pushed styleCss", async () => {
 		// The shell (folder toolbar, #dragger, #techtreecontent wrapper) lives outside the swapped
-		// content, so its classes must be suffix-free style() names, not per-render oneTimeStyle ids,
+		// content, so its classes must be suffix-free style() names, not oneTimeStyle ones that follow the rule,
 		// or an in-place update's styleCss would have no rule for the class still on the live element.
 		const a = (await renderTechnologyFile(
 			loaderFor(["artillery", "infantry"]),

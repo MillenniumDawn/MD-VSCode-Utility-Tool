@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { mock } from "node:test";
 import type * as vscode from "vscode";
 import { JSDOM } from "jsdom";
 import { guiFileSchema } from "../../../../hoiformat/gui";
@@ -8,6 +9,9 @@ import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { GuiFileLoader } from "../../../../previewdef/gui/loader";
 import { renderGuiFile } from "../../../../previewdef/gui/contentbuilder";
+import { decideLoaderRender, normalizeRender, renderedHtml } from "../../../../previewdef/updateablepreview";
+import * as imagecache from "../../../../util/image/imagecache";
+import { Image, Sprite } from "../../../../util/image/sprite";
 import { handOver } from "../../host";
 
 const webview = { asWebviewUri: (u: unknown) => u, cspSource: "" } as unknown as vscode.Webview;
@@ -32,7 +36,7 @@ describe("previewdef/gui/contentbuilder", () => {
 			data: convertNodeToJson(parseHoi4File(source(name), path), guiFileSchema),
 		}));
 		const loader = { file, load: async () => ({ result: { guiFiles, gfxFiles: [] } }) } as unknown as GuiFileLoader;
-		const page = JSDOM.fragment(await renderGuiFile(loader, uri, webview));
+		const page = JSDOM.fragment(renderedHtml(normalizeRender(await renderGuiFile(loader, uri, webview))));
 		const start = source("here").indexOf("windowType");
 		for (const [name, owner] of [["here", null], ["away", dependency]] as const) {
 			const child = page.querySelector(`#containerwindow_${name} .childcontainerwindow_child.navigator`);
@@ -59,5 +63,53 @@ describe("previewdef/gui/contentbuilder", () => {
 		await renderGuiFile(loader, uri, webview, { partial: false, dependencyChanged: false });
 
 		assert.deepStrictEqual(sessions.map((session) => session.force), [false, true, false]);
+	});
+
+	describe("a render after an edit", () => {
+		let slowIcon: string;
+		let picture: string;
+
+		beforeEach(() => {
+			picture = "one";
+			mock.method(imagecache, "getSpriteByGfxName", async (name: string) => {
+				await new Promise(resolve => setTimeout(resolve, name === slowIcon ? 20 : 0));
+				return new Sprite(name, { uri: `data:${name}/${picture}`, width: 10, height: 10 } as Image, 1);
+			});
+		});
+
+		afterEach(() => {
+			mock.restoreAll();
+		});
+
+		async function render() {
+			const source = `guiTypes = { containerWindowType = { name = main
+				iconType = { name = a spriteType = GFX_a }
+				iconType = { name = b spriteType = GFX_b }
+			} }`;
+			const data = convertNodeToJson(parseHoi4File(source, "interface/main.gui"), guiFileSchema);
+			const loader = {
+				file: "interface/main.gui",
+				load: async () => ({ result: { guiFiles: [{ file: "interface/main.gui", data }], gfxFiles: [] } }),
+			} as unknown as GuiFileLoader;
+			return normalizeRender(await renderGuiFile(loader, uri, webview));
+		}
+
+		const nothing = { hash: undefined, shellFingerprint: undefined, sideFingerprint: undefined, pageUpdateCapable: false };
+
+		it("keeps the page when it draws the same, whichever sprite loads first", async () => {
+			slowIcon = "GFX_a";
+			const before = decideLoaderRender(await render(), nothing, true);
+			slowIcon = "GFX_b";
+			const after = decideLoaderRender(await render(), { ...nothing, hash: before.hash }, true);
+			assert.strictEqual(after.kind, "skip");
+		});
+
+		it("replaces the page when a sprite has a new picture", async () => {
+			slowIcon = "";
+			const before = decideLoaderRender(await render(), nothing, true);
+			picture = "two";
+			const after = decideLoaderRender(await render(), { ...nothing, hash: before.hash }, true);
+			assert.strictEqual(after.kind, "assign");
+		});
 	});
 });

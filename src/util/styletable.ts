@@ -1,13 +1,8 @@
 import { fnv1a64Hex } from './hash';
 
 export class StyleTable {
-    // With namesByContent, a one-time class is named after its rule instead of a counter. Rules built
-    // concurrently finish in any order, and a counter then renames them from one render to the next.
-    constructor(private readonly namesByContent = false) {}
-
     private readonly records: Record<string, string> = {};
     private readonly rawRecords: Record<string, string> = {};
-    private id: number = 0;
     private cachedCss: string | undefined = undefined;
 
     public get styleRecords(): Readonly<Record<string, string>> {
@@ -41,14 +36,11 @@ export class StyleTable {
         }
     }
 
+    // A class for one element's own geometry, named after its rule. Not after a counter: rules built
+    // concurrently finish in any order, which would rename them from one render to the next.
     public oneTimeStyle(name: string, callback: () => string, pseudoClass?: string): string
     public oneTimeStyle(name: string, callback: () => Promise<string>, pseudoClass?: string): Promise<string>
     public oneTimeStyle(name: string, callback: (() => string) | (() => Promise<string>), pseudoClass: string = ''): string | Promise<string> {
-        if (!this.namesByContent) {
-            const sid = this.id++;
-            return this.style(name + '-' + sid, callback, pseudoClass);
-        }
-
         const named = (css: string) => this.style(name + '-' + fnv1a64Hex(css), () => css, pseudoClass);
         const built = callback();
         return typeof built === 'string' ? named(built) : built.then(named);
@@ -89,11 +81,16 @@ export class StyleTable {
     }
 }
 
-// Whether two toRawCss results hold the same rules. Their order follows which sprite finished
-// loading first, so the same page can write them in two orders.
+// A toRawCss result with its rules in a fixed order. Theirs follows which sprite finished loading
+// first, so the same page can write them in two orders. Only for comparing: the order can matter
+// to the page itself.
+export function sortedStyleRules(css: string): string {
+    return css.split(' }\n').sort().join(' }\n');
+}
+
+// Whether two toRawCss results hold the same rules.
 export function sameStyleRules(a: string, b: string): boolean {
-    const sorted = (css: string) => css.split(' }\n').sort().join(' }\n');
-    return a === b || (a.length === b.length && sorted(a) === sorted(b));
+    return a === b || (a.length === b.length && sortedStyleRules(a) === sortedStyleRules(b));
 }
 
 export function normalizeForStyle(name: string): string {
