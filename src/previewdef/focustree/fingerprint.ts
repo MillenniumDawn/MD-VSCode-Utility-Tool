@@ -19,12 +19,6 @@ export interface FocusTreeStructureInput {
     styleRecords: Record<string, string>;
 }
 
-// styleTable keys whose identity (not the resolved image bytes) decides what the expensive
-// icon-resolution pass has to produce. st-inlay-gui-slot- keys are counter-suffixed geometry
-// classes embedded in the persistent inlay markup; a count change mints new class names whose
-// rules only reach the webview through the icon-CSS repush, so they must move this fingerprint.
-const iconKeyPrefixes = ['st-focus-icon-', 'st-focus-titlebar-', 'st-focus-overlay-', 'st-inlay-gfx-', 'st-inlay-gui-slot-', 'st-shortcut-icon-'];
-
 // Serialize a record with its keys in sorted order so insertion order (which varies under the
 // 8-way concurrent render) does not change the fingerprint.
 function sortedRecordEntries(record: Record<string, string>): [string, string][] {
@@ -46,10 +40,12 @@ export function computeStructuralFingerprint(input: FocusTreeStructureInput): st
     ]);
 }
 
+// The class names the page needs rules for. An in-place update carries markup only, so a class it
+// brings that the page does not have yet gets its rule through the icon CSS repush. The names say
+// enough: an icon's is its identity, whatever picture it resolves to, and a one-time class is named
+// after its rule.
 export function computeIconSourceFingerprint(styleRecords: Record<string, string>): string {
-    const keys = Object.keys(styleRecords).filter(k => iconKeyPrefixes.some(p => k.startsWith(p)));
-    keys.sort();
-    return JSON.stringify(keys);
+    return JSON.stringify(Object.keys(styleRecords).sort());
 }
 
 // Object-level fingerprint input: the parsed focus trees plus the grid and layout metadata and the config

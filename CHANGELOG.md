@@ -7,6 +7,10 @@ v1.1.57
 - [ Decision Previewer ] Opening another decision file no longer rereads every decision category and scripted GUI in the mod.
 - [ Previews ] Icons and portraits are converted for display in about half the time.
 
+  Bugfixes:
+- [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
+- [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+
 v1.1.56
 
   Bugfixes:
