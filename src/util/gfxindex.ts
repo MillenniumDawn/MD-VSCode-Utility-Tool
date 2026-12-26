@@ -145,8 +145,6 @@ async function fillGfxItems(
 		half.setFile(filePath, Object.fromEntries(spriteTypes.map(sprite => [sprite.name, { file: filePath }])));
 		return true;
 	} catch (e) {
-		// This used to go to the debug console wrapped in a UserError, so a malformed .gfx file
-		// never showed up in the output channel where every other index reports.
 		reportIndexParseFailure(filePath, options, e);
 		return false;
 	}

@@ -44,13 +44,11 @@ export function indexSourceIdentity(): string {
  *
  * The identity includes the installation and DLC setting, the selected `modFile`, and the
  * workspace folders and parent mod paths in precedence order. A plain FNV-1a hash rather than
- * `node:crypto`, because this module
- * is loaded in the web build too (where it never reaches disk at all) and because a collision
- * costs no more than two mods sharing one cache -- which is exactly today's behaviour.
+ * `node:crypto`, because this module is loaded in the web build too (where it never reaches disk
+ * at all) and because a collision costs no more than two mods sharing one cache.
  *
- * The vanilla (`.global`) halves are namespaced along with the mod's, so a second mod rebuilds them
- * once. That is a few seconds of the shared parse queue, and it buys one identity rule instead of
- * two.
+ * The vanilla (`.global`) halves are namespaced along with the mod's. A second mod rebuilds them
+ * once, a few seconds of the shared parse queue, and one identity rule covers both halves.
  */
 export function cacheNamespaceFor(
     modFile: string | undefined,
@@ -263,11 +261,10 @@ function isCacheFileEntry(entry: unknown): entry is CacheFileEntry {
 /*
  * The data file is one JSON record per line, then a last line holding the record count.
  *
- * It used to be the whole index as a single JSON document, stringified and parsed in one
- * synchronous call each way. On a mod the size of Millennium Dawn that was one string of hundreds
- * of megabytes, which held the extension host for seconds and at the top end ran past V8's maximum
- * string length. Line by line, no string is larger than one record, and both directions hand the
- * event loop back between slices.
+ * A single JSON document would be one string of hundreds of megabytes on a mod the size of
+ * Millennium Dawn: seconds of blocked extension host, and close to V8's maximum string length.
+ * Line by line, no string is larger than one record, and both directions hand the event loop back
+ * between slices.
  *
  * The count is what makes a write cut short detectable: a file truncated exactly at a line
  * boundary still parses line for line, and without it the build would trust a cache that silently

@@ -615,9 +615,9 @@ export class FEWorldMapClass implements FEWorldMap {
 	}
 
 	/**
-	 * The railways that touch any of the given provinces, in the mod's own order. The render pass
-	 * used to walk every railway in the file once per visible world-wrap copy just to reject the
-	 * ones off screen; this answers the same question from the provinces already drawn.
+	 * The railways that touch any of the given provinces, in the mod's own order. Answered from the
+	 * provinces already drawn, so the render pass does not walk every railway once per visible
+	 * world-wrap copy.
 	 */
 	public forEachRailwayTouching(
 		provinces: Province[],

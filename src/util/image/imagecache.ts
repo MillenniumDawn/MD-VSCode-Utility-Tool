@@ -158,10 +158,10 @@ export function getGfxSpriteMap(gfxFilePath: string): Promise<Readonly<GfxMap>> 
 	return gfxMapCache.get(gfxFilePath);
 }
 
-// Diagnostic counters for profiling focus-tree icon resolution (plan Stap 1). They separate
-// "searching" cost (index misses + fallback-scan iterations) from "conversion" cost (DDS/TGA->PNG
-// decodes, offloaded to a worker with a sync fallback). Reset before a render and dumped after,
-// behind the debug() flag.
+// Diagnostic counters for profiling focus-tree icon resolution. They separate "searching" cost
+// (index misses + fallback-scan iterations) from "conversion" cost (DDS/TGA->PNG decodes,
+// offloaded to a worker with a sync fallback). Reset before a render and dumped after, behind the
+// debug() flag.
 export const iconResolveStats = {
 	indexMiss: 0,
 	scanIterations: 0,
@@ -216,7 +216,7 @@ export async function getSpriteByGfxName(
 	// When the gfx index is enabled it is authoritative: a miss means the sprite is defined in no
 	// indexed gfx file. The `gfxFilePath` fallback list is itself derived from index hits, so
 	// scanning it cannot find the sprite either. Return undefined immediately instead of re-parsing
-	// every gfx file for each unresolved focus icon. (plan Stap 2)
+	// every gfx file for each unresolved focus icon.
 	if (getFlags().gfxIndex) {
 		return undefined;
 	}
