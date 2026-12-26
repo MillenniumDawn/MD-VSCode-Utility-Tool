@@ -23,8 +23,8 @@ Issues #448–#453 were names like that.
   - `vanillashaped.test.ts` runs every preview over the fixture mod with no game mounted.
   - `compatmods.test.ts` checks `mods.json`, and fails if a listed mod's id or repository appears
     in `src/`, `webviewsrc/` or `.github/`.
-- **`.github/workflows/compat.yml`** runs on every pull request, one job per mod in `mods.json`:
-  1. Checks out the mod at its pinned `ref`. It takes only the listed `paths` and never `gfx/`, and
+- **`.github/workflows/compat.yml`** runs on every pull request, over every mod in `mods.json`:
+  1. Checks out each mod at its pinned `ref`. It takes only the listed `paths` and never `gfx/`, and
      the checkout is cached.
   2. Runs the previews.
   3. Writes a table of counts per preview type to the job summary.
