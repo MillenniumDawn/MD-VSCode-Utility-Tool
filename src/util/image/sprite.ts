@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { NumberPosition } from "../common";
-import { cutFrame, pngToPng } from "./converter";
+import { cutFrame, encodePng, pngToPng } from "./converter";
 import { effectiveFrameCount } from "./framecount";
 export { effectiveFrameCount };
 
@@ -193,7 +193,7 @@ function extractImageFromPng(
 	if (w > 0 && h > 0) {
 		png.bitblt(resultPng, x, y, w, h, 0, 0);
 	}
-	return new Image(PNG.sync.write(resultPng), w, h, path);
+	return new Image(encodePng(resultPng), w, h, path);
 }
 
 function pngRead(buffer: Buffer): PNG {

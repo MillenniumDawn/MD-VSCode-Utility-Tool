@@ -17,7 +17,7 @@ import { cutFramesOffHost, decodeImageToPng, parseGfxOffHost } from "./imagedeco
 import { Sprite, Image, CorneredTileSprite } from "./sprite";
 import { localize } from "../i18n";
 import { debug, error } from "../debug";
-import { UserError } from "../common";
+import { memoizeWithTtl, UserError } from "../common";
 import { describeParseFailure, Logger } from "../logger";
 import { getGfxContainerFile } from "../gfxindex";
 import { getFlags } from "../featureflags";
@@ -158,10 +158,10 @@ export function getGfxSpriteMap(gfxFilePath: string): Promise<Readonly<GfxMap>> 
 	return gfxMapCache.get(gfxFilePath);
 }
 
-// Diagnostic counters for profiling focus-tree icon resolution (plan Stap 1). They separate
-// "searching" cost (index misses + fallback-scan iterations) from "conversion" cost (DDS/TGA->PNG
-// decodes, offloaded to a worker with a sync fallback). Reset before a render and dumped after,
-// behind the debug() flag.
+// Diagnostic counters for profiling focus-tree icon resolution. They separate "searching" cost
+// (index misses + fallback-scan iterations) from "conversion" cost (DDS/TGA->PNG decodes,
+// offloaded to a worker with a sync fallback). Reset before a render and dumped after, behind the
+// debug() flag.
 export const iconResolveStats = {
 	indexMiss: 0,
 	scanIterations: 0,
@@ -170,12 +170,14 @@ export const iconResolveStats = {
 	imageDecodeMs: 0,
 };
 
-// Negative-scan memo for the index-off fallback path: remembers that a given icon name was not
-// found in a given gfxFilePath set, so the same unresolved icon doesn't re-scan (and re-miss) the
-// whole list for every focus that references it. Only negatives are stored; positive sprites go
-// through spriteCache (which has proper file-change expiry). Cleared per render via
-// resetIconResolveStats so a newly added gfx file is picked up on the next preview.
-const negativeScanMemo = new Set<string>();
+// The sprite maps of a whole .gfx file list, so each icon of a render looks its name up in them
+// rather than asking the caches about every file. The TTL stacks on the expiry checks behind
+// gfxMapCache, and the sum has to stay under the second a preview waits before it redraws for an
+// edited .gfx.
+const gfxMapsMemo = memoizeWithTtl(
+	(paths: string) => Promise.all(paths.split("\n").filter(Boolean).map((path) => gfxMapCache.get(path))),
+	{ ttl: 200, maxSize: 8 },
+);
 
 export function resetIconResolveStats(): void {
 	iconResolveStats.indexMiss = 0;
@@ -183,17 +185,16 @@ export function resetIconResolveStats(): void {
 	iconResolveStats.gfxMapParses = 0;
 	iconResolveStats.imageDecodes = 0;
 	iconResolveStats.imageDecodeMs = 0;
-	negativeScanMemo.clear();
 }
 
-// Test-only: drop the image/sprite/gfx-map caches and the negative-scan memo so a headless loader
-// test starts clean (the module-level caches otherwise persist across tests in one process).
+// Test-only: drop the image/sprite/gfx-map caches so a headless loader test
+// starts clean (the module-level caches otherwise persist across tests in one process).
 export function _clearImageCachesForTest(): void {
 	imageCache.clear();
 	spriteCache.clear();
 	gfxMapCache.clear();
 	textureInfoCache.clear();
-	negativeScanMemo.clear();
+	gfxMapsMemo.clear();
 }
 
 export function getImageByPath(
@@ -216,25 +217,23 @@ export async function getSpriteByGfxName(
 	// When the gfx index is enabled it is authoritative: a miss means the sprite is defined in no
 	// indexed gfx file. The `gfxFilePath` fallback list is itself derived from index hits, so
 	// scanning it cannot find the sprite either. Return undefined immediately instead of re-parsing
-	// every gfx file for each unresolved focus icon. (plan Stap 2)
+	// every gfx file for each unresolved focus icon.
 	if (getFlags().gfxIndex) {
 		return undefined;
 	}
 
 	if (Array.isArray(gfxFilePath)) {
-		const memoKey = name + " " + gfxFilePath.join(" ");
-		if (negativeScanMemo.has(memoKey)) {
-			return undefined;
-		}
-		for (const path of gfxFilePath) {
+		const gfxMaps = await gfxMapsMemo(gfxFilePath.join("\n"));
+		for (const [i, path] of gfxFilePath.entries()) {
 			iconResolveStats.scanIterations++;
-			const result = await spriteCache.get(path + "?" + name);
-			if (result !== undefined) {
-				return result;
+			// A sprite whose texture is missing does not end the scan: a later file may define it too.
+			if (gfxMaps[i]?.[name] !== undefined) {
+				const result = await spriteCache.get(path + "?" + name);
+				if (result !== undefined) {
+					return result;
+				}
 			}
 		}
-		// Remember the miss so the same icon doesn't re-scan the whole list for every focus.
-		negativeScanMemo.add(memoKey);
 		return undefined;
 	} else {
 		return await spriteCache.get(gfxFilePath + "?" + name);

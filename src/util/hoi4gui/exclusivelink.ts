@@ -96,21 +96,17 @@ export function exclusiveLinkInsets(slotWidth: number, iconWidth: number): { ico
  * the grid box emits; both painted layers are pseudo elements positioned against it, which keeps
  * them out of a specificity fight with the per-connection rule that sizes that element.
  *
- * Pass undefined for `images` to get the previous plain red line, which is what the focus tree's
- * structure only render pass and an unresolvable install path both need.
+ * Pass undefined for `images` to get a plain red line, which is what the focus tree's structure
+ * only render pass and an unresolvable install path both need.
  *
- * Both branches declare the *same* set of properties, deliberately. The focus tree renders in two
- * passes with a StyleTable each, and both end up in the same page in their own <style> element (the
- * structure pass in <head>, the texture pass in #ft-progressive-icons at the top of <body>).
- * StyleTable.raw only de-duplicates within one table, so both rules live in the document and the
- * cascade resolves them property by property. A property declared by only one branch is therefore
- * not overridden but blended in -- which is exactly how the red border used to survive underneath
- * the textures it was replaced by.
+ * Both branches must declare the *same* set of properties. The focus tree renders in two passes
+ * with a StyleTable each, and both rules end up in the same page, where the cascade resolves them
+ * property by property. A property only one branch declares is blended in, not overridden: the red
+ * border would show underneath the textures.
  *
  * `offset` moves the link away from where the standard layout draws it, for a focus tree whose gui
- * layout places it elsewhere: `y` moves it down, `startX` and `endX` move its left and right ends to
- * the right. `y` moves only the horizontal link: a vertical one it would slide
- * along its own length.
+ * layout places it elsewhere: `y` moves the horizontal link down (it would slide a vertical one
+ * along its own length), `startX` and `endX` move its left and right ends to the right.
  *
  * `options` is what the focus tree adds on top; see `ExclusiveLinkOptions`. None of it touches the
  * vertical link.

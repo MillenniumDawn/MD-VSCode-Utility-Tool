@@ -65,7 +65,7 @@ describe('previewdef/mio renderMioFile shell class stability', () => {
     });
 
     it('keeps the shell class names stable across renders so an in-place update never strands them', async () => {
-        // Header oneTimeStyles are per-header, so adding one would shift a suffixed shell class.
+        // An update never replaces these elements, so a class that followed its rule could lose it.
         const one = await renderMioFile(loaderFor(1), uri, webview) as LoaderRenderResult;
         const two = await renderMioFile(loaderFor(2), uri, webview) as LoaderRenderResult;
 

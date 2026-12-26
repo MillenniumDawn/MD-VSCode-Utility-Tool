@@ -236,9 +236,9 @@ export async function buildFocusTreeIconStyles(
     try {
         const tStart = Date.now();
         resetIconResolveStats();
-        // Like today's icon push sites, this pass starts no dependencyChanged session: the loader
-        // reparses its own document only when it must, against the same caches the structure pass
-        // shares. The token is this push's cancellation alone.
+        // This pass starts no dependencyChanged session: the loader reparses its own document only when
+        // it must, against the same caches the structure pass shares. The token is this push's
+        // cancellation alone.
         const session = new LoaderSession(false, () => token?.isCancellationRequested ?? false);
         const loadResult = await loader.load(session);
         const focusTrees = focusTreesToDisplay(loadResult.result.focusTrees);
@@ -637,12 +637,12 @@ async function renderInlayWindow(inlay: FocusTree["inlayWindows"][number], style
         }
     );
 
+    // The position is the element's own, not in the class: moving the window in the focus file then
+    // needs no new CSS on the page, and two windows of a tree can sit in two places.
     return `<div class="${styleTable.style('focus-inlay-window-root', () => `
         position: absolute;
-        left: ${inlay.position.x}px;
-        top: ${inlay.position.y}px;
         z-index: 5;
-    `)}" start="${inlay.token?.start}" end="${inlay.token?.end}" file="${escapeAttr(inlay.file)}">${content}</div>`;
+    `)}" style="left: ${inlay.position.x}px; top: ${inlay.position.y}px;" start="${inlay.token?.start}" end="${inlay.token?.end}" file="${escapeAttr(inlay.file)}">${content}</div>`;
 }
 
 async function renderInlayOverrideChild<T extends keyof RenderChildTypeMap>(

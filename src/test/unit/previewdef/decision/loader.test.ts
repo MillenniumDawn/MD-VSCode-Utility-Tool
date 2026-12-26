@@ -4,6 +4,7 @@ import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as guiwindowindex from "../../../../util/guiwindowindex";
 import * as modifiers from "../../../../util/modifiers";
+import { parseHoi4File } from "../../../../hoiformat/hoiparser";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { DecisionsLoader, vanillaDecisionsGfxFile } from "../../../../previewdef/decision/loader";
@@ -49,5 +50,21 @@ describe("previewdef/decision/loader gfx dependencies", () => {
 			assert.ok(result.gfxFiles.includes(gfx), `${gfx} is drawn from`);
 			assert.ok(dependencies.includes(gfx), `${gfx} is a dependency`);
 		}
+	});
+
+	it("reads the category and scripted GUI folders once for every decision preview", async () => {
+		const parsed: string[] = [];
+		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["shared.txt"]);
+		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
+		mock.method(fileloader, "parseHoi4FileUncached", async (path: string) => {
+			parsed.push(path.replace(/\\/g, "/"));
+			return parseHoi4File("TST_category = { priority = 7 }");
+		});
+		const open = async (file: string) =>
+			(await new DecisionsLoader(file, async () => "TST_category = { TST_decision = { } }").load(new LoaderSession(false))).result;
+
+		assert.strictEqual((await open("common/decisions/A.txt")).categories.TST_category?.priority, 7);
+		assert.strictEqual((await open("common/decisions/B.txt")).categories.TST_category?.priority, 7);
+		assert.deepStrictEqual(parsed.sort(), ["common/decisions/categories/shared.txt", "common/scripted_guis/shared.txt"]);
 	});
 });

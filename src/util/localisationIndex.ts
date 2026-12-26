@@ -34,9 +34,9 @@ const localisationFileFilter = new RegExp(
 );
 
 /**
- * One language of one .yml file, as one line of the cache. The file's keys are the entries' keys,
- * so the cache no longer carries a second copy of every key alongside the index. Null entries mark a
- * language that was not wanted when the file was parsed; wanting it later parses the file again.
+ * One language of one .yml file, as one line of the cache. The file's keys are the entries' keys.
+ * Null entries mark a language that was not wanted when the file was parsed; wanting it later
+ * parses the file again.
  */
 type LocCacheRecord = [
 	langKey: string,
@@ -199,8 +199,6 @@ async function fillLocalisationItems(
 		}
 		return true;
 	} catch (e) {
-		// This logged only the message, where the focus index logged the stack. Both go through the
-		// same reporter now, which prefers the stack.
 		reportIndexParseFailure(filePath, options, e);
 		return false;
 	}
