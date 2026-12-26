@@ -40,15 +40,12 @@ function conditionItemKey(item: ConditionItem): string {
 }
 
 /*
- * The expression accumulator is threaded through a whole file -- every focus, decision or event
- * in it pushes into one array -- and membership used to be a lodash `isEqual` scan of everything
- * accumulated so far. That made building the list quadratic in the number of distinct conditions
- * a file holds: on a 600-focus tree with per-focus triggers it ran for well over a second, and
- * doubling the focus count quadrupled it.
+ * The expression accumulator is threaded through a whole file: every focus, decision or event in
+ * it pushes into one array. Membership is a keyed lookup because comparing each new expression
+ * with every earlier one is quadratic, which took over a second on a 600-focus tree.
  *
- * The keys are cached against the array itself rather than passed around, so the exported
- * signatures do not change. `size !== length` catches an array that was modified by someone
- * else and falls back to rebuilding, which is the linear scan this replaced -- never worse.
+ * The keys are cached against the array itself. `size !== length` catches an array that was
+ * modified by someone else, and then they are rebuilt.
  */
 const seenKeyCache = new WeakMap<ConditionItem[], Set<string>>();
 

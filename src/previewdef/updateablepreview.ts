@@ -4,33 +4,20 @@ import { fnv1a32, fnv1a32Value } from "../util/hash";
 import { sameStyleRules } from "../util/styletable";
 
 // Shared base for previews that re-render in place instead of tearing the webview down on every
-// change. LoaderPreview (event/gui/mio/technology), GfxPreview and FocusTreePreview all extend it;
-// they only differ in how they render (a loader-driven build, a direct file parse, or the focus
-// tree's two-phase structure-then-icons build), so the hash-skip, the update post decision, the
-// loaded-page capability tracking and the hidden-panel flush live here once.
+// change. The subclasses differ only in how they render: a loader-driven build, a direct file
+// parse, or the focus tree's structure pass followed by its icon pass.
 //
-// getContent hashes the freshly rendered output and assigns the html (first render / reload).
-// sendPartialUpdate re-renders and either skips (identical output), posts an in-place update
-// message (changed, the loaded page has the listener, and the panel is visible), or reassigns the
-// full html (no update support, hidden panel, or the loaded page lost its listener). A webview.html
-// assignment tears the page down and rebuilds it (blank flash, lost scroll/zoom), so a debounced
-// edit that produces identical output does nothing, and a changed edit updates in place.
+// Assigning webview.html rebuilds the page (blank flash, lost scroll and zoom), so
+// sendPartialUpdate skips an identical render, posts a changed one as an update message, and
+// assigns the full html only when the page cannot take a post: the panel is hidden, or the loaded
+// page has no update listener. The error and "nothing here" pages are plain strings with no
+// listener and would drop a post silently, so the instance tracks whether the loaded page has one.
 //
-// The full html is the expensive part of a render result and most renders never assign it, so a
-// preview hands it over as a thunk and the base builds it only when it is about to be written to the
-// webview: the first render, an assign, or the hidden-panel flush after a post. A skip never builds
-// it. The thunk is memoized on the render result, so a page that is flushed and later read back
-// (getContent declining) is assembled once.
+// Most renders never need the full html, so a preview hands it over as a memoized thunk that is
+// built only when it is about to be written.
 //
-// A post is only valid when the html currently loaded in the webview is itself update-capable (it
-// loaded the preview script, so it has the update listener). The no-mio and error pages are plain
-// strings with no listener, so a post into them is silently dropped. We track the loaded page's
-// capability on the instance; when it is false the next render must assign (full reload) to
-// restore the listener, never post, regardless of the new render's capability.
-//
-// Three optional fingerprints on the render result cover what a single hash over the update payload
-// cannot express; they all default to today's behaviour, so a preview that sets none of them
-// behaves exactly as before:
+// Three optional fingerprints cover what one hash over the update payload cannot. Without them
+// that hash decides alone.
 //   fingerprint      - the change-detection identity, when the payload itself is not a stable one.
 //   shellFingerprint - html-baked content an in-place update cannot patch; moving it forces assign.
 //   sideFingerprint  - a second channel the preview pushes out of band; moving it forces a render
