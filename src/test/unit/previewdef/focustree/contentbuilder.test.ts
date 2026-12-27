@@ -7,6 +7,7 @@ import { buildFocusTreeHtml, buildFocusTreeIconStyles, buildFocusTreePayload } f
 import { FocusTreeLayout, standardFocusTreeLayout } from "../../../../previewdef/focustree/layout";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
+import { UserError } from "../../../../util/common";
 import * as imagecache from "../../../../util/image/imagecache";
 import { CorneredTileSprite, Image, Sprite } from "../../../../util/image/sprite";
 import * as localisationIndex from "../../../../util/localisationIndex";
@@ -372,5 +373,18 @@ describe("previewdef/focustree contentbuilder", () => {
 				assert.deepStrictEqual(shape(await label(hostile)), shape(await label("Plain")));
 			});
 		}
+	});
+
+	describe("load failure", () => {
+		it("reports a parse error instead of No focus tree", async () => {
+			// The extra closing brace on the last line is what the parser rejects.
+			const script = "focus_tree = {\n\tid = t\n\tfocus = { id = A x = 1 y = 0 }\n}\n}\n";
+			const loader = { file, load: async () => parseHoi4File(script) };
+
+			await assert.rejects(
+				buildFocusTreePayload(loader as never, undefined, { resolveIcons: false }),
+				(e: unknown) => e instanceof UserError && e.message.includes("can't be completely parsed"),
+			);
+		});
 	});
 });

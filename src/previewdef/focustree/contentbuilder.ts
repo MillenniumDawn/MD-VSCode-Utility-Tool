@@ -209,6 +209,11 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
             // type is pinned to UserError by the loader tests, so it is mapped here instead.
             throw new CancelledError();
         }
+        if (e instanceof UserError) {
+            // The loader's own message about the file, such as a brace out of place. It is passed on
+            // so the preview shows it rather than "No focus tree"; the caller logs it.
+            throw e;
+        }
         error(e);
         return null;
     }
@@ -367,7 +372,9 @@ export function buildNoFocusTreeHtml(webview: vscode.Webview, uri: vscode.Uri): 
  * never stuck in a dead loading spinner when a render is too slow or fails.
  */
 export function buildFocusTreeErrorHtml(webview: vscode.Webview, uri: vscode.Uri, e: unknown): string {
-    return errorPage(webview, uri, e, localize('focustree.loading.slow_title', 'The focus tree is taking too long to render (large file or low memory).'));
+    // A UserError is the message about the file itself, so the slow-render heading would be wrong for it.
+    const title = e instanceof UserError ? undefined : localize('focustree.loading.slow_title', 'The focus tree is taking too long to render (large file or low memory).');
+    return errorPage(webview, uri, e, title);
 }
 
 /**

@@ -8,6 +8,7 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+- [ Focus Tree Previewer ] A focus file with a missing or extra `}` now shows the parser's message and its position in the preview, instead of only "No focus tree." Issue #1065.
 
 v1.1.56
 
