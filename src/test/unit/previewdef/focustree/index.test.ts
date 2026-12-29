@@ -1,6 +1,7 @@
 import * as assert from "assert";
 import { mock } from "node:test";
 import type * as vscode from "vscode";
+import { JSDOM } from "jsdom";
 import { focusTreePreviewDef } from "../../../../previewdef/focustree";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import * as fingerprint from "../../../../previewdef/focustree/fingerprint";
@@ -139,7 +140,9 @@ describe("previewdef/focustree preview fingerprints", () => {
 			},
 		};
 
-		assert.match(await render(), /In file common\/national_focus\/test\.txt:.*File content can.*completely parsed at \(2, 2\)/s);
+		const errorPage = JSDOM.fragment(await render());
+		const diagnostic = errorPage.querySelector("pre")?.textContent?.replace(/\u00a0/g, " ") ?? "";
+		assert.match(diagnostic, /In file common\/national_focus\/test\.txt:.*File content can't be completely parsed at \(2, 2\)/s);
 		text = source;
 		const lastGood = await render();
 		assert.ok(lastGood.update);

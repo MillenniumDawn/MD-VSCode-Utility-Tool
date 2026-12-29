@@ -102,6 +102,30 @@ describe('webview/focustree rendering', () => {
         document.body.replaceChildren(...previousBody);
     });
 
+    it('shows and clears the stale-tree notice without replacing the preview', () => {
+        const notice = document.createElement('div');
+        notice.id = 'focus-render-error';
+        notice.hidden = true;
+        document.body.append(notice);
+        const placeholder = document.getElementById('focustreeplaceholder');
+        const renderError = (message: string) => window.dispatchEvent(new (window as any).MessageEvent('message', {
+            data: { type: 'renderError', message },
+        }));
+
+        try {
+            renderError('Showing the last available focus tree. Expected a closing brace at (2, 2).');
+            assert.strictEqual(notice.hidden, false);
+            assert.match(notice.textContent ?? '', /closing brace at \(2, 2\)/);
+            assert.strictEqual(document.getElementById('focustreeplaceholder'), placeholder);
+
+            renderError('');
+            assert.strictEqual(notice.hidden, true);
+            assert.strictEqual(notice.textContent, '');
+        } finally {
+            notice.remove();
+        }
+    });
+
     // Two updates in quick succession start two builds before either finishes; only the newer one
     // may write, or the older tree can land last and stay on screen.
     it('discards a build a newer one superseded', async () => {
