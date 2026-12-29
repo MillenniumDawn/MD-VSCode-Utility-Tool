@@ -31,6 +31,12 @@ type WorldMapItemField =
 	| "railways"
 	| "supplyNodes";
 
+interface MapTransfer {
+	id: number;
+	data: WorldMapData;
+	edit: symbol | undefined;
+}
+
 const requestItemData: Record<
 	RequestMapItemMessage["command"],
 	{ field: WorldMapItemField; responseCommand: MapItemMessage["command"] }
@@ -57,9 +63,16 @@ export class WorldMap {
 
 	private worldMapLoader: WorldMapLoader;
 	private worldMapDependencies: string[] | undefined;
+	private readonly editsBeforeDependencies = new Set<string>();
 	private cachedWorldMap: WorldMapData | undefined;
+	private mapTransfer: MapTransfer | undefined;
+	// Remains set if a hide or a failed post interrupted the transfer.
+	private needsFullMap = false;
 	private requestSequence = 0;
 	private pendingRequests = 0;
+	// Set anew by each edit to a file the map uses, and cleared once the page is sent a map with it.
+	private unshownEdit: symbol | undefined;
+	private wasHidden = false;
 
 	private lastRequestedExportUri: vscode.Uri | undefined;
 	private lastRequestedExportRequestId = 0;
@@ -90,24 +103,37 @@ export class WorldMap {
 	// The full world map (provinces, states, countries, ...) is 100-300 MB. When the panel is
 	// hidden, release the extension-host copy so it doesn't linger for the whole session. The
 	// webview keeps its own rendered copy (when retainContextWhenHidden is on), so the map is
-	// still shown immediately on return; any further data request reloads from disk on demand.
+	// still shown immediately on return. An edit or an interrupted transfer is sent on return.
 	private onViewStateChanged(): void {
-		if (this.panel && !this.panel.visible) {
+		if (!this.panel) {
+			return;
+		}
+
+		if (!this.panel.visible) {
+			this.wasHidden = true;
 			this.releaseMemory();
+		} else if (this.wasHidden && this.panel.options?.retainContextWhenHidden) {
+			// This event also fires on a change of focus, which must not reload again.
+			this.wasHidden = false;
+			if (this.unshownEdit || this.needsFullMap) {
+				void this.sendProvinceMapSummaryToWebview(false);
+			}
 		}
 	}
 
 	private releaseMemory(): void {
 		this.cachedWorldMap = undefined;
+		this.mapTransfer = undefined;
 		this.releaseIfIdle();
 	}
 
 	// Keep the loader until every outstanding response has finished posting.
 	private releaseIfIdle(): void {
-		if (
-			this.pendingRequests === 0 &&
-			(this.panel === undefined || this.panel.visible === false)
-		) {
+		if (this.pendingRequests !== 0) {
+			return;
+		}
+		this.editsBeforeDependencies.clear();
+		if (this.panel === undefined || this.panel.visible === false) {
 			this.cachedWorldMap = undefined;
 			this.worldMapLoader = new WorldMapLoader();
 			this.worldMapLoader.onProgress(this.progressReporter);
@@ -116,16 +142,22 @@ export class WorldMap {
 
 	public onDocumentChange = debounceByInput(
 		(uri: vscode.Uri) => {
-			if (!this.worldMapDependencies || !this.panel?.visible) {
+			if (!this.panel) {
 				return;
 			}
 
-			if (
-				this.worldMapDependencies.some((d) =>
-					matchPathEnd(uri.toString(), d.split("/")),
-				)
-			) {
-				void this.sendProvinceMapSummaryToWebview(false);
+			const documentUri = uri.toString();
+			if (this.worldMapDependencies === undefined) {
+				if (this.pendingRequests > 0) {
+					this.editsBeforeDependencies.add(documentUri);
+				}
+				return;
+			}
+			if (this.usesDocument(documentUri)) {
+				this.unshownEdit = Symbol();
+				if (this.panel.visible) {
+					void this.sendProvinceMapSummaryToWebview(false);
+				}
 			}
 		},
 		(uri) => uri.toString(),
@@ -133,10 +165,17 @@ export class WorldMap {
 		{ trailing: true },
 	);
 
+	private usesDocument(uri: string): boolean {
+		return this.worldMapDependencies?.some((d) => matchPathEnd(uri, d.split("/"))) ?? false;
+	}
+
 	public dispose() {
 		host().Disposable.from(...this.subscriptions).dispose();
 		this.subscriptions = [];
 		this.panel = undefined;
+		this.editsBeforeDependencies.clear();
+		this.unshownEdit = undefined;
+		this.needsFullMap = false;
 		this.releaseMemory();
 	}
 
@@ -177,9 +216,8 @@ export class WorldMap {
 		}
 
 		await this.sendProvinceMapSummaryToWebview(false);
-		// A summary send that joined a load already in flight returns data read before the setting
-		// changed, leaving the reload queued; one more pass then publishes the new mode.
-		if (this.worldMapLoader.isShallowReloadPending()) {
+		// A load that started before the setting changed may have read the old value.
+		if (this.panel && this.worldMapLoader.isShallowReloadPending()) {
 			await this.sendProvinceMapSummaryToWebview(false);
 		}
 	}
@@ -192,8 +230,22 @@ export class WorldMap {
 			debug("worldmap message " + msg.command);
 			switch (msg.command) {
 				case "loaded":
+					if (this.wasHidden && this.panel?.visible && !this.panel.options?.retainContextWhenHidden) {
+						// A send to the discarded page might have finished after the tab returned.
+						// The restored page still needs a full map to apply future differences to.
+						this.cachedWorldMap = undefined;
+						this.wasHidden = false;
+					}
 					await this.sendProvinceMapSummaryToWebview(msg.force);
 					break;
+				case "maploaded": {
+					const transfer = this.mapTransfer;
+					if (transfer?.id === msg.transferId) {
+						this.mapTransfer = undefined;
+						this.mapDisplayed(transfer.data, transfer.edit);
+					}
+					break;
+				}
 				case "requestprovinces":
 				case "requeststates":
 				case "requestcountries":
@@ -236,18 +288,34 @@ export class WorldMap {
 			data: JSON.stringify(slice(value, msg.start, msg.end)),
 			start: msg.start,
 			end: msg.end,
+			...(msg.transferId === undefined ? {} : { transferId: msg.transferId }),
 		} as WorldMapMessage);
 	}
 
 	private async sendItemData(msg: RequestMapItemMessage): Promise<void> {
+		const transfer = msg.transferId === undefined ? undefined : this.mapTransfer;
+		if (!this.panel?.visible || (msg.transferId !== undefined && msg.transferId !== transfer?.id)) {
+			return;
+		}
+
 		this.pendingRequests++;
 		try {
 			const { field, responseCommand } = requestItemData[msg.command];
-			await this.sendMapData(
-				responseCommand,
-				msg,
-				(await this.worldMapLoader.getWorldMap())[field],
-			);
+			// A full transfer reads every slice from the same map as its summary.
+			const map = transfer?.data ?? await this.worldMapLoader.getWorldMap();
+			const delivered = await this.sendMapData(responseCommand, msg, map[field]);
+			if (!delivered && transfer && transfer === this.mapTransfer) {
+				this.mapTransfer = undefined;
+			}
+		} catch (e) {
+			// A response to an abandoned transfer can settle after the replacement starts.
+			if (transfer && transfer !== this.mapTransfer) {
+				return;
+			}
+			if (transfer) {
+				this.mapTransfer = undefined;
+			}
+			throw e;
 		} finally {
 			this.pendingRequests--;
 			this.releaseIfIdle();
@@ -264,59 +332,62 @@ export class WorldMap {
 
 	private async sendProvinceMapSummaryToWebview(force: boolean) {
 		const requestSequence = ++this.requestSequence;
+		this.mapTransfer = undefined;
 		this.pendingRequests++;
 		try {
 			// The controls take their flag from the page HTML, so a Refresh that reloads the data
 			// with a flag it does not already carry must apply the current one to them too.
 			await this.sendSupplyAreaFlag();
-			this.worldMapLoader.shallowForceReload();
-			const loaderSession = new LoaderSession(
-				force,
-				() => this.panel === undefined,
-			);
-			const { result: worldMap, dependencies } =
-				await this.worldMapLoader.load(loaderSession);
-			if (
-				requestSequence !== this.requestSequence ||
-				this.panel === undefined
-			) {
-				return;
+			let worldMap: WorldMapData;
+			let edit: symbol | undefined;
+			for (;;) {
+				edit = this.unshownEdit;
+				this.worldMapLoader.shallowForceReload();
+				const loaded = await this.worldMapLoader.load(
+					new LoaderSession(force, () => this.panel === undefined),
+				);
+				if (requestSequence !== this.requestSequence || this.panel === undefined) {
+					return;
+				}
+				worldMap = loaded.result;
+				this.worldMapDependencies = loaded.dependencies;
+				if (this.editsBeforeDependencies.size > 0) {
+					if ([...this.editsBeforeDependencies].some((uri) => this.usesDocument(uri))) {
+						this.unshownEdit = Symbol();
+					}
+					this.editsBeforeDependencies.clear();
+				}
+
+				// A queued reload means this request joined an older load. Read again before
+				// sending a summary so the page asks for slices from the same version of the map.
+				const missedEdit = this.unshownEdit !== undefined &&
+					(edit !== this.unshownEdit || this.worldMapLoader.isShallowReloadPending());
+				if (!missedEdit) {
+					break;
+				}
+				if (!this.panel.visible) {
+					edit = undefined;
+					break;
+				}
 			}
-			this.worldMapDependencies = dependencies;
 			const changeMessages =
 				!force && this.cachedWorldMap
 					? await this.compareWorldMaps(this.cachedWorldMap, worldMap)
 					: undefined;
 			// The comparison yields, so a newer request may have started. It compares with the map the
 			// page still shows, which covers these changes too, so this one sends nothing.
-			if (
-				requestSequence !== this.requestSequence ||
-				this.panel === undefined
-			) {
-				return;
-			}
-			this.cachedWorldMap = worldMap;
-
-			if (changeMessages) {
-				await this.sendDifferences(changeMessages);
+			if (requestSequence !== this.requestSequence || this.panel === undefined) {
 				return;
 			}
 
-			const summary: WorldMapData = {
-				...worldMap,
-				provinces: [],
-				states: [],
-				countries: [],
-				strategicRegions: [],
-				supplyAreas: [],
-				railways: [],
-				supplyNodes: [],
-			};
-
-			await this.postMessageToWebview({
-				command: "provincemapsummary",
-				data: summary,
-			} as WorldMapMessage);
+			// A partial or failed send leaves no reliable base for the next comparison.
+			this.cachedWorldMap = undefined;
+			if (!changeMessages) {
+				await this.sendFullMap(worldMap, requestSequence, edit);
+			} else if (await this.sendDifferences(changeMessages, requestSequence) &&
+				requestSequence === this.requestSequence && this.panel) {
+				this.mapDisplayed(worldMap, edit);
+			}
 		} catch (e) {
 			error(e);
 			if (
@@ -326,6 +397,7 @@ export class WorldMap {
 				return;
 			}
 
+			this.mapTransfer = undefined;
 			await this.postMessageToWebview({
 				command: "error",
 				data: localize(
@@ -337,6 +409,52 @@ export class WorldMap {
 		} finally {
 			this.pendingRequests--;
 			this.releaseIfIdle();
+		}
+	}
+
+	private async sendFullMap(worldMap: WorldMapData, id: number, edit: symbol | undefined): Promise<void> {
+		// A map without slices is complete in the summary. Only a streamed map needs an acknowledgement.
+		const hasSlices = [
+			worldMap.provincesCount, worldMap.badProvincesCount, worldMap.statesCount, worldMap.badStatesCount,
+			worldMap.countriesCount, worldMap.strategicRegionsCount, worldMap.badStrategicRegionsCount,
+			worldMap.supplyAreasCount, worldMap.badSupplyAreasCount, worldMap.railwaysCount, worldMap.supplyNodesCount,
+		].some(count => count > 0);
+		this.needsFullMap ||= hasSlices;
+		if (!this.panel?.visible && (this.unshownEdit || this.needsFullMap)) {
+			return;
+		}
+
+		const transfer = hasSlices ? { id, data: worldMap, edit } : undefined;
+		this.mapTransfer = transfer;
+		const delivered = await this.postMessageToWebview({
+			command: "provincemapsummary",
+			data: {
+				...worldMap,
+				provinces: [],
+				states: [],
+				countries: [],
+				strategicRegions: [],
+				supplyAreas: [],
+				railways: [],
+				supplyNodes: [],
+			},
+			...(transfer ? { transferId: id } : {}),
+		});
+		if (transfer) {
+			if (!delivered && this.mapTransfer === transfer) {
+				this.mapTransfer = undefined;
+			}
+		} else if (delivered && id === this.requestSequence && this.panel) {
+			this.mapDisplayed(worldMap, edit);
+		}
+	}
+
+	private mapDisplayed(worldMap: WorldMapData, edit: symbol | undefined): void {
+		this.cachedWorldMap = worldMap;
+		this.needsFullMap = false;
+		// Keep any edit that arrived after this load started.
+		if (edit === this.unshownEdit) {
+			this.unshownEdit = undefined;
 		}
 	}
 
@@ -388,18 +506,24 @@ export class WorldMap {
 		return await buildWorldMapChangeMessages(shownWorldMap, worldMap);
 	}
 
-	private async sendDifferences(changeMessages: WorldMapMessage[]): Promise<void> {
+	private async sendDifferences(
+		changeMessages: WorldMapMessage[],
+		requestSequence: number,
+	): Promise<boolean> {
 		await this.progressReporter(
 			localize("worldmap.progress.applying", "Applying changes..."),
 		);
-		await changeMessages.reduce(
-			(posted, message) =>
-				posted
-					.then(() => this.postMessageToWebview(message))
-					.then(() => undefined),
-			Promise.resolve(),
-		);
-		await this.progressReporter("");
+		let delivered = true;
+		for (const message of changeMessages) {
+			if (requestSequence !== this.requestSequence || !(await this.postMessageToWebview(message))) {
+				delivered = false;
+				break;
+			}
+		}
+		if (requestSequence === this.requestSequence) {
+			await this.progressReporter("");
+		}
+		return delivered;
 	}
 
 	/**

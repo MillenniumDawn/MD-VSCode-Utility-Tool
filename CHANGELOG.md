@@ -13,12 +13,14 @@ Unreleased
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 - [ Events Previewer ] Conditions, effects and arrows no longer show an internal `{event_target}` name, and events no longer get an `EVENT_TARGET` badge when the file names no scope. Issue #1058.
 - [ Previews ] A condition or effect in a nested scope no longer starts with a stray dot, so a decision shows `random_owned_controlled_state` instead of `.random_owned_controlled_state`.
+- [ Focus Tree Previewer ] Shortcut button names now wrap between words instead of in the middle of one. Without the game's button art, they use your theme's text color, so they are readable in a light theme. Issue #1063.
 - [ Focus Tree Previewer ] The search box and condition dropdowns shrink in narrow previews to make room for the full result count. Issue #1062.
 - [ MIO Previewer ] Organization and condition dropdowns shrink to leave room for the toolbar toggles. Long trace names are shortened in both previews, with the full name on hover.
 - [ Previews ] Long names in focus tree and MIO previews are no longer printed over their neighbors. They wrap onto a second line and are cut short after that, and hovering still shows the full name. Issue #1066.
 - [ Previews ] Technology zoom tooltips now translate in Russian, Korean and Chinese. Technology, GUI and GFX previews load their translation tables without console errors. Issue #1060.
 - [ GUI Previewer ] Renaming or removing the window picked in the dropdown no longer leaves the preview blank. It now shows the first window instead. Issue #1059.
 - The status bar now names the `.mod` file picked from your workspace when the window loads or the mod file setting is cleared, instead of saying `(No mod descriptor)` until you open a preview. Late results from checking a descriptor no longer replace newer status messages. Issue #1061.
+- [ World Map ] An edit made while the map tab is hidden now shows when you come back to it, instead of the map keeping the old data until you press Refresh. Closing a map file you only read also no longer reloads the map. Issue #1064.
 
 v1.1.56
 
