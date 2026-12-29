@@ -6,8 +6,10 @@ import { renderMioFile } from "../../../../previewdef/mio/contentbuilder";
 import { MioLoader } from "../../../../previewdef/mio/loader";
 import { getMiosFromFile } from "../../../../previewdef/mio/schema";
 import { hashUpdate, normalizeRender } from "../../../../previewdef/updateablepreview";
+import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as exclusivelinkimages from "../../../../util/hoi4gui/exclusivelinkimages";
 import * as imagecache from "../../../../util/image/imagecache";
+import * as localisationIndex from "../../../../util/localisationIndex";
 import { handOver } from "../../host";
 
 const file = "common/military_industrial_organization/organizations/test.txt";
@@ -60,5 +62,23 @@ describe("previewdef/mio/contentbuilder", () => {
 		assert.deepStrictEqual(firstLast.order, ["trait_a", "trait_b"]);
 		assert.deepStrictEqual(firstFirst.order, ["trait_a", "trait_b"]);
 		assert.strictEqual(firstLast.hash, firstFirst.hash);
+	});
+
+	it("keeps the spaces of a name so it wraps between words, and puts all of it in the tooltip", async () => {
+		const name = "Dedicated <Production> Line";
+		const escaped = "Dedicated &lt;Production&gt; Line";
+		handOver({ workspace: { getConfiguration: () => ({ localisationIndex: true }) } });
+		refreshFeatureFlags();
+		mock.method(localisationIndex, "getLocalisedTextQuick", async () => name);
+		try {
+			const { update } = normalizeRender(await renderMioFile(loader, uri, webview));
+			const card = (update!.data!.renderedTrait as Record<string, Record<string, string>>)["test_org"]!["trait_a"]!;
+
+			assert.ok(card.includes(`<span class="grid-name-text">${escaped}</span>`), card);
+			assert.ok(card.includes(`title="trait_a\n${escaped}\n`), card);
+		} finally {
+			handOver({ workspace: { getConfiguration: () => ({}) } });
+			refreshFeatureFlags();
+		}
 	});
 });

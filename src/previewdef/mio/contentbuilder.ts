@@ -288,7 +288,7 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
                 `))).join('')}
             </div>
             <span
-            class="${styleTable.style('trait-span', () => `
+            class="grid-name ${styleTable.style('trait-span', () => `
                 margin: 10px -400px;
                 margin-top: 95px;
                 text-align: center;
@@ -296,19 +296,20 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
                 position: relative;
                 z-index: 5;
             `)}">
-            ${htmlEscape(trait.id)}
+            <span class="grid-name-id">${htmlEscape(trait.id)}</span>
             </span>
             <br/>
             <span
-            class="${styleTable.style('trait-span-display', () => `
+            class="grid-name ${styleTable.style('trait-span-display', () => `
                 margin: 10px -400px;
                 margin-top: 84px;
                 text-align: center;
                 display: inline-block;
                 position: relative;
                 z-index: 5;
+                vertical-align: top;
             `)}">
-            ${htmlEscape(traitName)}
+            <span class="grid-name-text">${escapeAttr(traitName)}</span>
             </span>
         </div>
     </div>`;

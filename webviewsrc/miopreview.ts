@@ -14,6 +14,7 @@ import type { Mio, MioTrait } from "../src/previewdef/mio/schema";
 import { resolveTraitPosition } from "../src/previewdef/mio/traitposition";
 import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 import { applyExclusiveLinkStyle } from "../src/util/hoi4gui/exclusivelink";
+import { applyNameWidths } from "../src/util/hoi4gui/namewidth";
 import { applyWarningMarkers, bindWarningPanelButton, renderWarningList, setWarningMarkersVisible } from "./util/warnings";
 import { Tracing, subscribeTracing } from "./util/trace";
 import { feLocalize } from "./util/i18n";
@@ -71,6 +72,7 @@ async function buildContent() {
     const traitGrixBoxItems = visibleTraits.map(trait => traitToGridItem(trait, mio, allowBranchOptionsValue, traitPosition)).filter((v): v is GridBoxItem => !!v);
 
     applyExclusiveLinkStyle(traitGrixBoxItems);
+    applyNameWidths(traitGrixBoxItems, gridbox.format?._name ?? 'up', xGridSize);
 
     const minX = minBy(Object.values(traitPosition), 'x')?.x ?? 0;
     const baseLeft = gridbox.position.x._value - Math.min(minX * xGridSize, 0);
@@ -122,7 +124,8 @@ async function buildContent() {
         status.textContent = available
             ? feLocalize('miopreview.available', 'Available')
             : feLocalize('miopreview.unavailable', 'Unavailable');
-        status.style.cssText = 'position:absolute;top:0;right:0;font-size:10px;padding:1px 3px;background:var(--vscode-editor-background);color:var(--vscode-foreground);pointer-events:none;';
+        // A two-line name from the row above reaches 12px into this slot, so the badge starts under it.
+        status.style.cssText = 'position:absolute;top:12px;right:0;font-size:10px;padding:1px 3px;background:var(--vscode-editor-background);color:var(--vscode-foreground);pointer-events:none;';
         card.appendChild(status);
     }
 
