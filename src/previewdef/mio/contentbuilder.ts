@@ -7,7 +7,7 @@ import { escapeAttr, htmlEscape } from '../../util/html';
 import { GridBoxType } from '../../hoiformat/gui';
 import { MioLoader } from './loader';
 import { renderLoaderFile } from '../loaderrender';
-import { TOOLBAR_HEIGHT, toolbarWrapper, traceStatusHtml, warningPanelHtml } from '../toolbarparts';
+import { TOOLBAR_HEIGHT, shrinkingDropdownHtml, toolbarWrapper, traceStatusHtml, warningPanelHtml } from '../toolbarparts';
 import { StyleTable, normalizeForStyle } from '../../util/styletable';
 import { Mio, MioTrait, TraitEffect } from './schema';
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
@@ -146,25 +146,14 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
     // Always render the dropdown (wrapped like #condition-container so it stays one toolbar flex
     // item) so an in-place update can refresh its options and its change listener never re-binds.
     // Hidden for the single-org case; the webview toggles this via #mio-select-container.
-    const mioSelect = `
-        <div id="mio-select-container" class="${mios.length <= 1 ? styleTable.style('mio-select-hidden', () => `display:none`) : ''}">
-            <label for="mios" class="${styleTable.style('miosLabel', () => `margin-right:5px`)}">${localize('miopreview.mio', 'Military Industrial Organization: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <select id="mios" class="select multiple-select" tabindex="0" role="combobox">
-                    ${mioOptionsHtml}
-                </select>
-            </div>
-        </div>`;
+    const mioSelect = shrinkingDropdownHtml(styleTable, 'mio-select-container', 'mios', localize('miopreview.mio', 'Military Industrial Organization: '), {
+        containerClass: mios.length <= 1 ? styleTable.style('mio-select-hidden', () => `display:none`) : '',
+        nativeOptions: mioOptionsHtml,
+    });
 
-    const conditions = `
-        <div id="condition-container">
-            <label for="conditions" class="${styleTable.style('conditionsLabel', () => `margin-right:5px`)}">${localize('miopreview.conditions', 'Conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="conditions" class="select multiple-select" tabindex="0" role="combobox" class="${styleTable.style('conditionsLabel', () => `max-width:400px`)}">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    const conditions = shrinkingDropdownHtml(styleTable, 'condition-container', 'conditions', localize('miopreview.conditions', 'Conditions: '), {
+        selectClass: styleTable.style('conditionSelect', () => `max-width:400px;`),
+    });
 
     const toggles = `
         <label for="show-included-traits" class="${styleTable.style('toggleLabel', () => `margin-right:5px`)}">${localize('miopreview.showInheritedTraits', 'Show inherited traits')}</label>

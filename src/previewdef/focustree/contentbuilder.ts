@@ -26,7 +26,7 @@ import { loadFocusLinkImages } from "../../util/hoi4gui/focuslinkimages";
 import { FocusItemLayout, FocusShortcutGui, FocusTreeLayout, focusTreeGridBoxFor, standardFocusTreeLayout } from "./layout";
 import { actionGroupHtml, iconButtonHtml, iconClassOf } from "../toolbaricons";
 import { describeParseFailure, Logger } from "../../util/logger";
-import { TOOLBAR_HEIGHT, toolbarWrapper, traceStatusHtml, warningPanelHtml, searchHtml } from "../toolbarparts";
+import { TOOLBAR_HEIGHT, shrinkingDropdownHtml, toolbarWrapper, traceStatusHtml, warningPanelHtml, searchHtml } from "../toolbarparts";
 import { spriteIconStyle } from "../iconstyle";
 
 const defaultFocusIcon = 'gfx/interface/goals/goal_unknown.dds';
@@ -495,29 +495,12 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
             </div>
         </div>`;
 
-    // In a short strip a dropdown gives up width, to 120px and its margin, so the search counter stays
-    // in view. The grid is one level in because the webview shows the container with display:block.
-    const conditionContainerClass = styleTable.style('conditionContainer', () => `flex-shrink:1`);
-    const conditionRowClass = styleTable.style('conditionRow', () => `display:grid; grid-template-columns:auto minmax(130px, max-content); align-items:baseline; white-space:nowrap`);
-    const shrinkingSelectClass = styleTable.style('shrinkingSelect', () => `width:100%; overflow:hidden;`);
-    const conditionDropdown = (containerId: string, id: string, label: string, selectClass = '') => `
-        <div id="${containerId}" class="${conditionContainerClass}">
-            <div class="${conditionRowClass}">
-                <label for="${id}" class="${styleTable.style('conditionLabel', () => `margin-right:5px; white-space:pre`)}">${label}</label>
-                <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                    <div id="${id}" class="select multiple-select ${shrinkingSelectClass} ${selectClass}" tabindex="0" role="combobox">
-                        <span class="value"></span>
-                    </div>
-                </div>
-            </div>
-        </div>`;
-
-    const allowbranch = conditionDropdown('allowbranch-container', 'allowbranch', localize('focustree.allowbranch', 'Allow branch: '));
+    const allowbranch = shrinkingDropdownHtml(styleTable, 'allowbranch-container', 'allowbranch', localize('focustree.allowbranch', 'Allow branch: '));
 
     // A condition can be a whole block of triggers, so these two boxes are also capped.
     const conditionSelectClass = styleTable.style('conditionSelect', () => `max-width:400px;`);
-    const conditions = conditionDropdown('condition-container', 'conditions', localize('focustree.focusconditions', 'Focus conditions: '), conditionSelectClass);
-    const inlayConditions = conditionDropdown('inlay-condition-container', 'inlay-conditions', localize('focustree.inlayconditions', 'Inlay conditions: '), conditionSelectClass);
+    const conditions = shrinkingDropdownHtml(styleTable, 'condition-container', 'conditions', localize('focustree.focusconditions', 'Focus conditions: '), { selectClass: conditionSelectClass });
+    const inlayConditions = shrinkingDropdownHtml(styleTable, 'inlay-condition-container', 'inlay-conditions', localize('focustree.inlayconditions', 'Inlay conditions: '), { selectClass: conditionSelectClass });
 
     // The warning buttons stay in place, disabled while no tree has a warning.
     const hasNoWarnings = focusTrees.every(ft => ft.warnings.length === 0);
