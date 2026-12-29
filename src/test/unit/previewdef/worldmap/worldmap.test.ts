@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { mock } from "node:test";
 import { WorldMap } from "../../../../previewdef/worldmap/worldmap";
 import { WorldMapData } from "../../../../previewdef/worldmap/definitions";
-import { Loader } from "../../../../util/loader/loader";
+import { Loader, type LoaderSession } from "../../../../util/loader/loader";
 import { handOver } from "../../host";
 
 function emptyMap(width: number): WorldMapData {
@@ -827,7 +827,7 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 
 	// The files on disk as one number, which a load reads as it starts. The next load then waits on
 	// `gate`, and throws when `fail` is set.
-	let disk: { width: number; loads: number; gate?: Deferred; fail: boolean };
+	let disk: { width: number; loads: number; gate?: Deferred; fail: boolean; force?: boolean; warning?: string };
 
 	// On the real base class, so a load asked for while another runs joins it.
 	class DiskLoader extends Loader<WorldMapData> {
@@ -837,10 +837,14 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 			return this.queued;
 		}
 
-		protected async loadImpl() {
+		protected async loadImpl(session: LoaderSession) {
 			this.queued = false;
 			disk.loads++;
+			disk.force = session.force;
 			const result = emptyMap(disk.width);
+			if (disk.warning) {
+				result.warnings = [{ text: disk.warning, source: [], relatedFiles: [] }];
+			}
 			const { gate, fail } = disk;
 			disk.gate = undefined;
 			await gate?.promise;
@@ -883,10 +887,26 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 	// Lets every send that is not waiting on a gate finish.
 	const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-	// A map whose page has asked for it once and been sent width 1.
-	async function openMap(retainContextWhenHidden = true) {
+	function createMap(retainContextWhenHidden = true) {
 		const posts: { command: string; data?: any }[] = [];
-		const panel = { ...webviewPanel(posts), options: { retainContextWhenHidden } };
+		let receive!: (message: unknown) => Promise<void>;
+		let viewStateChanged!: () => void;
+		const basePanel = webviewPanel(posts);
+		const panel = {
+			...basePanel,
+			options: { retainContextWhenHidden },
+			webview: {
+				...basePanel.webview,
+				onDidReceiveMessage(listener: typeof receive) {
+					receive = listener;
+					return { dispose() {} };
+				},
+			},
+			onDidChangeViewState(listener: typeof viewStateChanged) {
+				viewStateChanged = listener;
+				return { dispose() {} };
+			},
+		};
 		const wm = new WorldMap(panel as any);
 		// A release installs a fresh loader, as it does outside the tests.
 		let loader = new DiskLoader();
@@ -896,11 +916,22 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 				loader = new DiskLoader();
 			},
 		});
-		const pageAsks = () => (wm as any).onMessage({ command: "loaded", force: false }) as Promise<void>;
-		await pageAsks();
+		wm.initialize();
+		const pageAsks = (force = false) => receive({ command: "loaded", force });
+		const setVisible = (visible: boolean) => {
+			panel.visible = visible;
+			viewStateChanged();
+		};
 		// The width of every map sent to the page so far.
 		const sent = () => posts.filter((p) => p.command === "provincemapsummary").map((p) => p.data.width);
-		return { wm, posts, pageAsks, sent };
+		return { wm, panel, posts, pageAsks, setVisible, sent };
+	}
+
+	// A map whose page has asked for it once and been sent width 1.
+	async function openMap(retainContextWhenHidden = true) {
+		const map = createMap(retainContextWhenHidden);
+		await map.pageAsks();
+		return map;
 	}
 
 	function change(wm: WorldMap, file = stateFile): void {
@@ -927,6 +958,38 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 		await comeBack(wm);
 		return gate;
 	}
+
+	it("an edit before the first load discovers a dependency still reaches the page", async () => {
+		const { wm, pageAsks, setVisible, sent } = createMap();
+		const gate = deferred();
+		disk.gate = gate;
+		const first = pageAsks();
+		await settle();
+		setVisible(false);
+		await save(wm, 2);
+		setVisible(true);
+
+		gate.resolve();
+		await first;
+
+		assert.deepStrictEqual(sent(), [2]);
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("an unrelated edit before the first load does not cause a second load", async () => {
+		const { wm, pageAsks, sent } = createMap();
+		const gate = deferred();
+		disk.gate = gate;
+		const first = pageAsks();
+		await settle();
+		await save(wm, 1, "common/ideas/ideas.txt");
+
+		gate.resolve();
+		await first;
+
+		assert.deepStrictEqual(sent(), [1]);
+		assert.strictEqual(disk.loads, 1);
+	});
 
 	it("an edit made while hidden is sent once when the tab comes back", async () => {
 		const { wm, sent } = await openMap();
@@ -1065,7 +1128,7 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 	});
 
 	it("changes compared while the tab was being hidden are still sent, and not loaded again", async () => {
-		const { wm } = await openMap();
+		const { wm, posts } = await openMap();
 		const webview = wm.panel!.webview as any;
 		const post = webview.postMessage;
 		webview.postMessage = async (message: any) => {
@@ -1075,10 +1138,66 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 			return post(message);
 		};
 
+		disk.warning = "changed while comparing";
 		await save(wm, 1);
 		await comeBack(wm);
 
+		assert.deepStrictEqual(
+			JSON.parse(posts.find((message) => message.command === "warnings")!.data),
+			[{ text: disk.warning, source: [], relatedFiles: [] }],
+		);
 		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("an undelivered summary leaves the edit pending for the next return", async () => {
+		const { wm, panel, setVisible, sent } = await openMap();
+		const post = panel.webview.postMessage;
+		panel.webview.postMessage = async (message: any) => {
+			if (message.command === "provincemapsummary") {
+				panel.webview.postMessage = post;
+				setVisible(false);
+				return false;
+			}
+			return post(message);
+		};
+		setVisible(false);
+		await save(wm, 2);
+		setVisible(true);
+		await settle();
+		assert.deepStrictEqual(sent(), [1]);
+		assert.strictEqual(disk.loads, 2);
+
+		setVisible(true);
+		await settle();
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(disk.loads, 3);
+	});
+
+	it("an undelivered difference leaves the edit pending for the next return", async () => {
+		const { wm, panel, posts, setVisible, sent } = await openMap();
+		const post = panel.webview.postMessage;
+		panel.webview.postMessage = async (message: any) => {
+			if (message.data === "Comparing changes...") {
+				setVisible(false);
+			}
+			if (message.command === "warnings") {
+				return false;
+			}
+			return post(message);
+		};
+		disk.warning = "undelivered";
+		await save(wm, 1);
+		assert.deepStrictEqual(sent(), [1]);
+
+		setVisible(true);
+		await settle();
+
+		assert.deepStrictEqual(sent(), [1, 1]);
+		assert.deepStrictEqual(posts.at(-1)!.data.warnings, [
+			{ text: disk.warning, source: [], relatedFiles: [] },
+		]);
+		assert.strictEqual(disk.loads, 3);
 	});
 
 	it("a failed reload is retried on the next return, not on a change of focus", async () => {
@@ -1117,6 +1236,27 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 		assert.deepStrictEqual(sent(), [1, 2]);
 		assert.strictEqual(disk.loads, 2);
 	});
+
+	for (const force of [false, true]) {
+		it(`a restored page gets the latest map when it joins an older load with force=${force}`, async () => {
+			const { wm, pageAsks, setVisible, sent } = await openMap(false);
+			const gate = deferred();
+			disk.gate = gate;
+			await save(wm, 2);
+			setVisible(false);
+			await save(wm, 3);
+			setVisible(true);
+			const restored = pageAsks(force);
+			await settle();
+
+			gate.resolve();
+			await restored;
+
+			assert.deepStrictEqual(sent(), [1, 3]);
+			assert.strictEqual(disk.loads, 3);
+			assert.strictEqual(disk.force, force);
+		});
+	}
 
 	it("disposing the panel drops a missed edit and a pending one", async () => {
 		const { wm, sent } = await openMap();
