@@ -396,6 +396,12 @@ function renderFocusTreeShell(focusTrees: FocusTree[], styleTable: StyleTable, t
         font-size: 11px;
         color: var(--vscode-descriptionForeground);
     `);
+    styleTable.raw('#trace-status', `
+        max-width: min(16vw, 140px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    `);
 
     // Set by the webview while the continuous focus box can be dragged.
     styleTable.raw(`#continuousFocuses.continuous-editable`, `
@@ -540,9 +546,9 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
 
     const traceStatus = traceStatusHtml(styleTable, localize);
 
-    return toolbarWrapper(styleTable, () => `${getFlags().useConditionInFocus ? conditions + inlayConditions : allowbranch}
+    return toolbarWrapper(styleTable, () => `${searchbox}
+            ${getFlags().useConditionInFocus ? conditions + inlayConditions : allowbranch}
             ${focuses}
-            ${searchbox}
             ${nameBars}
             ${focusOverlays}
             ${inlayWindowsToggle}
@@ -847,11 +853,13 @@ async function renderShortcut(
             justify-content: center;
             text-align: center;
             overflow: hidden;
-            overflow-wrap: anywhere;
-            color: white;
-            text-shadow: 0 0 3px black, 0px 0px 5px black;
+            color: var(--vscode-editor-foreground);
             pointer-events: none;
-        `)}">${htmlEscape(label)}</div>`;
+        `)}"><span class="${styleTable.style('shortcut-label', () => `
+            min-width: 0;
+            width: 100%;
+            overflow-wrap: break-word;
+        `)}">${htmlEscape(label)}</span></div>`;
 
     let width: number;
     let height: number;
@@ -1011,27 +1019,30 @@ async function renderFocus(
     </div>`;
 }
 
-// The name's styles. On a shown bar it is boxed to the game's name box, centred, and cut after the
-// two lines the bar holds; without one it is free text under the icon.
+// Keep labels within their grid slot. The navigator's tooltip still shows the full id and name.
 function registerFocusTextStyles(styleTable: StyleTable, item: FocusItemLayout): string {
     const textClass = styleTable.style('focus-span', () => `
-        position: relative;
+        position: absolute;
         z-index: 3;
-        margin: 10px -400px;
-        margin-top: ${item.textTop}px;${item.textOffsetX === 0 ? '' : `
-        left: ${item.textOffsetX}px;`}
+        top: ${item.textTop}px;
+        left: ${withOffset('50%', item.textOffsetX)};
+        transform: translateX(-50%);
+        width: calc(100% - 8px);
         text-align: center;
-        display: inline-block;
     `);
+    const offBar = `:is(.focus-titlebar-layer[data-has-titlebar="false"] ~ .${textClass}, .no-name-bars .${textClass})`;
+    styleTable.raw(`${offBar} .focus-label > span`, `
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    `);
+    styleTable.raw(`${offBar} .focus-label > br`, 'display: none;');
     const onBar = `.focus-titlebar-layer[data-has-titlebar="true"] ~ .${textClass}:where(:not(.no-name-bars *))`;
     // textTop + 13 is the middle of the game's name box, and two 16px lines are centred on it.
     styleTable.raw(onBar, `
-        position: absolute;
         top: ${item.textTop - 3}px;
-        left: ${withOffset('50%', item.textOffsetX)};
-        transform: translateX(-50%);
-        margin: 0;
-        width: ${item.nameWidth}px;
+        width: min(${item.nameWidth}px, calc(100% - 8px));
         height: 32px;
         display: flex;
         align-items: center;

@@ -224,14 +224,19 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
     }
 
     styleTable.style('trait-icon-' + normalizeForStyle('-empty'), () => 'background: grey;');
-    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span')}`, `display:inline-block;`);
-    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span-display')}`, `margin-top: -12px;`);
+    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-id')}`, 'visibility: visible;');
 
     const traitBg = await getSpriteByGfxName(traitBackgroundGfx(trait), gfxFiles);
 
     // The token may be a quoted string and the localised name is copied verbatim out of the .yml, so
     // both are mod text and are escaped for the context they land in: the title attribute and the body.
     const traitName = await localiseOptionalText(trait.name);
+    const labelClass = styleTable.style('trait-label', () => `
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    `);
 
     return `<div
     class="
@@ -252,6 +257,7 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
             navigator
             ${styleTable.name('trait-icon-' + normalizeForStyle(traitIcon ?? '-empty'))}
             ${styleTable.style('trait-common', () => `
+                position: relative;
                 background-position-x: center;
                 background-position-y: calc(50% - 8px);
                 background-repeat: no-repeat;
@@ -287,29 +293,17 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
                 </span>
                 `))).join('')}
             </div>
-            <span
-            class="${styleTable.style('trait-span', () => `
-                margin: 10px -400px;
-                margin-top: 95px;
-                text-align: center;
-                display: none;
-                position: relative;
+            <div class="${styleTable.style('trait-labels', () => `
+                position: absolute;
+                top: 84px;
+                left: 4px;
+                right: 4px;
+                line-height: 16px;
                 z-index: 5;
             `)}">
-            ${htmlEscape(trait.id)}
-            </span>
-            <br/>
-            <span
-            class="${styleTable.style('trait-span-display', () => `
-                margin: 10px -400px;
-                margin-top: 84px;
-                text-align: center;
-                display: inline-block;
-                position: relative;
-                z-index: 5;
-            `)}">
-            ${htmlEscape(traitName)}
-            </span>
+                <span class="${labelClass} ${styleTable.style('trait-id', () => 'visibility: hidden;')}">${htmlEscape(trait.id)}</span>
+                <span class="${labelClass}">${htmlEscape(traitName)}</span>
+            </div>
         </div>
     </div>`;
 }

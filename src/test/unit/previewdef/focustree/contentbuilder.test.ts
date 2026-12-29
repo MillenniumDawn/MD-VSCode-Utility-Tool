@@ -199,12 +199,14 @@ describe("previewdef/focustree contentbuilder", () => {
 			}
 		});
 
-		it("lets a raw localisation key wrap inside the name box", async () => {
+		it("wraps at word boundaries where possible and uses the editor theme", async () => {
 			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
 			assert.ok(payload);
 
-			assert.ok(declarations(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!, "shortcut-name-common")
-				.includes("overflow-wrap: anywhere"));
+			const css = payload.styleTable.toRawCss();
+			const item = payload.renderedShortcuts[0]![0]!;
+			assert.match(declarations(css, item, "shortcut-label"), /overflow-wrap: break-word/);
+			assert.match(declarations(css, item, "shortcut-name-common"), /color: var\(--vscode-editor-foreground\)/);
 		});
 
 		it("clears the placeholder colour when the icon pass lays the picture over it", async () => {
@@ -300,7 +302,7 @@ describe("previewdef/focustree contentbuilder", () => {
 		];
 
 		for (const [mode, layout, width] of layouts) {
-			it(`boxes the name to the bar in the ${mode} layout only while the bar is shown`, async () => {
+			it(`keeps both the plain and styled names within their ${mode} grid slot`, async () => {
 				const stub = {
 					file,
 					load: async () => ({ result: { focusTrees: [tree({ focuses: plain })], gfxFiles: [], overlayGfxFiles: [], defaultTitlebarSprite: "GFX_default", layout } }),
@@ -312,12 +314,11 @@ describe("previewdef/focustree contentbuilder", () => {
 				const boxing = rules.filter(rule => /st-focus-span|focus-label|focus-id/.test(rule.selector));
 				const shown = boxing.filter(rule => rule.selector.includes(":not(.no-name-bars *)"));
 
-				assert.ok(shown.some(rule => rule.body.includes(`width: ${width}px;`)), JSON.stringify(shown));
+				assert.ok(shown.some(rule => rule.body.includes(`width: min(${width}px, calc(100% - 8px));`)), JSON.stringify(shown));
 				assert.ok(shown.every(rule => rule.selector.includes('[data-has-titlebar="true"]')), JSON.stringify(shown));
-				// Whatever else styles the text is what a tree without bars had before.
-				const always = boxing.filter(rule => !shown.includes(rule));
-				assert.deepStrictEqual(always.map(rule => rule.selector), [".st-focus-span"]);
-				assert.ok(!/(^|\s)(width|overflow|position: absolute)/.test(always[0]!.body), always[0]!.body);
+				assert.match(boxing.find(rule => rule.selector === ".st-focus-span")!.body, /width: calc\(100% - 8px\)/);
+				assert.ok(boxing.some(rule => rule.selector.includes('[data-has-titlebar="false"]') &&
+					rule.body.includes("text-overflow: ellipsis")));
 			});
 		}
 
