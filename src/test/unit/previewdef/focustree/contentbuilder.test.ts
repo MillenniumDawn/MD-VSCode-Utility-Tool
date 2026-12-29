@@ -322,6 +322,14 @@ describe("previewdef/focustree contentbuilder", () => {
 			});
 		}
 
+		it("keeps the bar's own width for a name whose neighbor is closer than that", async () => {
+			const payload = await buildFocusTreePayload(loader("GFX_default", plain), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(payload.renderedFocus["focus_a"]!.includes('<span class="grid-name st-focus-span">'));
+			assert.match(payload.styleTable.toRawCss(), /:not\(\.no-name-bars \*\)\) \{[^}]*max-width: none;/);
+		});
+
 		it("names the focus in the tooltip, since the bar may cut the text short", async () => {
 			configure({ localisationIndex: true });
 			mock.method(localisationIndex, "getLocalisedTextQuick", async () => "A long name");

@@ -65,7 +65,7 @@ const integrationPayload: EventGraphPayload = {
         { from: 'arab_spring.0:0', to: 'arab_spring.0.a:1', structural: true, source: 'option',
           scope: '', days: 0, hours: 0, randomDays: 0, randomHours: 0, condition: true },
         { from: 'arab_spring.0.a:1', to: 'arab_spring.1:2', structural: false, source: 'option',
-          scope: '{event_target}', days: 0, hours: 0, randomDays: 0, randomHours: 0, condition: true },
+          scope: '', days: 0, hours: 0, randomDays: 0, randomHours: 0, condition: true },
         { from: 'arab_spring.0.a:1', to: 'arab_spring.3:3', structural: false, source: 'option',
           scope: 'OVERLORD', days: 1, hours: 0, randomDays: 0, randomHours: 0,
           condition: { scopeName: '', nodeContent: 'is_subject = yes' } },
@@ -692,7 +692,7 @@ describe('webview/eventtree chipTextFor', () => {
     });
 
     it('leaves the scope off a call that stays in the event target', () => {
-        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { scope: '{event_target}', hours: 5 }), false), '5 hour(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { scope: '', hours: 5 }), false), '5 hour(s)');
     });
 
     it('names the block an event fires a call from', () => {
@@ -1833,6 +1833,31 @@ describe('webview/eventtree rendering', () => {
             assert.ok(panel.textContent!.includes('swap_ideas = { }'), panel.textContent!);
 
             wrapper.dispatchEvent(new (window as any).MouseEvent('mouseleave'));
+        });
+    });
+
+    describe('a card for an event fired in no written scope', () => {
+        const unresolved = (id: string, scope: string): EventGraphNode =>
+            ({ id, kind: 'unresolved', eventId: id, scope });
+
+        afterEach(() => {
+            push(integrationPayload);
+        });
+
+        it('draws no badge for the empty scope, and keeps a written one', () => {
+            push(payload(
+                [eventNode('a:0', { scope: '' }), unresolved('b:1', ''), unresolved('c:2', 'GER')],
+                [edge('a:0', 'b:1'), edge('a:0', 'c:2')],
+                ['a:0'],
+            ));
+
+            const badges = Array.from(content().querySelectorAll('.ev-meta'),
+                meta => Array.from(meta.children, b => b.textContent));
+            assert.deepStrictEqual(badges, [
+                ['Is triggered only'],
+                ['Unresolved event'],
+                ['Unresolved event', 'GER'],
+            ]);
         });
     });
 

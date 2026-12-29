@@ -471,12 +471,12 @@ async function localiseModifierName(key: string): Promise<string> {
 
 	const upper = `MODIFIER_${key.toUpperCase()}`;
 	const fromUpper = await getLocalisedTextQuick(upper);
-	if (fromUpper !== undefined && fromUpper !== upper) {
+	if (fromUpper && fromUpper !== upper) {
 		return fromUpper;
 	}
 
 	const fromKey = await getLocalisedTextQuick(key);
-	if (fromKey !== undefined && fromKey !== key) {
+	if (fromKey && fromKey !== key) {
 		return fromKey;
 	}
 

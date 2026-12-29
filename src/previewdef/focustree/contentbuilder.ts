@@ -980,12 +980,12 @@ async function renderFocus(
         <div class="focus-checkbox ${styleTable.style('focus-checkbox', () => `position: absolute; top: 1px; z-index: 3;`)}">
             <input id="checkbox-${normalizeForStyle(focus.id)}" type="checkbox"/>
         </div>
-        <span class="${textClass}"><span class="focus-label">${textContent}</span></span>
+        <span class="grid-name ${textClass}"><span class="focus-label">${textContent}</span></span>
     </div>`;
 }
 
 // The name's styles. On a shown bar it is boxed to the game's name box, centred, and cut after the
-// two lines the bar holds; without one it is free text under the icon.
+// two lines the bar holds; without one it is text under the icon, wrapped by .grid-name in common.css.
 function registerFocusTextStyles(styleTable: StyleTable, item: FocusItemLayout): string {
     const textClass = styleTable.style('focus-span', () => `
         position: relative;
@@ -1005,6 +1005,7 @@ function registerFocusTextStyles(styleTable: StyleTable, item: FocusItemLayout):
         transform: translateX(-50%);
         margin: 0;
         width: ${item.nameWidth}px;
+        max-width: none;
         height: 32px;
         display: flex;
         align-items: center;
@@ -1020,6 +1021,10 @@ function registerFocusTextStyles(styleTable: StyleTable, item: FocusItemLayout):
         overflow: hidden;
         overflow-wrap: anywhere;
         min-width: 0;
+    `);
+    // The bar clamps the label as a whole, so the id and the name go back to running text.
+    styleTable.raw(`${onBar} .focus-name, ${onBar} .focus-id`, `
+        display: inline;
     `);
     // The game shows the name alone; the id stays in the tooltip.
     styleTable.raw(`${onBar} .focus-id:has(~ .focus-name), ${onBar} .focus-id ~ br`, `

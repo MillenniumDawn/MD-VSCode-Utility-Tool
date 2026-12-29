@@ -4,9 +4,11 @@ import { CharactersLoader } from "../../../previewdef/character/loader";
 import { DecisionsLoader } from "../../../previewdef/decision/loader";
 import { IdeasLoader } from "../../../previewdef/idea/loader";
 import * as fileloader from "../../../util/fileloader";
+import * as localisationIndex from "../../../util/localisationIndex";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import { LoaderSession } from "../../../util/loader/loader";
 import { Logger } from "../../../util/logger";
+import { formatModifiers } from "../../../util/modifiers";
 import { parse } from "../hoi";
 import { fresh, handOver } from "../host";
 
@@ -201,5 +203,25 @@ describe("util/modifiers definition memo", () => {
 		const loaded = await loadModifierDefinitions();
 		assert.strictEqual(loaded.definitions.growth?.postfix, "days");
 		assert.deepStrictEqual(loaded.files, [base, formatFile, created, `${formats}/*`]);
+	});
+});
+
+describe("util/modifiers names", () => {
+	function useSettings(settings: Record<string, unknown>): void {
+		handOver({ workspace: { getConfiguration: () => settings as never } });
+		refreshFeatureFlags();
+	}
+
+	beforeEach(() => useSettings({ localisationIndex: true }));
+
+	afterEach(() => {
+		mock.restoreAll();
+		useSettings({});
+	});
+
+	it("names a modifier from its key when its localisation is only icons", async () => {
+		mock.method(localisationIndex, "getLocalisedTextQuick", async () => "");
+		const [line] = await formatModifiers([{ key: "stability_factor", value: 0.1 }], {});
+		assert.strictEqual(line?.name, "Stability Factor");
 	});
 });

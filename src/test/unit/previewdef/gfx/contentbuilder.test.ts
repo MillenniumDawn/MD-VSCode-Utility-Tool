@@ -6,6 +6,7 @@ import { getSpriteTypes } from "../../../../hoiformat/spritetype";
 import { renderGfxFile } from "../../../../previewdef/gfx/contentbuilder";
 import * as decoder from "../../../../util/image/imagedecoder";
 import { handOver } from "../../host";
+import { assertPageGetsTable } from "../../i18ntable";
 
 describe("previewdef/gfx renderGfxFile", () => {
 	const uri = { fsPath: "/ws/interface/large.gfx", toString: () => "file:///ws/interface/large.gfx" } as vscode.Uri;
@@ -15,6 +16,12 @@ describe("previewdef/gfx renderGfxFile", () => {
 		mock.restoreAll();
 		await decoder._terminateImageWorkerForTest();
 		decoder._resetImageWorkerPathForTest();
+	});
+
+	it("hands the page the translation table ahead of its scripts", async () => {
+		const content = "spriteTypes = { spriteType = { name = GFX_one texturefile = one.dds } }";
+
+		await assertPageGetsTable("gfx.js", webview => renderGfxFile(content, uri, webview));
 	});
 
 	it("reads a large file on the worker and lists every sprite", async () => {
