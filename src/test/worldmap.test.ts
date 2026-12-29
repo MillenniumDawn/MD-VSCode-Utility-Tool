@@ -38,6 +38,7 @@ function emptyMap(over: Partial<WorldMapData> = {}): WorldMapData {
 
 function panel(posts: unknown[]): unknown {
 	return {
+		visible: true,
 		webview: {
 			postMessage: async (message: unknown) => {
 				posts.push(message);

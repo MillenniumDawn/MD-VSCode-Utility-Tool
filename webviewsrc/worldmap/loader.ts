@@ -176,8 +176,10 @@ export class Loader extends Subscriber {
 				countriesCount: number;
 		  })
 		| undefined;
-	private loadingQueue: WorldMapMessage[] = [];
+	private loadingQueue: RequestMapItemMessage[] = [];
 	private loadingQueueStartLength = 0;
+	private latestTransferId = 0;
+	private loadingTransferId: number | undefined;
 
 	constructor() {
 		super();
@@ -191,6 +193,7 @@ export class Loader extends Subscriber {
 
 	public refresh() {
 		this.cancelPendingEmit();
+		this.loadingTransferId = undefined;
 		this.worldMap = new FEWorldMapClass();
 		this.writableWorldMap$.next(this.worldMap);
 		vscode.postMessage({ command: "loaded", force: true } as WorldMapMessage);
@@ -203,6 +206,13 @@ export class Loader extends Subscriber {
 				const message = event.data as WorldMapMessage;
 				switch (message.command) {
 					case "provincemapsummary":
+						if (message.transferId !== undefined) {
+							if (message.transferId <= this.latestTransferId) {
+								break;
+							}
+							this.latestTransferId = message.transferId;
+						}
+						this.loadingTransferId = message.transferId;
 						this.loadingProvinceMap = { ...message.data };
 						this.loadingProvinceMap.provinces = new Array(
 							this.loadingProvinceMap.provincesCount,
@@ -225,7 +235,9 @@ export class Loader extends Subscriber {
 					case "supplyareas":
 					case "railways":
 					case "supplynodes":
-						this.receiveRequestedData(message);
+						if (message.transferId === undefined || message.transferId === this.loadingTransferId) {
+							this.receiveRequestedData(message);
+						}
 						break;
 					case "warnings":
 					case "continents":
@@ -360,9 +372,17 @@ export class Loader extends Subscriber {
 			// never a partial one, and the finished map does not wait out the throttle.
 			this.emitWorldMap();
 			this.loading$.next(false);
+			if (this.loadingTransferId !== undefined) {
+				vscode.postMessage({ command: "maploaded", transferId: this.loadingTransferId } satisfies WorldMapMessage);
+				this.loadingTransferId = undefined;
+			}
 		} else {
 			// Keep the request pump immediate; only the map emit is throttled.
-			vscode.postMessage(this.loadingQueue.shift());
+			const request = this.loadingQueue.shift()!;
+			vscode.postMessage(this.loadingTransferId === undefined ? request : {
+				...request,
+				transferId: this.loadingTransferId,
+			});
 			this.scheduleWorldMapEmit();
 		}
 
