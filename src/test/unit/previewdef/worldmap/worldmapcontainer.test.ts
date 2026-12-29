@@ -187,3 +187,68 @@ describe("previewdef/worldmap/WorldMapContainer configuration listener", () => {
 		assert.strictEqual(disposed, 1, "the container's registration disposed the listener");
 	});
 });
+
+// Issue #1064: a close counts as a change to the map, which a hidden one remembers and reloads for.
+describe("previewdef/worldmap/WorldMapContainer closed documents", () => {
+	const stateFile = "file:///mod/history/states/1-State.txt";
+	const document = { uri: { toString: () => stateFile } };
+	let forwarded: string[];
+	let stats: number;
+	let onDisk: boolean;
+	let container: any;
+
+	beforeEach(() => {
+		forwarded = [];
+		stats = 0;
+		onDisk = true;
+		handOver({
+			FileType: { File: 1 },
+			workspace: {
+				fs: {
+					stat: async () => {
+						stats++;
+						if (!onDisk) {
+							throw new Error("no such file");
+						}
+						return { type: 1 };
+					},
+				},
+			},
+		} as any);
+		container = new WorldMapContainer();
+		container.worldMap = {
+			onDocumentChange: (uri: { toString(): string }) => forwarded.push(uri.toString()),
+		};
+	});
+
+	it("closing a file that was only read changes nothing", async () => {
+		await container.onCloseTextDocument(document);
+
+		assert.deepStrictEqual(forwarded, []);
+	});
+
+	it("does not check the filesystem on close when no map is open", async () => {
+		container.worldMap = undefined;
+		await container.onCloseTextDocument(document);
+		assert.strictEqual(stats, 0);
+	});
+
+	it("closing a changed file forwards the close, once", async () => {
+		container.onChangeTextDocument({ document });
+		forwarded.length = 0;
+
+		await container.onCloseTextDocument(document);
+		assert.deepStrictEqual(forwarded, [stateFile], "its edits may have been discarded");
+
+		await container.onCloseTextDocument(document);
+		assert.deepStrictEqual(forwarded, [stateFile], "reopened and only read");
+	});
+
+	it("closing a file that is gone from disk forwards the close", async () => {
+		onDisk = false;
+
+		await container.onCloseTextDocument(document);
+
+		assert.deepStrictEqual(forwarded, [stateFile]);
+	});
+});

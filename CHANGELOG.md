@@ -20,6 +20,7 @@ v1.1.57
 - [ Previews ] Technology zoom tooltips now translate in Russian, Korean and Chinese. Technology, GUI and GFX previews load their translation tables without console errors. Issue #1060.
 - [ GUI Previewer ] Renaming or removing the window picked in the dropdown no longer leaves the preview blank. It now shows the first window instead. Issue #1059.
 - The status bar now names the `.mod` file picked from your workspace when the window loads or the mod file setting is cleared, instead of saying `(No mod descriptor)` until you open a preview. Late results from checking a descriptor no longer replace newer status messages. Issue #1061.
+- [ World Map ] An edit made while the map tab is hidden now shows when you come back to it, instead of the map keeping the old data until you press Refresh. Closing a map file you only read also no longer reloads the map. Issue #1064.
 
 v1.1.56
 
