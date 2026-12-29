@@ -8,6 +8,7 @@ v1.1.57
 - [ Previews ] Icons and portraits are converted for display in about half the time.
 
   Bugfixes:
+- [ Previews ] Localised text no longer shows colour codes, icon names, `\n` or `\"` as they are written in the file, and `$KEY$` shows that key's text. An icon beside a bare number is named in words, such as `command power 10`. Issue #1057.
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 - [ Events Previewer ] Conditions, effects and arrows no longer show an internal `{event_target}` name, and events no longer get an `EVENT_TARGET` badge when the file names no scope. Issue #1058.

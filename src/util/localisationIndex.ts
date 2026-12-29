@@ -13,6 +13,7 @@ import {
 	ymlSuffixByIso,
 	ymlSuffixes,
 } from "./locales";
+import { toPlainLocalisation } from "./localisationText";
 
 type LocalisationData = Record<string, Record<string, string>>;
 
@@ -144,11 +145,11 @@ export async function getLocalisedText(
 
 	await localisationIndex.ensureBuilt().catch(() => undefined);
 
-	return (
-		lookupLocalisation(ymlSuffixFor(language), localisationKey) ??
-		lookupLocalisation(defaultYmlSuffix, localisationKey) ??
-		localisationKey
-	);
+	const langKey = ymlSuffixFor(language);
+	const lookup = (key: string) => lookupLocalisation(langKey, key) ?? lookupLocalisation(defaultYmlSuffix, key);
+	const value = lookup(localisationKey);
+	// A miss echoes the key exactly as it came: callers compare the two to tell.
+	return value === undefined ? localisationKey : toPlainLocalisation(localisationKey, value, lookup);
 }
 
 /** The game's order: the working mod, then the mods it extends, then vanilla. */
