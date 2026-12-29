@@ -1370,18 +1370,20 @@ async function getDescriptorList(
 async function getOwnDescriptorLists(): Promise<DescriptorLists | undefined> {
 	const check = beginModFileStatusCheck();
 	const modFile = await getSelectedModFileUri();
+	if (!modFile || !(await isFile(modFile))) {
+		updateSelectedModFileStatus(modFile, "missing", check);
+		return undefined;
+	}
 
 	try {
-		if (modFile && (await isFile(modFile))) {
-			const result = await descriptorListsCache.get(modFile.toString());
-			updateSelectedModFileStatus(modFile, false, check);
-			return result;
-		}
+		const result = await descriptorListsCache.get(modFile.toString());
+		updateSelectedModFileStatus(modFile, undefined, check);
+		return result;
 	} catch (e) {
 		error(e);
 	}
 
-	updateSelectedModFileStatus(modFile, true, check);
+	updateSelectedModFileStatus(modFile, "unreadable", check);
 	return undefined;
 }
 

@@ -230,13 +230,9 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 			return held;
 		}
 
-		it("keeps a descriptor read error when the startup stat finishes late", async () => {
-			const held = holdNextStat();
+		async function previewUnreadableDescriptor(): Promise<void> {
 			const readError = new Error("EACCES");
 			readDescriptor = async () => { throw readError; };
-			register();
-			await settle();
-
 			const logError = mock.method(console, "error", () => undefined);
 			try {
 				assert.deepStrictEqual(await getDescriptorFocusIconGfx(), []);
@@ -244,6 +240,14 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 			} finally {
 				logError.mock.restore();
 			}
+		}
+
+		it("keeps a descriptor read error when the startup stat finishes late", async () => {
+			const held = holdNextStat();
+			register();
+			await settle();
+
+			await previewUnreadableDescriptor();
 			assert.match(item.text, /Millennium_Dawn \(cannot read\)$/);
 
 			held.resolve({ type: 1 });
@@ -307,6 +311,19 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 			await settle();
 
 			assertShows(elsewhere);
+			assert.deepStrictEqual(popups, []);
+		});
+
+		it("drops a missing setting warning when a newer preview found an unreadable descriptor", async () => {
+			modFile = elsewhere;
+			const held = holdNextStat();
+			register();
+
+			await previewUnreadableDescriptor();
+			held.resolve({ type: 0 });
+			await settle();
+
+			assert.match(item.text, /other \(cannot read\)$/);
 			assert.deepStrictEqual(popups, []);
 		});
 	});

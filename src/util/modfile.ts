@@ -31,11 +31,13 @@ export const workspaceModFilesCache = new PromiseCache({
 	life: 10 * 1000,
 });
 
+type ModFileError = "missing" | "unreadable";
+
 // What the item last showed, so a redraw for a reason unrelated to the mod file -- the parent list
 // changed -- keeps the error marker rather than resetting it to "fine" until the next real check.
-let lastStatus: { modFile: vscode.Uri | undefined; error: boolean } = {
+let lastStatus: { modFile: vscode.Uri | undefined; error: ModFileError | undefined } = {
 	modFile: undefined,
-	error: false,
+	error: undefined,
 };
 
 let statusCheckSequence = 0;
@@ -78,7 +80,7 @@ export function registerModFile(): vscode.Disposable {
 
 export function updateSelectedModFileStatus(
 	modFile: vscode.Uri | undefined,
-	error: boolean = false,
+	error?: ModFileError,
 	check = beginModFileStatusCheck(),
 ): void {
 	if (check < latestSelectionCheck || check < latestAppliedCheck) {
@@ -171,7 +173,7 @@ async function checkAndUpdateModFileStatus(
 	let selected = modFile;
 	if (selected === undefined) {
 		// Drawn before the folders are searched, so the item is there even if that fails.
-		updateSelectedModFileStatus(undefined, false, check);
+		updateSelectedModFileStatus(undefined, undefined, check);
 		try {
 			selected = await getSelectedModFileUri();
 		} catch (e) {
@@ -187,10 +189,10 @@ async function checkAndUpdateModFileStatus(
 		return;
 	}
 
-	updateSelectedModFileStatus(selected, missing, check);
-	// The selection check owns this popup while the status still shows an error for that file.
+	updateSelectedModFileStatus(selected, missing ? "missing" : undefined, check);
+	// A later preview can find the file even if it cannot read or parse it.
 	if (
-		missing && modFile !== undefined && lastStatus.error &&
+		missing && modFile !== undefined && lastStatus.error === "missing" &&
 		lastStatus.modFile?.toString() === modFile.toString()
 	) {
 		void host().window.showErrorMessage(
