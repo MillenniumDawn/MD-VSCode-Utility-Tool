@@ -26,7 +26,7 @@ import { loadFocusLinkImages } from "../../util/hoi4gui/focuslinkimages";
 import { FocusItemLayout, FocusShortcutGui, FocusTreeLayout, focusTreeGridBoxFor, standardFocusTreeLayout } from "./layout";
 import { actionGroupHtml, iconButtonHtml, iconClassOf } from "../toolbaricons";
 import { describeParseFailure, Logger } from "../../util/logger";
-import { TOOLBAR_HEIGHT, toolbarWrapper, traceStatusHtml, warningPanelHtml, searchHtml } from "../toolbarparts";
+import { TOOLBAR_HEIGHT, shrinkingDropdownHtml, toolbarWrapper, traceStatusHtml, warningPanelHtml, searchHtml } from "../toolbarparts";
 import { spriteIconStyle } from "../iconstyle";
 
 const defaultFocusIcon = 'gfx/interface/goals/goal_unknown.dds';
@@ -457,7 +457,7 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
         styleTable.style('searchboxLabel', () => `margin-right:5px`),
         "focus",
         localize('focustree.search', 'Search: '),
-        styleTable.style('searchbox', () => `margin-right:10px`),
+        styleTable.style('searchbox', () => `margin-right:10px; flex-shrink:1; min-width:6em;`),
     );
 
     const nameBars = !flags.hasTitlebar ? '' : `
@@ -495,39 +495,12 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
             </div>
         </div>`;
 
-    const allowbranch = `
-        <div id="allowbranch-container">
-            <label for="allowbranch" class="${styleTable.style('allowbranchLabel', () => `margin-right:5px`)}">${localize('focustree.allowbranch', 'Allow branch: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="allowbranch" class="select multiple-select" tabindex="0" role="combobox">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    const allowbranch = shrinkingDropdownHtml(styleTable, 'allowbranch-container', 'allowbranch', localize('focustree.allowbranch', 'Allow branch: '));
 
-    // A closed dropdown is as wide as its longest option, and a condition can be a whole block of
-    // triggers, so the box is capped and the label kept on the same line as it.
-    const conditionContainerClass = styleTable.style('conditionContainer', () => `white-space:nowrap`);
-    const conditionSelectClass = styleTable.style('conditionSelect', () => `max-width:400px; overflow:hidden;`);
-    const conditions = `
-        <div id="condition-container" class="${conditionContainerClass}">
-            <label for="conditions" class="${styleTable.style('conditionsLabel', () => `margin-right:5px`)}">${localize('focustree.focusconditions', 'Focus conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="conditions" class="select multiple-select ${conditionSelectClass}" tabindex="0" role="combobox">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
-
-    const inlayConditions = `
-        <div id="inlay-condition-container" class="${conditionContainerClass}">
-            <label for="inlay-conditions" class="${styleTable.style('inlayConditionsLabel', () => `margin-right:5px`)}">${localize('focustree.inlayconditions', 'Inlay conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="inlay-conditions" class="select multiple-select ${conditionSelectClass}" tabindex="0" role="combobox">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    // A condition can be a whole block of triggers, so these two boxes are also capped.
+    const conditionSelectClass = styleTable.style('conditionSelect', () => `max-width:400px;`);
+    const conditions = shrinkingDropdownHtml(styleTable, 'condition-container', 'conditions', localize('focustree.focusconditions', 'Focus conditions: '), { selectClass: conditionSelectClass });
+    const inlayConditions = shrinkingDropdownHtml(styleTable, 'inlay-condition-container', 'inlay-conditions', localize('focustree.inlayconditions', 'Inlay conditions: '), { selectClass: conditionSelectClass });
 
     // The warning buttons stay in place, disabled while no tree has a warning.
     const hasNoWarnings = focusTrees.every(ft => ft.warnings.length === 0);
