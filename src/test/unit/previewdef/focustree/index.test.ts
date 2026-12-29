@@ -1,11 +1,13 @@
 import * as assert from "assert";
 import { mock } from "node:test";
 import type * as vscode from "vscode";
+import { JSDOM } from "jsdom";
 import { focusTreePreviewDef } from "../../../../previewdef/focustree";
 import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import * as fingerprint from "../../../../previewdef/focustree/fingerprint";
 import { standardFocusTreeLayout } from "../../../../previewdef/focustree/layout";
 import { type FocusTree, focusTreesToDisplay } from "../../../../previewdef/focustree/schema";
+import { parseHoi4File } from "../../../../hoiformat/hoiparser";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
 import { handOver } from "../../host";
@@ -114,5 +116,63 @@ describe("previewdef/focustree preview fingerprints", () => {
 		assert.ok(rendered);
 		assert.strictEqual(structural.mock.callCount(), 1);
 		assert.strictEqual(icon.mock.callCount(), 1);
+	});
+
+	it("shows the parser diagnostic on first open and keeps the last tree with a warning during edits", async () => {
+		const { preview, panel } = makePreview();
+		const updates: unknown[] = [];
+		mock.method(panel.webview, "postMessage", async (message: unknown) => {
+			updates.push(message);
+			return true;
+		});
+		mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({}));
+		mock.method(imagecache, "getSpriteByGfxName", async () => ({ width: 8, height: 8, frame: () => undefined }));
+		const source = "focus_tree = { id = own focus = { id = own_focus x = 0 y = 0 } }";
+		const commentsOnly = "# No focus trees";
+		let text = source + "\n}";
+		let loaderFails = false;
+		const options = { partial: false, dependencyChanged: false };
+		const render = () => preview.renderContent({ getText: () => text }, fakeUri, panel.webview, options);
+		preview.focusTreeLoader = {
+			file,
+			setProgressListener: () => undefined,
+			load: async () => {
+				if (loaderFails) {
+					throw new Error("Focus data unavailable");
+				}
+				parseHoi4File(text, "In file " + file + ":\n");
+				return { result: { focusTrees: text === commentsOnly ? [] : [tree("own", false)], gfxFiles: [], overlayGfxFiles: [] } };
+			},
+		};
+
+		const errorPage = JSDOM.fragment(await render());
+		const diagnostic = errorPage.querySelector("pre")?.textContent?.replace(/\u00a0/g, " ") ?? "";
+		assert.match(diagnostic, /In file common\/national_focus\/test\.txt:.*File content can't be completely parsed at \(2, 2\)/s);
+		text = source;
+		const lastGood = await render();
+		assert.ok(lastGood.update);
+		await preview.onRenderApplied(lastGood, false, false);
+		options.partial = true;
+		text += "\n}";
+		assert.strictEqual(await render(), null);
+		assert.match((updates.at(-1) as { message: string }).message, /Showing the last available focus tree.*\(2, 2\)/s);
+		text = source;
+		assert.strictEqual(await render(), null);
+		assert.deepStrictEqual(updates.at(-1), { type: "renderError", message: "" });
+
+		text += "\n}";
+		assert.strictEqual(await render(), null);
+		const warning = updates.at(-1);
+		assert.match((warning as { message: string }).message, /Showing the last available focus tree.*\(2, 2\)/s);
+
+		text = commentsOnly;
+		loaderFails = true;
+		assert.strictEqual(await render(), null);
+		assert.strictEqual(updates.at(-1), warning, "a load failure cannot confirm that the syntax recovered");
+
+		loaderFails = false;
+		options.dependencyChanged = true;
+		assert.strictEqual(await render(), null, "the last rendered tree stays visible");
+		assert.deepStrictEqual(updates.at(-1), { type: "renderError", message: "" });
 	});
 });
