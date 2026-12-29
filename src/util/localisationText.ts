@@ -9,6 +9,8 @@ const markupStart = /[§£$\\]/;
 const markup = /£(?!\d)(?:(?:\w*_)?\$[^$\s"\\]+\$|\w+)(?:\|(?:\d+|\$[^$\s"\\]+\$))?£?|\$([\w.-]+)(?:\|[^$\s"]*)?\$|§[A-Za-z0-9!]|\\([n"])/g;
 
 const maxReferenceDepth = 10;
+const maxReferenceCount = 256;
+const maxReferencedCharacters = 64 * 1024;
 
 // Stands where an icon was until the whole text is known, so that its spaces can be judged.
 const iconGap = "\u{E000}";
@@ -41,8 +43,15 @@ function iconWords(icon: string): string {
 }
 
 // `path` holds the keys being expanded, so a reference back into them stays as written. So does one
-// that resolves to nothing, since the game fills many of them in while it runs.
-function expand(value: string, path: readonly string[], lookup: (key: string) => string | undefined, icon: (written: string) => string): string {
+// that resolves to nothing, since the game fills many of them in while it runs. The budget is shared
+// by every reference in a pass to bound work even when a key branches repeatedly at a shallow depth.
+function expand(
+	value: string,
+	path: readonly string[],
+	lookup: (key: string) => string | undefined,
+	icon: (written: string) => string,
+	budget = { references: maxReferenceCount, characters: maxReferencedCharacters },
+): string {
 	return value.replace(markup, (written: string, reference?: string, escaped?: string) => {
 		if (escaped !== undefined) {
 			return escaped === "n" ? "\n" : escaped;
@@ -50,8 +59,16 @@ function expand(value: string, path: readonly string[], lookup: (key: string) =>
 		if (reference === undefined) {
 			return written.startsWith("£") ? icon(written) : "";
 		}
-		const text = path.length > maxReferenceDepth || path.includes(reference) ? undefined : lookup(reference);
-		return text === undefined ? written : expand(text, [...path, reference], lookup, icon);
+		if (budget.references === 0 || path.length > maxReferenceDepth || path.includes(reference)) {
+			return written;
+		}
+		const text = lookup(reference);
+		if (text === undefined || text.length > budget.characters) {
+			return written;
+		}
+		budget.references -= 1;
+		budget.characters -= text.length;
+		return expand(text, [...path, reference], lookup, icon, budget);
 	});
 }
 

@@ -226,6 +226,29 @@ describe("util/localisationIndex", () => {
 				assert.strictEqual(await getLocalisedText("K0", "en"), "$K11$");
 			});
 
+			for (const [name, leaf, rendered] of [
+				["plain text", "x", "x"],
+				["numbers with icons", "£command_power 1 ", "command power 1 "],
+			]) {
+				it(`limits branching references in ${name}`, async () => {
+					define({ KEY: "$A$$A$$A|H$", A: "$B$".repeat(5), B: "$C$".repeat(5), C: "$LEAF$".repeat(5), LEAF: leaf });
+					const text = await getLocalisedText("KEY", "en");
+					assert.ok(text);
+					assert.ok(text.startsWith(rendered.repeat(125)));
+					assert.ok(text.endsWith("$A|H$"));
+				});
+			}
+
+			it("limits the combined length of referenced text, including nested references", async () => {
+				const long = "x".repeat(48 * 1024);
+				const suffix = " $LONG|H$ ok";
+				define({ KEY: "$NESTED$ $LONG|H$ $SMALL$", NESTED: "$LONG$", LONG: long, SMALL: "ok" });
+				const text = await getLocalisedText("KEY", "en");
+				assert.strictEqual(text?.length, long.length + suffix.length);
+				assert.strictEqual(text?.slice(0, long.length), long);
+				assert.strictEqual(text?.slice(long.length), suffix);
+			});
+
 			it("answers nothing for a value that is only icons, also when another refers to it", async () => {
 				define({ KEY: "$PREFIX$ Stability", PREFIX: "£stability_texticon", SPACED: String.raw`\n£x\n` });
 				assert.strictEqual(await getLocalisedText("PREFIX", "en"), "");
