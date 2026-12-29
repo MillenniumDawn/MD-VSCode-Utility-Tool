@@ -27,7 +27,7 @@ import {
 import { localize } from "./i18n";
 import { convertNodeToJson, Enum, SchemaDef, HOIPartial } from "../hoiformat/schema";
 import { error } from "./debug";
-import { getSelectedModFileUri, updateSelectedModFileStatus } from "./modfile";
+import { beginModFileStatusCheck, getSelectedModFileUri, updateSelectedModFileStatus } from "./modfile";
 import {
 	UserError,
 	memoizeWithTtl,
@@ -1368,19 +1368,20 @@ async function getDescriptorList(
 }
 
 async function getOwnDescriptorLists(): Promise<DescriptorLists | undefined> {
+	const check = beginModFileStatusCheck();
 	const modFile = await getSelectedModFileUri();
 
 	try {
 		if (modFile && (await isFile(modFile))) {
 			const result = await descriptorListsCache.get(modFile.toString());
-			updateSelectedModFileStatus(modFile);
+			updateSelectedModFileStatus(modFile, false, check);
 			return result;
 		}
 	} catch (e) {
 		error(e);
 	}
 
-	updateSelectedModFileStatus(modFile, true);
+	updateSelectedModFileStatus(modFile, true, check);
 	return undefined;
 }
 

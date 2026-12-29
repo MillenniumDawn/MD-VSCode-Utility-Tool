@@ -38,8 +38,15 @@ let lastStatus: { modFile: vscode.Uri | undefined; error: boolean } = {
 	error: false,
 };
 
-// Numbers the checks, so a slow one cannot draw over what a later one drew.
-let latestCheck = 0;
+let statusCheckSequence = 0;
+let latestSelectionCheck = 0;
+let latestAppliedCheck = 0;
+
+// Both the existence check and previews' descriptor reads can update the item. Number them
+// before their first await so an older result cannot replace the status a newer check drew.
+export function beginModFileStatusCheck(): number {
+	return ++statusCheckSequence;
+}
 
 export function registerModFile(): vscode.Disposable {
 	const disposables: vscode.Disposable[] = [];
@@ -72,8 +79,19 @@ export function registerModFile(): vscode.Disposable {
 export function updateSelectedModFileStatus(
 	modFile: vscode.Uri | undefined,
 	error: boolean = false,
+	check = beginModFileStatusCheck(),
 ): void {
+	if (check < latestSelectionCheck || check < latestAppliedCheck) {
+		return;
+	}
+	latestAppliedCheck = check;
 	lastStatus = { modFile, error };
+	redrawSelectedModFileStatus();
+}
+
+/** Redraws the item with the mod file and error state it last showed. */
+export function redrawSelectedModFileStatus(): void {
+	const { modFile, error } = lastStatus;
 	if (modFileStatusContainer.current) {
 		const modName = modFileStatusContainer.current;
 		const parents = getParentModUris();
@@ -128,11 +146,6 @@ export function updateSelectedModFileStatus(
 	}
 }
 
-/** Redraws the item with the mod file and error state it last showed. */
-export function redrawSelectedModFileStatus(): void {
-	updateSelectedModFileStatus(lastStatus.modFile, lastStatus.error);
-}
-
 function onChangeWorkspaceConfiguration(
 	e: vscode.ConfigurationChangeEvent,
 ): void {
@@ -152,11 +165,13 @@ function onChangeWorkspaceConfiguration(
 async function checkAndUpdateModFileStatus(
 	modFile: vscode.Uri | undefined,
 ): Promise<void> {
-	const check = ++latestCheck;
+	const check = beginModFileStatusCheck();
+	// A new selection invalidates older reads immediately, even if its own check is pending.
+	latestSelectionCheck = check;
 	let selected = modFile;
 	if (selected === undefined) {
 		// Drawn before the folders are searched, so the item is there even if that fails.
-		updateSelectedModFileStatus(undefined);
+		updateSelectedModFileStatus(undefined, false, check);
 		try {
 			selected = await getSelectedModFileUri();
 		} catch (e) {
@@ -168,13 +183,16 @@ async function checkAndUpdateModFileStatus(
 	}
 
 	const missing = !(await isFile(selected));
-	if (check !== latestCheck) {
+	if (check !== latestSelectionCheck) {
 		return;
 	}
 
-	updateSelectedModFileStatus(selected, missing);
-	// The popup is only for a path the user set.
-	if (missing && modFile !== undefined) {
+	updateSelectedModFileStatus(selected, missing, check);
+	// The selection check owns this popup while the status still shows an error for that file.
+	if (
+		missing && modFile !== undefined && lastStatus.error &&
+		lastStatus.modFile?.toString() === modFile.toString()
+	) {
 		void host().window.showErrorMessage(
 			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
 		);

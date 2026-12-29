@@ -1,6 +1,8 @@
 import * as assert from "assert";
 import * as path from "path";
+import { mock } from "node:test";
 import type * as vscode from "vscode";
+import { registerModFile, workspaceModFilesCache } from "../../../util/modfile";
 import { resetParentModsForTest } from "../../../util/parentmods";
 import { fresh, handOver } from "../host";
 
@@ -27,10 +29,12 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 describe("util/modfile status bar with the workspace's mod file", () => {
 	const picked = "/ws/Millennium_Dawn.mod";
 	const elsewhere = "/mods/other.mod";
+	const descriptor = Buffer.from('focus_icon_gfx = { "interface/extra.gfx" }');
 
 	let modFile: string;
 	let listing: () => Promise<[string, number][]>;
 	let stat: (file: vscode.Uri) => Promise<{ type: number }>;
+	let readDescriptor: () => Promise<Uint8Array>;
 	let popups: string[];
 	let item: { text: string; tooltip: string };
 	let changeSettings: () => void;
@@ -43,8 +47,10 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 		modFile = "";
 		listing = async () => [["descriptor.txt", 1], ["Millennium_Dawn.mod", 1]];
 		stat = found;
+		readDescriptor = async () => descriptor;
 		popups = [];
 		item = { text: "", tooltip: "" };
+		workspaceModFilesCache.clear();
 		resetParentModsForTest();
 		handOver({
 			Disposable: Disposable as any,
@@ -71,6 +77,7 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 					return new Disposable(() => undefined);
 				}) as any,
 				fs: {
+					readFile: () => readDescriptor(),
 					readDirectory: (() => listing()) as any,
 					stat: ((file: vscode.Uri) => stat(file)) as any,
 				},
@@ -81,11 +88,11 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 	afterEach(() => {
 		registration?.dispose();
 		registration = undefined;
+		workspaceModFilesCache.clear();
 	});
 
-	// A copy of the module per test, so no folder listing is left cached for the next one.
 	function register(): void {
-		registration = fresh<typeof import("../../../util/modfile")>("../../util/modfile").registerModFile();
+		registration = registerModFile();
 	}
 
 	function changeModFile(value: string): void {
@@ -205,5 +212,102 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 
 		assertShows(picked);
 		assert.deepStrictEqual(popups, []);
+	});
+
+	describe("when a preview reads the descriptor", () => {
+		let getDescriptorFocusIconGfx: typeof import("../../../util/fileloader").getDescriptorFocusIconGfx;
+
+		beforeEach(() => {
+			({ getDescriptorFocusIconGfx } = fresh<typeof import("../../../util/fileloader")>("../../util/fileloader"));
+		});
+
+		function holdNextStat(after = found) {
+			const held = deferred<{ type: number }>();
+			stat = () => {
+				stat = after;
+				return held.promise;
+			};
+			return held;
+		}
+
+		it("keeps a descriptor read error when the startup stat finishes late", async () => {
+			const held = holdNextStat();
+			const readError = new Error("EACCES");
+			readDescriptor = async () => { throw readError; };
+			register();
+			await settle();
+
+			const logError = mock.method(console, "error", () => undefined);
+			try {
+				assert.deepStrictEqual(await getDescriptorFocusIconGfx(), []);
+				assert.strictEqual(logError.mock.calls[0]?.arguments[0], readError);
+			} finally {
+				logError.mock.restore();
+			}
+			assert.match(item.text, /Millennium_Dawn \(cannot read\)$/);
+
+			held.resolve({ type: 1 });
+			await settle();
+
+			assert.match(item.text, /Millennium_Dawn \(cannot read\)$/);
+		});
+
+		it("keeps the new mod file when a preview finishes reading the old descriptor", async () => {
+			const held = deferred<Uint8Array>();
+			readDescriptor = () => held.promise;
+			register();
+			await settle();
+
+			const reading = getDescriptorFocusIconGfx();
+			await settle();
+			changeModFile(elsewhere);
+			await settle();
+			assertShows(elsewhere);
+
+			held.resolve(descriptor);
+			assert.deepStrictEqual(await reading, ["interface/extra.gfx"]);
+			assertShows(elsewhere);
+		});
+
+		it("ignores an older descriptor check that fails after a newer read succeeds", async () => {
+			register();
+			await settle();
+
+			const held = holdNextStat();
+			const reading = getDescriptorFocusIconGfx();
+			await settle();
+			assert.deepStrictEqual(await getDescriptorFocusIconGfx(), ["interface/extra.gfx"]);
+
+			held.resolve({ type: 0 });
+			assert.deepStrictEqual(await reading, []);
+			assertShows(picked);
+		});
+
+		it("reports a missing setting even when a preview check answers first", async () => {
+			modFile = elsewhere;
+			const held = holdNextStat(gone);
+			register();
+
+			assert.deepStrictEqual(await getDescriptorFocusIconGfx(), []);
+			held.resolve({ type: 0 });
+			await settle();
+
+			assert.match(item.text, /other \(cannot read\)$/);
+			assert.strictEqual(popups.length, 1);
+			assert.match(popups[0]!, /^Mod file not exist: /);
+		});
+
+		it("drops a missing setting warning when a newer preview read succeeded", async () => {
+			modFile = elsewhere;
+			const held = holdNextStat();
+			register();
+
+			assert.deepStrictEqual(await getDescriptorFocusIconGfx(), ["interface/extra.gfx"]);
+			held.resolve({ type: 0 });
+			await settle();
+
+			assertShows(elsewhere);
+			assert.deepStrictEqual(popups, []);
+		});
 	});
 });
