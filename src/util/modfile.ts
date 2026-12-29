@@ -18,7 +18,7 @@ import {
 	getConfiguration,
 	uriToFilePathWhenPossible,
 	isFile,
-	readDir,
+	readDirFiles,
 } from "./vsccommon";
 
 export const modFileStatusContainer: { current: vscode.StatusBarItem | null } =
@@ -37,6 +37,7 @@ let lastStatus: { modFile: vscode.Uri | undefined; error: boolean } = {
 	modFile: undefined,
 	error: false,
 };
+let statusCheck = 0;
 
 export function registerModFile(): vscode.Disposable {
 	const disposables: vscode.Disposable[] = [];
@@ -51,6 +52,7 @@ export function registerModFile(): vscode.Disposable {
 	);
 	disposables.push(
 		host().workspace.onDidChangeConfiguration(onChangeWorkspaceConfiguration),
+		host().workspace.onDidChangeWorkspaceFolders(() => void checkAndUpdateModFileStatus()),
 	);
 	disposables.push(onDidChangeParentMods(redrawSelectedModFileStatus));
 	disposables.push(
@@ -60,9 +62,7 @@ export function registerModFile(): vscode.Disposable {
 	);
 
 	// Initial status bar
-	void checkAndUpdateModFileStatus(
-		fileOrUriStringToUri(getConfiguration().modFile),
-	);
+	void checkAndUpdateModFileStatus();
 	return host().Disposable.from(...disposables);
 }
 
@@ -134,9 +134,7 @@ function onChangeWorkspaceConfiguration(
 	e: vscode.ConfigurationChangeEvent,
 ): void {
 	if (e.affectsConfiguration(`${ConfigurationKey}.modFile`)) {
-		void checkAndUpdateModFileStatus(
-			fileOrUriStringToUri(getConfiguration().modFile),
-		);
+		void checkAndUpdateModFileStatus();
 	} else if (e.affectsConfiguration(`${ConfigurationKey}.parentModPaths`)) {
 		// This listener is registered ahead of the one in hoifs.ts that owns the cache, so drop
 		// it here too or the item redraws with the old list. The resolved dependencies redraw
@@ -146,18 +144,19 @@ function onChangeWorkspaceConfiguration(
 	}
 }
 
-async function checkAndUpdateModFileStatus(
-	modFile: vscode.Uri | undefined,
-): Promise<void> {
-	if (modFile === undefined) {
-		updateSelectedModFileStatus(undefined);
+async function checkAndUpdateModFileStatus(): Promise<void> {
+	const check = ++statusCheck;
+	const modFile = await getSelectedModFileUri().catch((cause: unknown) => {
+		error(cause);
+		return undefined;
+	});
+	const unreadable = modFile !== undefined && !(await isFile(modFile));
+	if (check !== statusCheck || !modFileStatusContainer.current) {
 		return;
 	}
 
-	const error = !(await isFile(modFile));
-
-	updateSelectedModFileStatus(modFile, error);
-	if (error) {
+	updateSelectedModFileStatus(modFile, unreadable);
+	if (unreadable) {
 		void host().window.showErrorMessage(
 			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
 		);
@@ -279,9 +278,7 @@ async function selectModFile(): Promise<void> {
 			return;
 		}
 
-		void checkAndUpdateModFileStatus(
-			modPath ? fileOrUriStringToUri(modPath) : undefined,
-		);
+		void checkAndUpdateModFileStatus();
 	}
 }
 
@@ -292,7 +289,7 @@ async function selectModFile(): Promise<void> {
  */
 export async function getSelectedModFileUri(): Promise<vscode.Uri | undefined> {
 	const conf = getConfiguration();
-	if (conf.modFile !== "") {
+	if (conf.modFile) {
 		return fileOrUriStringToUri(conf.modFile);
 	}
 
@@ -313,7 +310,7 @@ export async function getSelectedModFileUri(): Promise<vscode.Uri | undefined> {
 
 async function getWorkspaceModFiles(uriString: string): Promise<vscode.Uri[]> {
 	const uri = host().Uri.parse(uriString);
-	const items = await readDir(uri);
+	const items = await readDirFiles(uri);
 	return items
 		.filter((i) => i.endsWith(".mod"))
 		.map((i) => host().Uri.joinPath(uri, i));

@@ -1,7 +1,10 @@
 import * as assert from "assert";
+import { mock } from "node:test";
+import type * as vscode from "vscode";
 import { WorldMap } from "../../../../previewdef/worldmap/worldmap";
 import { WorldMapData } from "../../../../previewdef/worldmap/definitions";
 import { handOver } from "../../host";
+import { settle } from "../../async";
 
 function emptyMap(width: number): WorldMapData {
 	return {
@@ -62,7 +65,7 @@ function summaryLoader(results: WorldMapData[], gates: (Deferred | undefined)[])
 			}
 			return {
 				result: results[call],
-				dependencies: ["map/default.map"],
+				dependencies: ["map/default.map", "history/states/403-Test State.txt"],
 				warnings: [],
 			};
 		},
@@ -71,6 +74,7 @@ function summaryLoader(results: WorldMapData[], gates: (Deferred | undefined)[])
 			return results[state.loads - 1] ?? results[0];
 		},
 		shallowForceReload: () => undefined,
+		isShallowReloadPending: () => false,
 		onProgress: () => ({ dispose() {} }),
 	};
 	return { state, loader: loader as unknown as WorldMap["worldMapLoader"] };
@@ -243,6 +247,33 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 			["provincemapsummary", "provincemapsummary"],
 		);
 		assert.strictEqual((posts[1] as { data: WorldMapData }).data.width, 7);
+	});
+
+	it("reloads once on reveal when a map dependency changed while hidden", async () => {
+		const posts: { command: string; data: WorldMapData }[] = [];
+		const wm = new WorldMap(webviewPanel(posts) as any);
+		(wm as any).worldMapLoader = summaryLoader([emptyMap(4)], []).loader;
+		await (wm as any).onMessage({ command: "loaded", force: true });
+		hide(wm);
+		const fresh = summaryLoader([emptyMap(7)], []);
+		(wm as any).worldMapLoader = fresh.loader;
+
+		const path = "/mod/history/states/403-Test State.txt";
+		mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		try {
+			wm.onDocumentChange({ path, toString: () => "file://" + encodeURI(path) } as vscode.Uri);
+			mock.timers.tick(1000);
+			assert.strictEqual(fresh.state.loads, 0);
+			show(wm);
+			await settle();
+			assert.strictEqual(posts.at(-1)?.command, "provincemapsummary");
+			assert.strictEqual(posts.at(-1)?.data.width, 7);
+			show(wm);
+			await settle();
+			assert.strictEqual(fresh.state.loads, 1);
+		} finally {
+			mock.timers.reset();
+		}
 	});
 
 	it("a map-item response posting after a hide finishes before the loader is released", async () => {

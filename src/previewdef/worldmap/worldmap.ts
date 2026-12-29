@@ -60,6 +60,7 @@ export class WorldMap {
 	private cachedWorldMap: WorldMapData | undefined;
 	private requestSequence = 0;
 	private pendingRequests = 0;
+	private refreshOnReveal = false;
 
 	private lastRequestedExportUri: vscode.Uri | undefined;
 	private lastRequestedExportRequestId = 0;
@@ -94,6 +95,9 @@ export class WorldMap {
 	private onViewStateChanged(): void {
 		if (this.panel && !this.panel.visible) {
 			this.releaseMemory();
+		} else if (this.panel?.visible && this.refreshOnReveal) {
+			this.refreshOnReveal = false;
+			void this.refreshChangedMap();
 		}
 	}
 
@@ -116,16 +120,16 @@ export class WorldMap {
 
 	public onDocumentChange = debounceByInput(
 		(uri: vscode.Uri) => {
-			if (!this.worldMapDependencies || !this.panel?.visible) {
+			if (!this.panel || !this.worldMapDependencies?.some((path) =>
+				matchPathEnd(uri.path, path.split("/")),
+			)) {
 				return;
 			}
 
-			if (
-				this.worldMapDependencies.some((d) =>
-					matchPathEnd(uri.toString(), d.split("/")),
-				)
-			) {
-				void this.sendProvinceMapSummaryToWebview(false);
+			if (this.panel.visible) {
+				void this.refreshChangedMap();
+			} else {
+				this.refreshOnReveal = true;
 			}
 		},
 		(uri) => uri.toString(),
@@ -176,10 +180,13 @@ export class WorldMap {
 			return;
 		}
 
+		await this.refreshChangedMap();
+	}
+
+	private async refreshChangedMap(): Promise<void> {
 		await this.sendProvinceMapSummaryToWebview(false);
-		// A summary send that joined a load already in flight returns data read before the setting
-		// changed, leaving the reload queued; one more pass then publishes the new mode.
-		if (this.worldMapLoader.isShallowReloadPending()) {
+		// A send that joined a load in flight might still owe a reload for the new data.
+		if (this.panel && this.worldMapLoader.isShallowReloadPending()) {
 			await this.sendProvinceMapSummaryToWebview(false);
 		}
 	}
@@ -313,7 +320,7 @@ export class WorldMap {
 				supplyNodes: [],
 			};
 
-			await this.postMessageToWebview({
+			await this.postMapUpdate({
 				command: "provincemapsummary",
 				data: summary,
 			} as WorldMapMessage);
@@ -392,14 +399,17 @@ export class WorldMap {
 		await this.progressReporter(
 			localize("worldmap.progress.applying", "Applying changes..."),
 		);
-		await changeMessages.reduce(
-			(posted, message) =>
-				posted
-					.then(() => this.postMessageToWebview(message))
-					.then(() => undefined),
-			Promise.resolve(),
-		);
+		for (const message of changeMessages) {
+			await this.postMapUpdate(message);
+		}
 		await this.progressReporter("");
+	}
+
+	private async postMapUpdate(message: WorldMapMessage): Promise<void> {
+		if (!(await this.postMessageToWebview(message)) && this.panel) {
+			this.cachedWorldMap = undefined;
+			this.refreshOnReveal = true;
+		}
 	}
 
 	/**

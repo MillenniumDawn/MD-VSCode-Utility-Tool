@@ -9,8 +9,8 @@ import { FocusTree } from './schema';
 import { copyTreeWarnings } from './warningreport';
 import { getRelativePathInWorkspace, getDocumentByUri, getConfiguration } from '../../util/vsccommon';
 import { localize } from '../../util/i18n';
-import { loadingShellHtml } from '../../util/html';
-import { withTimeout, TimeoutError, CancelledError, CancellationLike, throwIfCancelled } from '../../util/common';
+import { errorPage, loadingShellHtml } from '../../util/html';
+import { withTimeout, TimeoutError, CancelledError, CancellationLike, forceError, throwIfCancelled } from '../../util/common';
 import { error } from '../../util/debug';
 import { getFlags } from '../../util/featureflags';
 import { FocusTreeLayout, focusTreeGridBoxFor } from './layout';
@@ -64,7 +64,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
     // names (icon identities, inlay slot geometry) reach the live page only through this pushed CSS.
     // Cleared when the preview shows a page that has no icon channel (error / no tree).
     private lastStructurePayload: FocusTreePayload | undefined = undefined;
-    private lastGoodHadFocusTrees = false;
+    private renderError: string | undefined;
     // Bug #36: the most recent real-icon CSS pushed to the webview, re-posted when the webview is
     // reloaded (hide->show tears it down) or the panel becomes visible again. Tagged with the
     // generation it belongs to so a cache from a superseded load is never re-pushed.
@@ -124,6 +124,9 @@ class FocusTreePreview extends UpdateablePreviewBase {
                 // (structure, then icons stream in) and both orders would in fact work.
                 this.repostLatestUpdate();
                 this.repushCachedIconStyles();
+                if (this.renderError !== undefined) {
+                    this.postRenderError();
+                }
             } else if (msg?.command === 'setContinuousFocusPosition') {
                 void this.setContinuousFocusPosition(msg);
             } else if (msg?.command === 'copyWarnings') {
@@ -172,6 +175,17 @@ class FocusTreePreview extends UpdateablePreviewBase {
         }
     }
 
+    private setRenderError(message: string | undefined): void {
+        if (this.renderError !== message) {
+            this.renderError = message;
+            this.postRenderError();
+        }
+    }
+
+    private postRenderError(): void {
+        void this.panel.webview.postMessage({ type: 'renderError', message: this.renderError ?? '' });
+    }
+
     // Object-level fingerprints of the parsed trees. The grid and the layout come from the same load
     // result the payload is built from, so this reproduces the exact values a full payload carries, letting
     // the early-out compare against a baseline seeded from structure.focusTrees without a payload in hand.
@@ -212,7 +226,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
         this.webviewReady = new Promise<void>(resolve => { this.signalWebviewReady = resolve; });
     }
 
-    protected override async onRenderApplied(_rendered: LoaderRenderResult, assigned: boolean, sideChanged: boolean): Promise<void> {
+    protected override async onRenderApplied(rendered: LoaderRenderResult, assigned: boolean, sideChanged: boolean): Promise<void> {
         if (this.pendingTreeFingerprints !== undefined) {
             this.lastTreeStructural = this.pendingTreeFingerprints.structural;
             this.lastTreeIcon = this.pendingTreeFingerprints.icon;
@@ -221,7 +235,9 @@ class FocusTreePreview extends UpdateablePreviewBase {
         if (assigned) {
             // The page reloaded with placeholder icons baked into its html. Resolve the real ones in
             // the background and stream them in; not awaited, so the tree stays on screen meanwhile.
-            void this.pushIconStyles(this.iconRenderGeneration);
+            if (rendered.update !== undefined) {
+                void this.pushIconStyles(this.iconRenderGeneration);
+            }
             return;
         }
         if (sideChanged) {
@@ -268,7 +284,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
             let structure: FocusTreePayload | null;
             try {
                 structure = await withTimeout(
-                    buildFocusTreePayload(this.focusTreeLoader, progress, { resolveIcons: false, dependencyChanged: options.dependencyChanged, token }),
+                    buildFocusTreePayload(this.focusTreeLoader, progress, { resolveIcons: false, dependencyChanged: options.dependencyChanged, token, throwOnError: true }),
                     focusTreeRenderTimeout,
                     () => {
                         // The wrapper gives up but the build runs on: cancel it so the abandoned work
@@ -285,13 +301,13 @@ class FocusTreePreview extends UpdateablePreviewBase {
                 // A cancelled build is one the preview no longer wants (closed or superseded): keep
                 // the current page and report nothing. An error page or "No focus tree" would
                 // misdescribe why the render stopped.
-                if (e instanceof CancelledError) {
+                if (e instanceof CancelledError || (token.isCancellationRequested && !(e instanceof TimeoutError))) {
                     return null;
                 }
                 error(e);
-                if (options.partial) {
-                    // Slow/stuck transient render: keep the current preview rather than flipping to
-                    // an error or empty state. A later edit (or reload) will refresh it.
+                if (options.partial && this.lastStructurePayload !== undefined) {
+                    this.setRenderError(localize('focustree.renderstale',
+                        'Showing the last available focus tree. {0}', forceError(e).message));
                     return null;
                 }
                 // Timeout or unexpected failure: show a recoverable panel with a Reload button
@@ -299,7 +315,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
                 // no update listener, so resetting the structure state makes the next edit take the
                 // full-reload path instead of posting into a listener-less page.
                 this.resetStructureState();
-                return buildFocusTreeErrorHtml(webview, uri, e);
+                return e instanceof TimeoutError ? buildFocusTreeErrorHtml(webview, uri, e) : errorPage(webview, uri, e);
             }
 
             // Cancelled after its last check: the result is as obsolete as a cancelled build's
@@ -308,12 +324,8 @@ class FocusTreePreview extends UpdateablePreviewBase {
                 return null;
             }
 
+            this.setRenderError(undefined);
             if (structure === null) {
-                if (options.partial && this.lastGoodHadFocusTrees) {
-                    // Transient empty result (e.g. mid-save race or in-progress edit). Keep the
-                    // last good render instead of showing "No focus tree".
-                    return null;
-                }
                 this.resetStructureState();
                 return buildNoFocusTreeHtml(webview, uri);
             }
@@ -352,7 +364,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
         }
         // Unchanged parsed structure + icon set and no dependency changed => the focuses and icons
         // already on screen are current, so the whole render can be skipped.
-        this.lastGoodHadFocusTrees = true;
+        this.setRenderError(undefined);
         return true;
     }
 
@@ -376,7 +388,6 @@ class FocusTreePreview extends UpdateablePreviewBase {
         const styleRecords = structure.styleTable.styleRecords;
         this.lastStructurePayload = structure;
         this.pendingTreeFingerprints = this.treeFingerprintsFor(structure.focusTrees, structure.layout);
-        this.lastGoodHadFocusTrees = true;
         return {
             html: () => buildFocusTreeHtml(structure, webview, uri),
             update: {
@@ -415,7 +426,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
         this.pendingTreeFingerprints = undefined;
         this.fingerprintedTrees = undefined;
         this.lastStructurePayload = undefined;
-        this.lastGoodHadFocusTrees = false;
+        this.renderError = undefined;
     }
 
     /**

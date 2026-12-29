@@ -113,9 +113,13 @@ window.addEventListener(
 		const folderSelector = document.getElementById(
 			"folderSelector",
 		) as HTMLSelectElement;
-		const folder = getState().folder || folderSelector.value;
-		folderSelector.value = folder;
-		folderChange(folder);
+		const savedFolder = getState().folder;
+		if (Array.from(folderSelector.options).some((option) => option.value === savedFolder)) {
+			folderSelector.value = savedFolder;
+		} else if (savedFolder !== undefined) {
+			setState({ containerWindowVisibilities: {} });
+		}
+		folderChange(folderSelector.value);
 		folderSelector.addEventListener("change", function () {
 			setState({ containerWindowVisibilities: {} });
 			folderChange(this.value);

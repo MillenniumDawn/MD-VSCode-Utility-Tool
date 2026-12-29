@@ -640,6 +640,16 @@ describe("webview entrypoints", () => {
 		assert.deepStrictEqual(Object.values(vscode.getState().containerWindowVisibilities), [false]);
 		withQuietScrolling(() => run(guipreview, "load", new Event("load")));
 		assert.strictEqual(document.querySelector<HTMLInputElement>("#toggleVisibilityContentInner input")?.checked, false);
+
+		installGuiShell();
+		const selector = document.querySelector<HTMLSelectElement>("#folderSelector")!;
+		selector.options[0]!.value = "containerwindow_renamed";
+		const renamed = document.querySelector<HTMLDivElement>("#containerwindow_main")!;
+		renamed.id = "containerwindow_renamed";
+		withQuietScrolling(() => run(guipreview, "load", new Event("load")));
+		assert.strictEqual(vscode.getState().folder, "containerwindow_renamed");
+		assert.strictEqual(renamed.style.display, "block");
+		assert.strictEqual(document.querySelector<HTMLInputElement>("#toggleVisibilityContentInner input")?.checked, true);
 	});
 
 	it("toggles GUI descendants without changing prefix siblings or a second occurrence of the same name", () => {

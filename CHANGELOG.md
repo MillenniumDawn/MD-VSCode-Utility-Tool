@@ -7,6 +7,10 @@ Unreleased
 
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
+- [ GUI Previewer ] The preview selects an available window when the selected window is renamed or removed. Issue #1059.
+- [ Mod Selection ] The status bar shows the detected workspace mod before you open a preview. Issue #1061.
+- [ World Map Previewer ] The map refreshes when you return to it after editing a map file. Issue #1064.
+- [ Focus Tree Previewer ] The preview shows syntax errors and tells you when you are looking at the last available tree. Issue #1065.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 
 v1.1.56
