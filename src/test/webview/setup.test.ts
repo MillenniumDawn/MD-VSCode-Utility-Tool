@@ -33,7 +33,14 @@ describe('webview/setup a post the page held back', function () {
     });
 
     describe('in the next suite', function () {
-        it('has already gone out', async function () {
+        let postsBeforeFirstTest: unknown[];
+
+        before(function () {
+            postsBeforeFirstTest = recordedPosts();
+        });
+
+        it('does not see the delayed post in setup or in a test', async function () {
+            assert.deepStrictEqual(postsBeforeFirstTest, []);
             await new Promise(resolve => setTimeout(resolve, 60));
             assert.deepStrictEqual(recordedPosts(), []);
         });
