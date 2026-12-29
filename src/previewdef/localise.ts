@@ -14,9 +14,10 @@ import { LocText } from "./sharedpayload";
  */
 export async function localise(key: string): Promise<LocText> {
 	// getLocalisedTextQuick echoes the key back when nothing resolves, which is exactly the fallback
-	// the preview wants, so an unresolved key simply reads the same either way.
+	// the preview wants, so an unresolved key simply reads the same either way. So does an empty text,
+	// such as one that was only icons, rather than leaving a blank.
 	const text = getFlags().localisationIndex ? await getLocalisedTextQuick(key) : key;
-	return { key, text: text ?? key };
+	return { key, text: text || key };
 }
 
 export async function localiseLabel(key: string, order: "key-first" | "text-first"): Promise<string> {
@@ -24,6 +25,9 @@ export async function localiseLabel(key: string, order: "key-first" | "text-firs
 		return key;
 	}
 	const text = await getLocalisedTextQuick(key);
+	if (!text) {
+		return key;
+	}
 	return order === "key-first" ? `(${key}) ${text}` : `${text} (${key})`;
 }
 

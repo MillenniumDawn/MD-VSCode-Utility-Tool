@@ -1,6 +1,6 @@
 import type * as vscode from 'vscode';
 import { getSpriteByGfxName, Image, getImageByPath } from '../../util/image/imagecache';
-import { localize, i18nTableAsScript } from '../../util/i18n';
+import { localize } from '../../util/i18n';
 import { randomString, jsonForScript } from '../../util/common';
 import { HOIPartial, toNumberLike, toStringAsSymbolIgnoreCase } from '../../hoiformat/schema';
 import { escapeAttr, htmlEscape } from '../../util/html';
@@ -42,7 +42,6 @@ export async function renderMioFile(loader: MioLoader, uri: vscode.Uri, webview:
             const jsCodes: string[] = [];
             const styleNonce = randomString(32);
             const { baseContent, data } = await renderMios(mios, styleTable, result.gfxFiles, jsCodes, styleNonce, loader.file);
-            jsCodes.push(i18nTableAsScript());
             return { content: baseContent, data, scripts: jsCodes.map(content => ({ content })), styles: [{ nonce: styleNonce }] };
         },
     });
@@ -197,7 +196,7 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
 // origin, so each header only carries its column offset (left = x * xGridSize).
 async function renderTreeHeaders(mio: Mio, styleTable: StyleTable): Promise<string> {
     return (await Promise.all(mio.textHeaders.map(async header => {
-        const text = (await getLocalisedTextQuick(header.text)) ?? header.text;
+        const text = (await getLocalisedTextQuick(header.text)) || header.text;
         return `<div class="
             ${styleTable.style('mio-tree-header', () => `
                 position: absolute;

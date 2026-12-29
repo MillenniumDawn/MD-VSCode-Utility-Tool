@@ -10,6 +10,9 @@ import {
 import { Scope, ScopeType } from "../../hoiformat/scope";
 import uniqBy from "lodash/uniqBy";
 
+// The unnamed scope an event fires in. graph.ts strips it from everything the reader sees.
+export const eventTargetScope = '{event_target}';
+
 export interface HOIEvents {
     eventItemsByNamespace: Record<string, HOIEvent[]>;
 }
@@ -255,7 +258,7 @@ function convertEvent<T extends HOIEventType>(
     const picture = eventDef.picture;
 
     const scopeType = eventTypeToScopeType(type);
-    const scope: Scope = { scopeName: `{event_target}`, scopeType };
+    const scope: Scope = { scopeName: eventTargetScope, scopeType };
 
     const trigger = eventDef.trigger ?
         extractConditionValue(eventDef.trigger._raw.value, scope).condition :
