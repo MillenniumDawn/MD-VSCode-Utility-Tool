@@ -8,6 +8,7 @@ import {
 	tryRun,
 	subscribeRefreshButton,
 	initCommon,
+	restoredSelection,
 } from "./util/common";
 
 const existingCheckboxes: Checkbox[] = [];
@@ -113,8 +114,13 @@ window.addEventListener(
 		const folderSelector = document.getElementById(
 			"folderSelector",
 		) as HTMLSelectElement;
-		const folder = getState().folder || folderSelector.value;
+		const remembered = getState().folder;
+		const folder = restoredSelection(folderSelector, remembered);
 		folderSelector.value = folder;
+		// What was hidden belongs to the window that is gone, as after picking another one.
+		if (remembered && folder !== remembered) {
+			setState({ containerWindowVisibilities: {} });
+		}
 		folderChange(folder);
 		folderSelector.addEventListener("change", function () {
 			setState({ containerWindowVisibilities: {} });

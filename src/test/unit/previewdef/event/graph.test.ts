@@ -76,7 +76,7 @@ describe("previewdef/event/graph payload", () => {
 			country_event = { id = test.2 immediate = { FROM.FROM.FROM = { country_event = test.missing } } }
 		`);
 		assert.deepStrictEqual(payload.nodes.flatMap(n => n.kind === "unresolved" ? [n.scope] : []), [
-			"EVENT_TARGET.FROM.FROM.FROM", "EVENT_TARGET.FROM.FROM",
+			"FROM.FROM.FROM", "FROM.FROM",
 		]);
 	});
 
@@ -86,7 +86,7 @@ describe("previewdef/event/graph payload", () => {
 		const calls = payload.edges.filter(e => !e.structural);
 		assert.deepStrictEqual(
 			calls.map(e => ({ source: e.source, scope: e.scope, chances: e.chances, repeated: e.repeated, condition: e.condition })),
-			[{ source: "immediate", scope: "{event_target}", chances: [5], repeated: undefined, condition: true }],
+			[{ source: "immediate", scope: "", chances: [5], repeated: undefined, condition: true }],
 		);
 
 		const event = payload.nodes.find(n => n.kind === "event")!;
@@ -122,5 +122,122 @@ describe("previewdef/event/graph payload", () => {
 		const event = payload.nodes.find(n => n.kind === "event")!;
 		const effects = payload.effectBlocks[event.effectsRef!]!;
 		assert.deepStrictEqual(effects.map(e => e.kind), ["while"]);
+	});
+});
+
+// `{event_target}` names the unwritten scope on the host. None of it may reach the webview.
+describe("previewdef/event/graph payload scope names", () => {
+	const leaked = /\{event_target\}|EVENT_TARGET/;
+
+	const eventNodes = (payload: EventGraphPayload, eventId: string) =>
+		payload.nodes.flatMap(n => n.kind === "event" && n.eventId === eventId ? [n] : []);
+	const calls = (payload: EventGraphPayload) =>
+		payload.edges.filter(e => !e.structural).map(e => [e.scope, conditionToString(e.condition)]);
+
+	it("shows event and option triggers bare, with no scope badge", async () => {
+		const payload = await eventPayload(`
+			country_event = {
+				id = test.1
+				title = test.1.t
+				trigger = { tag = GER }
+				option = {
+					name = test.1.a
+					trigger = { has_war = no }
+				}
+			}
+		`);
+
+		const [event] = eventNodes(payload, "test.1");
+		const option = payload.nodes.find(n => n.kind === "option")!;
+		assert.strictEqual(conditionToString(event!.trigger), "tag = GER");
+		assert.strictEqual(conditionToString(option.trigger), "has_war = no");
+		assert.strictEqual(event!.scope, "");
+	});
+
+	it("keeps the written part of a nested scope, and an event target the file names", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1
+				trigger = {
+					overlord = { has_war = yes }
+					event_target:my_target = { tag = SOV overlord = { tag = POL } }
+				}
+				immediate = {
+					overlord = { country_event = test.2 }
+					var:x = { country_event = test.3 }
+					event_target:my_target = { country_event = test.4 add_stability = 0.1 }
+				}
+			}
+			country_event = { id = test.2 }
+			country_event = { id = test.3 }
+			country_event = { id = test.4 }
+		`);
+
+		const [event] = eventNodes(payload, "test.1");
+		assert.strictEqual(
+			conditionToString(event!.trigger),
+			"and([overlord]has_war = yes, and([{event_target:my_target}]tag = SOV, [{event_target:my_target}.overlord]tag = POL))",
+		);
+		assert.deepStrictEqual(calls(payload).map(([scope]) => scope), ["overlord", "{var:x}", "{event_target:my_target}"]);
+		assert.deepStrictEqual(
+			["test.2", "test.3", "test.4"].map(id => eventNodes(payload, id)[0]!.scope),
+			["overlord", "{var:x}", "{event_target:my_target}"],
+		);
+		assert.deepStrictEqual(
+			payload.effectBlocks[event!.effectsRef!]!.flatMap(e => e.kind === "line" ? [e.scopeName] : []),
+			["overlord", "{var:x}", "{event_target:my_target}", "{event_target:my_target}"],
+		);
+	});
+
+	it("strips the conditions of if and else_if branches, on arrows and in effects", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1 option = {
+				name = test.1.a
+				if = { limit = { has_war = yes } country_event = test.2 }
+				else_if = { limit = { is_subject = yes } country_event = test.3 }
+			} }
+			country_event = { id = test.2 }
+			country_event = { id = test.3 }
+		`);
+
+		const conditions = calls(payload).map(([, condition]) => condition);
+		assert.deepStrictEqual(conditions, ["has_war = yes", "and(ornot(has_war = yes), is_subject = yes)"]);
+		const option = payload.nodes.find(n => n.kind === "option")!;
+		assert.deepStrictEqual(
+			payload.effectBlocks[option.effectsRef!]!.map(e => e.kind === "group" ? conditionToString(e.condition) : e.kind),
+			conditions,
+		);
+	});
+
+	it("strips effect lines inside every kind of fold", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1 immediate = {
+				add_political_power = 50
+				if = { limit = { has_war = yes } add_stability = 0.1 }
+				random = { chance = 5 add_war_support = 0.1 }
+				random_list = { 50 = { add_manpower = 1 } 50 = { overlord = { add_manpower = 2 } } }
+				while = { limit = { has_war = no } army_experience = 1 }
+			} }
+		`);
+
+		const [event] = eventNodes(payload, "test.1");
+		const effects = payload.effectBlocks[event!.effectsRef!]!;
+		assert.deepStrictEqual(effects.map(e => e.kind), ["line", "group", "chance", "choice", "while"]);
+		assert.deepStrictEqual(effects[0], { kind: "line", scopeName: "", content: "add_political_power = 50" });
+		assert.doesNotMatch(JSON.stringify(payload), leaked);
+	});
+
+	it("keeps two scopes of one event as two boxes that share the stripped blocks", async () => {
+		const payload = await eventPayload(`
+			country_event = { id = test.1 immediate = {
+				country_event = test.2
+				GER = { country_event = test.2 }
+			} }
+			country_event = { id = test.2 trigger = { tag = GER } immediate = { add_stability = 0.1 } }
+		`);
+
+		const [own, germany] = eventNodes(payload, "test.2");
+		assert.deepStrictEqual([own!.scope, germany!.scope], ["", "GER"]);
+		assert.strictEqual(own!.trigger, germany!.trigger);
+		assert.strictEqual(own!.effectsRef, germany!.effectsRef);
 	});
 });
