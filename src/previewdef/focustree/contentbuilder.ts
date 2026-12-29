@@ -821,23 +821,31 @@ async function renderShortcut(
             text-align: center;
             overflow: hidden;
             overflow-wrap: anywhere;
-            color: white;
-            text-shadow: 0 0 3px black, 0px 0px 5px black;
             pointer-events: none;
-        `)}">${htmlEscape(label)}</div>`;
+        `)}">${escapeAttr(label)}</div>`;
 
     let width: number;
     let height: number;
     let content: string;
+    let hasArt = false;
     if (item) {
         const parentInfo: ParentInfo = { size: { width: 1920, height: 1080 }, orientation: 'upper_left' };
         [, , width, height] = calculateBBox(item, parentInfo);
+        const background = item.background;
+        const backgroundSprite = background?.spritetype ?? background?.quadtexturesprite;
         content = await renderContainerWindow(item, parentInfo, {
             styleTable,
             ignorePosition: true,
             // Resolved on both passes, as the inlay windows are: the icon pass only pushes CSS, so
             // markup the structure pass left out would never appear.
-            getSprite: (sprite) => getSpriteByGfxName(sprite, gfxFiles),
+            getSprite: async (sprite, callerType, callerName) => {
+                const art = await getSpriteByGfxName(sprite, gfxFiles);
+                const behindLabel = callerType === 'bg'
+                    ? sprite === backgroundSprite && callerName === background?.name
+                    : callerName?.toLowerCase() === 'shortcut_button';
+                hasArt ||= behindLabel && art !== undefined;
+                return art;
+            },
             onRenderChild: async (type, child, childParent) => {
                 if (type === 'button' && child.name === 'focus_button') {
                     const button = child as HOIPartial<ButtonType>;
@@ -868,13 +876,19 @@ async function renderShortcut(
             text(fallback.name.x, fallback.name.y, fallback.name.width, fallback.name.height, fallback.name.fontSize);
     }
 
+    // White on the game's button art. With none behind it, the label follows the theme.
+    const artClass = !hasArt ? '' : styleTable.style('shortcut-item-art', () => `
+        color: white;
+        text-shadow: 0 0 3px black, 0px 0px 5px black;
+    `);
+
     return `<div data-shortcut-index="${index}" title="${escapeAttr(shortcut.target)}" class="${styleTable.oneTimeStyle('shortcut-item', () => `
         position: relative;
         flex: none;
         width: ${width}px;
         height: ${height}px;
         cursor: pointer;
-    `)}">${content}</div>`;
+    `)} ${artClass}">${content}</div>`;
 }
 
 // The button that folds the shortcuts away: toggle_shortcuts from nationalfocusview.gui, or a

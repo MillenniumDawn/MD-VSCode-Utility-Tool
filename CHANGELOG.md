@@ -13,6 +13,7 @@ v1.1.57
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 - [ Events Previewer ] Conditions, effects and arrows no longer show an internal `{event_target}` name, and events no longer get an `EVENT_TARGET` badge when the file names no scope. Issue #1058.
 - [ Previews ] A condition or effect in a nested scope no longer starts with a stray dot, so a decision shows `random_owned_controlled_state` instead of `.random_owned_controlled_state`.
+- [ Focus Tree Previewer ] Shortcut button names now wrap between words instead of in the middle of one. Without the game's button art, they use your theme's text color, so they are readable in a light theme. Issue #1063.
 - [ Focus Tree Previewer ] The search box and condition dropdowns shrink in narrow previews to make room for the full result count. Issue #1062.
 - [ MIO Previewer ] Organization and condition dropdowns shrink to leave room for the toolbar toggles. Long trace names are shortened in both previews, with the full name on hover.
 - [ Previews ] Long names in focus tree and MIO previews are no longer printed over their neighbors. They wrap onto a second line and are cut short after that, and hovering still shows the full name. Issue #1066.
