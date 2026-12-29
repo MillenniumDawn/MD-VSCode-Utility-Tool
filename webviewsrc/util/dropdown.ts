@@ -265,7 +265,10 @@ class DropdownMenu extends Subscriber {
 		const bbox = host.getBoundingClientRect();
 		this.list.style.left = bbox.left + "px";
 		this.list.style.top = bbox.bottom + "px";
-		this.list.style.width = bbox.width + "px";
+		// The box can be narrower than its options, so the menu may be wider than the box.
+		this.list.style.minWidth = bbox.width + "px";
+		this.list.style.maxWidth = "400px";
+		this.list.style.overflowWrap = "anywhere";
 		this.registerEventHandlerWhenOpen(host);
 		document.body.appendChild(this.list);
 

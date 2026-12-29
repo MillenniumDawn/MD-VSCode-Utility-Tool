@@ -445,7 +445,9 @@ function buildEventCard(node: EventGraphEventNode): HTMLDivElement {
 	if (node.eventType !== "country") {
 		badge(meta, "", node.eventType + "_event");
 	}
-	badge(meta, "", node.scope);
+	if (node.scope) {
+		badge(meta, "", node.scope);
+	}
 	card.appendChild(meta);
 
 	if (showEventConditions && node.trigger !== true) {
@@ -528,7 +530,9 @@ function buildUnresolvedCard(node: EventGraphUnresolvedNode): HTMLDivElement {
 	const meta = document.createElement("div");
 	meta.className = "ev-meta";
 	badge(meta, "ev-badge-hidden", feLocalize("eventtree.unresolved", "Unresolved event"));
-	badge(meta, "", node.scope);
+	if (node.scope) {
+		badge(meta, "", node.scope);
+	}
 	card.appendChild(meta);
 
 	return card;
@@ -593,7 +597,7 @@ function buildContent(): void {
 // and the condition that guards it.
 export function chipTextFor(edge: EventGraphEdge, guarded: boolean): string {
 	const bits: string[] = [];
-	if (edge.scope && edge.scope !== "{event_target}") {
+	if (edge.scope) {
 		bits.push(edge.scope);
 	}
 	if (edge.days) {

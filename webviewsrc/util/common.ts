@@ -87,6 +87,13 @@ export function scrollToState() {
 	window.scroll(xOffset, yOffset);
 }
 
+// An edit can rename or remove what the reader picked, and a select given a value it has no option
+// for goes empty, so fall back to the one it opened on.
+export function restoredSelection(select: HTMLSelectElement, remembered: string | undefined): string {
+	const listed = Array.from(select.options).find((option) => option.value === remembered);
+	return listed?.value ?? select.value;
+}
+
 export function copyArray<T>(
 	src: T[],
 	dst: T[],

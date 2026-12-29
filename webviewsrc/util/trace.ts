@@ -63,6 +63,7 @@ export function subscribeTracing(options: TracingOptions): Tracing {
 		const status = document.getElementById("trace-status");
 		if (status) {
 			status.textContent = nodeId ? options.statusText(nodeId) : "";
+			status.title = status.textContent;
 		}
 
 		const container = document.getElementById("trace-status-container");

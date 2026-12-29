@@ -221,6 +221,7 @@ describe('previewdef/mio renderMioFile escaping', () => {
         assert.ok(!traitHtml.includes('onmouseover="'), traitHtml);
         assert.ok(!traitHtml.includes('<b>'), traitHtml);
         assert.ok(traitHtml.includes('title="test_org_trait\nx&quot; onmouseover=&quot;alert(1)&quot; y=&quot;&lt;b&gt;'), traitHtml);
-        assert.ok(traitHtml.includes('x&quot;&nbsp;onmouseover=&quot;alert(1)&quot;&nbsp;y=&quot;&lt;b&gt;'), traitHtml);
+        // The name keeps ordinary spaces so it can wrap; the span tells it apart from the tooltip above.
+        assert.ok(traitHtml.includes('<span class="grid-name-text">x&quot; onmouseover=&quot;alert(1)&quot; y=&quot;&lt;b&gt;</span>'), traitHtml);
     });
 });

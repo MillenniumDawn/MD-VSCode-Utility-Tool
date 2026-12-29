@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 import { parseHoi4File } from "../../hoiformat/hoiparser";
 import { getSpriteTypes, SpriteType } from "../../hoiformat/spritetype";
-import { localize } from "../../util/i18n";
+import { localize, i18nTableAsScript } from "../../util/i18n";
 import { parseGfxOffHost } from "../../util/image/imagedecoder";
 import { escapeAttr, html, htmlEscape, previewedFileUriScript, errorPage } from "../../util/html";
 import { StyleTable } from "../../util/styletable";
@@ -38,7 +38,7 @@ export async function renderGfxFile(
 			html: () => html(
 				webview,
 				baseContent,
-				[previewedFileUriScript(uri), "common.js", "gfx.js"],
+				[previewedFileUriScript(uri), { content: i18nTableAsScript() }, "common.js", "gfx.js"],
 				[
 					"common.css",
 					{ id: "gfx-server-styles", content: styleTable.toRawCss() },

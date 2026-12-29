@@ -8,8 +8,9 @@ import { getTechnologyTrees, TechnologyTree } from "../../../../previewdef/techn
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { parse } from "../../hoi";
 import { handOver } from "../../host";
+import { assertPageGetsTable } from "../../i18ntable";
 
-async function render(technologyTrees: TechnologyTree[], ...windows: string[]) {
+function loaderFor(technologyTrees: TechnologyTree[], ...windows: string[]): TechnologyTreeLoader {
 	const guiFiles = windows.map((source, i) => ({
 		file: `${i}.gui`,
 		data: convertNodeToJson<GuiFile>(parse(`guiTypes = { ${source} }`), guiFileSchema),
@@ -19,7 +20,11 @@ async function render(technologyTrees: TechnologyTree[], ...windows: string[]) {
 		result: { technologyTrees, guiFiles, gfxFiles: [], equipmentArchetypes: {}, countryTagsByFolder: {} },
 		dependencies: [],
 	});
-	const page = await renderTechnologyFile(loader, {} as vscode.Uri, {} as vscode.Webview);
+	return loader;
+}
+
+async function render(technologyTrees: TechnologyTree[], ...windows: string[]) {
+	const page = await renderTechnologyFile(loaderFor(technologyTrees, ...windows), {} as vscode.Uri, {} as vscode.Webview);
 	assert.ok(typeof page !== "string" && page.update?.data);
 	const { contentHtml, folders } = page.update.data;
 	assert.ok(typeof contentHtml === "string");
@@ -30,6 +35,13 @@ describe("previewdef/technology folder lookups", () => {
 	beforeEach(() => {
 		handOver({ workspace: { getConfiguration: () => ({}) } });
 		refreshFeatureFlags();
+	});
+
+	it("hands the page the translation table ahead of its scripts", async () => {
+		const trees = getTechnologyTrees(parse("technologies = { start = { folder = { name = alpha } } }"));
+		const loader = loaderFor(trees, "containerWindowType = { name = countrytechtreeview containerWindowType = { name = alpha } }");
+
+		await assertPageGetsTable("techtree.js", webview => renderTechnologyFile(loader, {} as vscode.Uri, webview));
 	});
 
 	it("uses the first matching folder, item and tree, including the large item fallback", async () => {
