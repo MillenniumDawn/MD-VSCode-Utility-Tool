@@ -195,7 +195,7 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
 // origin, so each header only carries its column offset (left = x * xGridSize).
 async function renderTreeHeaders(mio: Mio, styleTable: StyleTable): Promise<string> {
     return (await Promise.all(mio.textHeaders.map(async header => {
-        const text = (await getLocalisedTextQuick(header.text)) ?? header.text;
+        const text = (await getLocalisedTextQuick(header.text)) || header.text;
         return `<div class="
             ${styleTable.style('mio-tree-header', () => `
                 position: absolute;
