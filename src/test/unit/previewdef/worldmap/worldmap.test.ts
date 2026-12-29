@@ -277,6 +277,7 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 		const next = emptyMap(9);
 		(next as any).provinces = ["q0", "q1"];
 		(wm as any).worldMapLoader = itemLoader(next).loader;
+		show(wm);
 		await (wm as any).onMessage({
 			command: "requestprovinces",
 			start: 0,
@@ -290,14 +291,14 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 		);
 	});
 
-	it("an item request that starts hidden loads into the loader in place and releases it after its response", async () => {
+	it("an item request that starts hidden does not load or send the map", async () => {
 		const posts: unknown[] = [];
 		const wm = new WorldMap(webviewPanel(posts) as any);
 		hide(wm);
 
 		const mapA = emptyMap(30);
 		(mapA as any).provinces = ["p0"];
-		const { loader } = itemLoader(mapA);
+		const { state, loader } = itemLoader(mapA);
 		(wm as any).worldMapLoader = loader;
 
 		await (wm as any).onMessage({
@@ -306,11 +307,8 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 			end: 1,
 		});
 
-		assert.deepStrictEqual(posts, [
-			{ command: "provinces", data: '["p0"]', start: 0, end: 1 },
-		]);
-		assert.strictEqual((wm as any).cachedWorldMap, undefined);
-		assert.notStrictEqual((wm as any).worldMapLoader, loader, "the loader it filled is released too");
+		assert.deepStrictEqual(posts, []);
+		assert.strictEqual(state.reads, 0);
 	});
 
 	it("showing again before the load settles cancels the release and the loader is reused", async () => {
@@ -399,13 +397,14 @@ describe("previewdef/worldmap/WorldMap releaseMemory", () => {
 			...emptyMap(2), provinces, provincesCount: provinces.length, states: [{ id: 0, owner }], statesCount: 1,
 		}) as unknown as WorldMapData;
 		const edited = slowProvinces("forest");
-		const posts: { command: string; data: string }[] = [];
+		const posts: { command: string; data: string; transferId?: number }[] = [];
 		const panel = webviewPanel(posts);
 		const wm = new WorldMap(panel as any);
 		(wm as any).worldMapLoader = summaryLoader(
 			[mapOf(slowProvinces("plains"), "GER"), mapOf(edited, "FRA"), mapOf(edited, "POL")], [],
 		).loader;
 		await (wm as any).onMessage({ command: "loaded", force: false });
+		await (wm as any).onMessage({ command: "maploaded", transferId: posts[0]!.transferId });
 
 		let newer: Promise<void> | undefined;
 		const post = panel.webview.postMessage;
@@ -827,7 +826,7 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 
 	// The files on disk as one number, which a load reads as it starts. The next load then waits on
 	// `gate`, and throws when `fail` is set.
-	let disk: { width: number; loads: number; gate?: Deferred; fail: boolean; force?: boolean; warning?: string };
+	let disk: { width: number; loads: number; gate?: Deferred; fail: boolean; force?: boolean; warning?: string; statesCount?: number };
 
 	// On the real base class, so a load asked for while another runs joins it.
 	class DiskLoader extends Loader<WorldMapData> {
@@ -842,6 +841,7 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 			disk.loads++;
 			disk.force = session.force;
 			const result = emptyMap(disk.width);
+			result.statesCount = disk.statesCount ?? 0;
 			if (disk.warning) {
 				result.warnings = [{ text: disk.warning, source: [], relatedFiles: [] }];
 			}
@@ -888,7 +888,7 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 	const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 	function createMap(retainContextWhenHidden = true) {
-		const posts: { command: string; data?: any }[] = [];
+		const posts: { command: string; data?: any; transferId?: number }[] = [];
 		let receive!: (message: unknown) => Promise<void>;
 		let viewStateChanged!: () => void;
 		const basePanel = webviewPanel(posts);
@@ -924,7 +924,8 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 		};
 		// The width of every map sent to the page so far.
 		const sent = () => posts.filter((p) => p.command === "provincemapsummary").map((p) => p.data.width);
-		return { wm, panel, posts, pageAsks, setVisible, sent };
+		const lastTransfer = () => posts.filter(p => p.command === "provincemapsummary").at(-1)?.transferId;
+		return { wm, panel, posts, pageAsks, setVisible, sent, receive, lastTransfer };
 	}
 
 	// A map whose page has asked for it once and been sent width 1.
@@ -1172,6 +1173,105 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 
 		assert.deepStrictEqual(sent(), [1, 2]);
 		assert.strictEqual(disk.loads, 3);
+	});
+
+	function requestStates(transferId: number | undefined) {
+		assert.notStrictEqual(transferId, undefined);
+		return { command: "requeststates", start: 0, end: 1, transferId };
+	}
+
+	it("restarts an interrupted transfer once and ignores its slices while hidden or superseded", async () => {
+		const { wm, posts, setVisible, receive, lastTransfer, sent } = await openMap();
+		const displayedWidth = () => wm["cachedWorldMap"]?.width;
+		setVisible(false);
+		disk.statesCount = 1;
+		await save(wm, 2);
+		setVisible(true);
+		await settle();
+		const interrupted = lastTransfer();
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(displayedWidth(), undefined);
+
+		setVisible(false);
+		const messagesBefore = posts.length;
+		await receive(requestStates(interrupted));
+		await receive(requestStates(interrupted));
+		assert.strictEqual(posts.length, messagesBefore);
+		assert.strictEqual(disk.loads, 2);
+
+		setVisible(true);
+		await settle();
+		const replacement = lastTransfer();
+		assert.notStrictEqual(replacement, interrupted);
+		await receive({ command: "maploaded", transferId: interrupted });
+		await receive(requestStates(interrupted));
+		assert.strictEqual(displayedWidth(), undefined);
+		assert.strictEqual(posts.filter(post => post.command === "states").length, 0);
+
+		await receive(requestStates(replacement));
+		assert.strictEqual(posts.at(-1)?.transferId, replacement);
+		assert.strictEqual(posts.at(-1)?.command, "states");
+		await receive({ command: "maploaded", transferId: replacement });
+		assert.strictEqual(displayedWidth(), 2);
+		setVisible(false);
+		setVisible(true);
+		await settle();
+		assert.deepStrictEqual(sent(), [1, 2, 2]);
+		assert.strictEqual(disk.loads, 3);
+	});
+
+	for (const rejects of [false, true]) {
+		it(`keeps the current transfer pending after a ${rejects ? "rejected" : "false"} slice post`, async () => {
+			const quiet = quietErrors();
+			try {
+				disk.statesCount = 1;
+				const { panel, setVisible, receive, lastTransfer, sent } = await openMap();
+				const failed = lastTransfer();
+				const post = panel.webview.postMessage;
+				panel.webview.postMessage = async (message: any) => {
+					if (message.command === "states") {
+						panel.webview.postMessage = post;
+						if (rejects) {
+							throw new Error("slice not posted");
+						}
+						return false;
+					}
+					return post(message);
+				};
+				await receive(requestStates(failed));
+				await receive(requestStates(failed));
+				setVisible(false);
+				setVisible(true);
+				await settle();
+				assert.deepStrictEqual(sent(), [1, 1]);
+				assert.notStrictEqual(lastTransfer(), failed);
+				assert.strictEqual(disk.loads, 2);
+			} finally {
+				quiet.restore();
+			}
+		});
+	}
+
+	it("lets an old post fail after a quick hide and show without cancelling the replacement", async () => {
+		disk.statesCount = 1;
+		const { panel, posts, setVisible, receive, lastTransfer } = await openMap();
+		const first = lastTransfer();
+		const post = panel.webview.postMessage;
+		panel.webview.postMessage = async (message: any) => {
+			if (message.command === "states" && message.transferId === first) {
+				setVisible(false);
+				setVisible(true);
+				await settle();
+				throw new Error("obsolete");
+			}
+			return post(message);
+		};
+		await receive(requestStates(first));
+		const replacement = lastTransfer();
+		assert.notStrictEqual(replacement, first);
+		await receive(requestStates(replacement));
+		assert.strictEqual(posts.at(-1)?.transferId, replacement);
+		assert.ok(posts.every(post => post.command !== "error"));
 	});
 
 	it("an undelivered difference leaves the edit pending for the next return", async () => {

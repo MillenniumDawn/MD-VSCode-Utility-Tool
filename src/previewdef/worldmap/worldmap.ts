@@ -31,6 +31,12 @@ type WorldMapItemField =
 	| "railways"
 	| "supplyNodes";
 
+interface MapTransfer {
+	id: number;
+	data: WorldMapData;
+	edit: symbol | undefined;
+}
+
 const requestItemData: Record<
 	RequestMapItemMessage["command"],
 	{ field: WorldMapItemField; responseCommand: MapItemMessage["command"] }
@@ -59,6 +65,9 @@ export class WorldMap {
 	private worldMapDependencies: string[] | undefined;
 	private readonly editsBeforeDependencies = new Set<string>();
 	private cachedWorldMap: WorldMapData | undefined;
+	private mapTransfer: MapTransfer | undefined;
+	// Remains set if a hide or a failed post interrupted the transfer.
+	private needsFullMap = false;
 	private requestSequence = 0;
 	private pendingRequests = 0;
 	// Set anew by each edit to a file the map uses, and cleared once the page is sent a map with it.
@@ -94,8 +103,7 @@ export class WorldMap {
 	// The full world map (provinces, states, countries, ...) is 100-300 MB. When the panel is
 	// hidden, release the extension-host copy so it doesn't linger for the whole session. The
 	// webview keeps its own rendered copy (when retainContextWhenHidden is on), so the map is
-	// still shown immediately on return; any further data request reloads from disk on demand.
-	// An edit made meanwhile is sent on return.
+	// still shown immediately on return. An edit or an interrupted transfer is sent on return.
 	private onViewStateChanged(): void {
 		if (!this.panel) {
 			return;
@@ -107,7 +115,7 @@ export class WorldMap {
 		} else if (this.wasHidden && this.panel.options?.retainContextWhenHidden) {
 			// This event also fires on a change of focus, which must not reload again.
 			this.wasHidden = false;
-			if (this.unshownEdit) {
+			if (this.unshownEdit || this.needsFullMap) {
 				void this.sendProvinceMapSummaryToWebview(false);
 			}
 		}
@@ -115,6 +123,7 @@ export class WorldMap {
 
 	private releaseMemory(): void {
 		this.cachedWorldMap = undefined;
+		this.mapTransfer = undefined;
 		this.releaseIfIdle();
 	}
 
@@ -166,6 +175,7 @@ export class WorldMap {
 		this.panel = undefined;
 		this.editsBeforeDependencies.clear();
 		this.unshownEdit = undefined;
+		this.needsFullMap = false;
 		this.releaseMemory();
 	}
 
@@ -228,6 +238,14 @@ export class WorldMap {
 					}
 					await this.sendProvinceMapSummaryToWebview(msg.force);
 					break;
+				case "maploaded": {
+					const transfer = this.mapTransfer;
+					if (transfer?.id === msg.transferId) {
+						this.mapTransfer = undefined;
+						this.mapDisplayed(transfer.data, transfer.edit);
+					}
+					break;
+				}
 				case "requestprovinces":
 				case "requeststates":
 				case "requestcountries":
@@ -270,18 +288,34 @@ export class WorldMap {
 			data: JSON.stringify(slice(value, msg.start, msg.end)),
 			start: msg.start,
 			end: msg.end,
+			...(msg.transferId === undefined ? {} : { transferId: msg.transferId }),
 		} as WorldMapMessage);
 	}
 
 	private async sendItemData(msg: RequestMapItemMessage): Promise<void> {
+		const transfer = msg.transferId === undefined ? undefined : this.mapTransfer;
+		if (!this.panel?.visible || (msg.transferId !== undefined && msg.transferId !== transfer?.id)) {
+			return;
+		}
+
 		this.pendingRequests++;
 		try {
 			const { field, responseCommand } = requestItemData[msg.command];
-			await this.sendMapData(
-				responseCommand,
-				msg,
-				(await this.worldMapLoader.getWorldMap())[field],
-			);
+			// A full transfer reads every slice from the same map as its summary.
+			const map = transfer?.data ?? await this.worldMapLoader.getWorldMap();
+			const delivered = await this.sendMapData(responseCommand, msg, map[field]);
+			if (!delivered && transfer && transfer === this.mapTransfer) {
+				this.mapTransfer = undefined;
+			}
+		} catch (e) {
+			// A response to an abandoned transfer can settle after the replacement starts.
+			if (transfer && transfer !== this.mapTransfer) {
+				return;
+			}
+			if (transfer) {
+				this.mapTransfer = undefined;
+			}
+			throw e;
 		} finally {
 			this.pendingRequests--;
 			this.releaseIfIdle();
@@ -298,6 +332,7 @@ export class WorldMap {
 
 	private async sendProvinceMapSummaryToWebview(force: boolean) {
 		const requestSequence = ++this.requestSequence;
+		this.mapTransfer = undefined;
 		this.pendingRequests++;
 		try {
 			// The controls take their flag from the page HTML, so a Refresh that reloads the data
@@ -341,44 +376,17 @@ export class WorldMap {
 					: undefined;
 			// The comparison yields, so a newer request may have started. It compares with the map the
 			// page still shows, which covers these changes too, so this one sends nothing.
-			if (
-				requestSequence !== this.requestSequence ||
-				this.panel === undefined ||
-				// After a summary the page asks for the map piece by piece, and while hidden each
-				// piece would load all of it again. Coming back sends the edit instead.
-				(!changeMessages && this.unshownEdit && !this.panel.visible)
-			) {
+			if (requestSequence !== this.requestSequence || this.panel === undefined) {
 				return;
 			}
 
 			// A partial or failed send leaves no reliable base for the next comparison.
 			this.cachedWorldMap = undefined;
-			let delivered: boolean;
-			if (changeMessages) {
-				delivered = await this.sendDifferences(changeMessages, requestSequence);
-			} else {
-				const summary: WorldMapData = {
-					...worldMap,
-					provinces: [],
-					states: [],
-					countries: [],
-					strategicRegions: [],
-					supplyAreas: [],
-					railways: [],
-					supplyNodes: [],
-				};
-
-				delivered = await this.postMessageToWebview({
-					command: "provincemapsummary",
-					data: summary,
-				} as WorldMapMessage);
-			}
-			if (delivered && requestSequence === this.requestSequence && this.panel) {
-				this.cachedWorldMap = worldMap;
-				// Keep any edit that arrived after this load started.
-				if (edit === this.unshownEdit) {
-					this.unshownEdit = undefined;
-				}
+			if (!changeMessages) {
+				await this.sendFullMap(worldMap, requestSequence, edit);
+			} else if (await this.sendDifferences(changeMessages, requestSequence) &&
+				requestSequence === this.requestSequence && this.panel) {
+				this.mapDisplayed(worldMap, edit);
 			}
 		} catch (e) {
 			error(e);
@@ -389,6 +397,7 @@ export class WorldMap {
 				return;
 			}
 
+			this.mapTransfer = undefined;
 			await this.postMessageToWebview({
 				command: "error",
 				data: localize(
@@ -400,6 +409,52 @@ export class WorldMap {
 		} finally {
 			this.pendingRequests--;
 			this.releaseIfIdle();
+		}
+	}
+
+	private async sendFullMap(worldMap: WorldMapData, id: number, edit: symbol | undefined): Promise<void> {
+		// A map without slices is complete in the summary. Only a streamed map needs an acknowledgement.
+		const hasSlices = [
+			worldMap.provincesCount, worldMap.badProvincesCount, worldMap.statesCount, worldMap.badStatesCount,
+			worldMap.countriesCount, worldMap.strategicRegionsCount, worldMap.badStrategicRegionsCount,
+			worldMap.supplyAreasCount, worldMap.badSupplyAreasCount, worldMap.railwaysCount, worldMap.supplyNodesCount,
+		].some(count => count > 0);
+		this.needsFullMap ||= hasSlices;
+		if (!this.panel?.visible && (this.unshownEdit || this.needsFullMap)) {
+			return;
+		}
+
+		const transfer = hasSlices ? { id, data: worldMap, edit } : undefined;
+		this.mapTransfer = transfer;
+		const delivered = await this.postMessageToWebview({
+			command: "provincemapsummary",
+			data: {
+				...worldMap,
+				provinces: [],
+				states: [],
+				countries: [],
+				strategicRegions: [],
+				supplyAreas: [],
+				railways: [],
+				supplyNodes: [],
+			},
+			...(transfer ? { transferId: id } : {}),
+		});
+		if (transfer) {
+			if (!delivered && this.mapTransfer === transfer) {
+				this.mapTransfer = undefined;
+			}
+		} else if (delivered && id === this.requestSequence && this.panel) {
+			this.mapDisplayed(worldMap, edit);
+		}
+	}
+
+	private mapDisplayed(worldMap: WorldMapData, edit: symbol | undefined): void {
+		this.cachedWorldMap = worldMap;
+		this.needsFullMap = false;
+		// Keep any edit that arrived after this load started.
+		if (edit === this.unshownEdit) {
+			this.unshownEdit = undefined;
 		}
 	}
 

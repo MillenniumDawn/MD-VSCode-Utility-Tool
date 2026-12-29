@@ -228,6 +228,7 @@ interface TokenInFile {
 
 export type WorldMapMessage =
 	| LoadedMessage
+	| MapLoadedMessage
 	| RequestMapItemMessage
 	| MapItemMessage
 	| ErrorMessage
@@ -242,6 +243,11 @@ interface LoadedMessage {
 	force: boolean;
 }
 
+interface MapLoadedMessage {
+	command: "maploaded";
+	transferId: number;
+}
+
 export interface RequestMapItemMessage {
 	command:
 		| "requestprovinces"
@@ -253,6 +259,7 @@ export interface RequestMapItemMessage {
 		| "requestsupplynodes";
 	start: number;
 	end: number;
+	transferId?: number;
 }
 
 export interface MapItemMessage {
@@ -271,6 +278,7 @@ export interface MapItemMessage {
 	data: string;
 	start: number;
 	end: number;
+	transferId?: number;
 }
 
 interface ErrorMessage {
@@ -286,6 +294,7 @@ interface ProgressMessage {
 interface ProvinceMapSummaryMessage {
 	command: "provincemapsummary";
 	data: WorldMapData;
+	transferId?: number;
 }
 
 interface OpenFileMessage {
@@ -348,6 +357,8 @@ export function isWorldMapHostMessage(
 	switch (msg.command) {
 		case "loaded":
 			return typeof msg.force === "boolean";
+		case "maploaded":
+			return isTransferId(msg.transferId);
 		case "openfile":
 			return (
 				typeof msg.file === "string" &&
@@ -365,9 +376,14 @@ export function isWorldMapHostMessage(
 				typeof msg.start === "number" && Number.isSafeInteger(msg.start) &&
 				typeof msg.end === "number" && Number.isSafeInteger(msg.end) &&
 				msg.start < msg.end && msg.end - msg.start <= 5000 &&
-				(msg.start >= 0 || syntheticMapItemCommands.has(msg.command))
+				(msg.start >= 0 || syntheticMapItemCommands.has(msg.command)) &&
+				(msg.transferId === undefined || isTransferId(msg.transferId))
 			);
 	}
+}
+
+function isTransferId(id: unknown): boolean {
+	return typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 }
 
 export type ProgressReporter = (progress: string) => Promise<void>;

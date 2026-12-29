@@ -82,8 +82,10 @@ export class WorldMapContainer implements vscode.WebviewPanelSerializer {
     private async onCloseTextDocument(document: vscode.TextDocument): Promise<void> {
         // Closing a file that was only read changes nothing, but a deleted or renamed one is only
         // noticed here.
-        if (this.changedDocuments.delete(document.uri.toString()) || !(await isFile(document.uri))) {
-            this.worldMap?.onDocumentChange(document.uri);
+        const changed = this.changedDocuments.delete(document.uri.toString());
+        const worldMap = this.worldMap;
+        if (worldMap && (changed || !(await isFile(document.uri))) && this.worldMap === worldMap) {
+            worldMap.onDocumentChange(document.uri);
         }
     }
 }

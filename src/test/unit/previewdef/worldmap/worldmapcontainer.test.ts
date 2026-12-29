@@ -193,17 +193,20 @@ describe("previewdef/worldmap/WorldMapContainer closed documents", () => {
 	const stateFile = "file:///mod/history/states/1-State.txt";
 	const document = { uri: { toString: () => stateFile } };
 	let forwarded: string[];
+	let stats: number;
 	let onDisk: boolean;
 	let container: any;
 
 	beforeEach(() => {
 		forwarded = [];
+		stats = 0;
 		onDisk = true;
 		handOver({
 			FileType: { File: 1 },
 			workspace: {
 				fs: {
 					stat: async () => {
+						stats++;
 						if (!onDisk) {
 							throw new Error("no such file");
 						}
@@ -222,6 +225,12 @@ describe("previewdef/worldmap/WorldMapContainer closed documents", () => {
 		await container.onCloseTextDocument(document);
 
 		assert.deepStrictEqual(forwarded, []);
+	});
+
+	it("does not check the filesystem on close when no map is open", async () => {
+		container.worldMap = undefined;
+		await container.onCloseTextDocument(document);
+		assert.strictEqual(stats, 0);
 	});
 
 	it("closing a changed file forwards the close, once", async () => {

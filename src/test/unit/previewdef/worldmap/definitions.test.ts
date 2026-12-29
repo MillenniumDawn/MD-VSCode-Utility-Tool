@@ -1,6 +1,20 @@
 import * as assert from "assert";
 import { isWorldMapHostMessage } from "../../../../previewdef/worldmap/definitions";
 
+describe("world map transfer messages", () => {
+	it("accepts a positive transfer ID and retains the slice size limit", () => {
+		const slice = { command: "requeststates", start: 0, end: 1, transferId: 3 };
+		assert.ok(isWorldMapHostMessage(slice));
+		assert.ok(isWorldMapHostMessage({ command: "maploaded", transferId: 3 }));
+		assert.ok(!isWorldMapHostMessage({ ...slice, end: 5001 }));
+		for (const transferId of [0, -1, 1.5, Infinity, "3"]) {
+			assert.ok(!isWorldMapHostMessage({ ...slice, transferId }));
+			assert.ok(!isWorldMapHostMessage({ command: "maploaded", transferId }));
+		}
+		assert.ok(!isWorldMapHostMessage({ command: "maploaded" }));
+	});
+});
+
 const syntheticCommands = ["requestprovinces", "requeststates", "requeststrategicregions", "requestsupplyareas"];
 
 describe("world-map item request ranges", () => {
