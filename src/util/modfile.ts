@@ -38,6 +38,9 @@ let lastStatus: { modFile: vscode.Uri | undefined; error: boolean } = {
 	error: false,
 };
 
+// Numbers the checks, so a slow one cannot draw over what a later one drew.
+let latestCheck = 0;
+
 export function registerModFile(): vscode.Disposable {
 	const disposables: vscode.Disposable[] = [];
 	disposables.push(
@@ -149,15 +152,29 @@ function onChangeWorkspaceConfiguration(
 async function checkAndUpdateModFileStatus(
 	modFile: vscode.Uri | undefined,
 ): Promise<void> {
-	if (modFile === undefined) {
+	const check = ++latestCheck;
+	let selected = modFile;
+	if (selected === undefined) {
+		// Drawn before the folders are searched, so the item is there even if that fails.
 		updateSelectedModFileStatus(undefined);
+		try {
+			selected = await getSelectedModFileUri();
+		} catch (e) {
+			error(e);
+		}
+		if (selected === undefined) {
+			return;
+		}
+	}
+
+	const missing = !(await isFile(selected));
+	if (check !== latestCheck) {
 		return;
 	}
 
-	const error = !(await isFile(modFile));
-
-	updateSelectedModFileStatus(modFile, error);
-	if (error) {
+	updateSelectedModFileStatus(selected, missing);
+	// The popup is only for a path the user set.
+	if (missing && modFile !== undefined) {
 		void host().window.showErrorMessage(
 			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
 		);
