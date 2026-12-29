@@ -128,15 +128,20 @@ describe("previewdef/focustree preview fingerprints", () => {
 		mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({}));
 		mock.method(imagecache, "getSpriteByGfxName", async () => ({ width: 8, height: 8, frame: () => undefined }));
 		const source = "focus_tree = { id = own focus = { id = own_focus x = 0 y = 0 } }";
+		const commentsOnly = "# No focus trees";
 		let text = source + "\n}";
+		let loaderFails = false;
 		const options = { partial: false, dependencyChanged: false };
 		const render = () => preview.renderContent({ getText: () => text }, fakeUri, panel.webview, options);
 		preview.focusTreeLoader = {
 			file,
 			setProgressListener: () => undefined,
 			load: async () => {
+				if (loaderFails) {
+					throw new Error("Focus data unavailable");
+				}
 				parseHoi4File(text, "In file " + file + ":\n");
-				return { result: { focusTrees: [tree("own", false)], gfxFiles: [], overlayGfxFiles: [] } };
+				return { result: { focusTrees: text === commentsOnly ? [] : [tree("own", false)], gfxFiles: [], overlayGfxFiles: [] } };
 			},
 		};
 
@@ -153,6 +158,21 @@ describe("previewdef/focustree preview fingerprints", () => {
 		assert.match((updates.at(-1) as { message: string }).message, /Showing the last available focus tree.*\(2, 2\)/s);
 		text = source;
 		assert.strictEqual(await render(), null);
+		assert.deepStrictEqual(updates.at(-1), { type: "renderError", message: "" });
+
+		text += "\n}";
+		assert.strictEqual(await render(), null);
+		const warning = updates.at(-1);
+		assert.match((warning as { message: string }).message, /Showing the last available focus tree.*\(2, 2\)/s);
+
+		text = commentsOnly;
+		loaderFails = true;
+		assert.strictEqual(await render(), null);
+		assert.strictEqual(updates.at(-1), warning, "a load failure cannot confirm that the syntax recovered");
+
+		loaderFails = false;
+		options.dependencyChanged = true;
+		assert.strictEqual(await render(), null, "the last rendered tree stays visible");
 		assert.deepStrictEqual(updates.at(-1), { type: "renderError", message: "" });
 	});
 });

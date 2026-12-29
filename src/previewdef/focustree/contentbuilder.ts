@@ -85,7 +85,15 @@ async function registerTreeLinkStyles(styleTable: StyleTable, layout: FocusTreeL
     registerFocusLinkStyles(styleTable, images, state);
 }
 
-export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: ProgressCallback, options?: { resolveIcons?: boolean; dependencyChanged?: boolean; token?: CancellationLike; reportSyntaxErrors?: boolean }): Promise<FocusTreePayload | null> {
+interface FocusTreeBuildOptions {
+    resolveIcons?: boolean;
+    dependencyChanged?: boolean;
+    token?: CancellationLike;
+    reportSyntaxErrors?: boolean;
+    onNoFocusTrees?: () => void;
+}
+
+export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: ProgressCallback, options?: FocusTreeBuildOptions): Promise<FocusTreePayload | null> {
     const resolveIcons = options?.resolveIcons !== false;
     // This build's own cancellation: set when the caller timed out, was superseded or was closed.
     const token = options?.token;
@@ -104,6 +112,7 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
 
         const focusTrees = focusTreesToDisplay(loadResult.result.focusTrees);
         if (focusTrees.length === 0) {
+            options?.onNoFocusTrees?.();
             return null;
         }
         const layout = loadResult.result.layout ?? standardFocusTreeLayout;

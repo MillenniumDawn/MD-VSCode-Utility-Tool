@@ -283,10 +283,12 @@ class FocusTreePreview extends UpdateablePreviewBase {
             // render budget. The rendered focus/inlay HTML is identical to a full render, only the
             // styleTable's icon CSS differs, so the change detection below costs no icon work.
             let structure: FocusTreePayload | null;
+            let parsedWithoutTrees = false;
             try {
                 structure = await withTimeout(
                     buildFocusTreePayload(this.focusTreeLoader, progress, {
                         resolveIcons: false, dependencyChanged: options.dependencyChanged, token, reportSyntaxErrors: true,
+                        onNoFocusTrees: () => { parsedWithoutTrees = true; },
                     }),
                     focusTreeRenderTimeout,
                     () => {
@@ -336,6 +338,11 @@ class FocusTreePreview extends UpdateablePreviewBase {
 
             if (structure === null) {
                 if (options.partial && this.lastStructurePayload !== undefined) {
+                    // A successful empty parse can clear the syntax warning while the last tree
+                    // stays visible. A load failure also returns null, so check what completed.
+                    if (parsedWithoutTrees) {
+                        this.setRenderError(undefined);
+                    }
                     return null;
                 }
                 this.resetStructureState();

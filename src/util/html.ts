@@ -195,11 +195,11 @@ export function errorPageContent(cause: unknown): string {
  */
 function reloadButtonScript(buttonId: string): DynamicScript {
     return {
-        content: `(function(){
+        content: `document.addEventListener('DOMContentLoaded', function () {
             var api = acquireVsCodeApi();
             var btn = document.getElementById('${buttonId}');
             if (btn) { btn.addEventListener('click', function(){ api.postMessage({ command: 'reload' }); }); }
-        })();`,
+        }, { once: true });`,
     };
 }
 

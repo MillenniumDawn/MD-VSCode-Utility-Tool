@@ -1,7 +1,8 @@
 import * as assert from "assert";
+import { JSDOM } from "jsdom";
 import type * as vscode from "vscode";
 import { refreshFeatureFlags } from "../../../util/featureflags";
-import { html, loadingShellHtml } from "../../../util/html";
+import { errorPage, html, loadingShellHtml } from "../../../util/html";
 import { handOver } from "../host";
 
 function policyOf(page: string): string[] {
@@ -24,5 +25,29 @@ describe("util/html", () => {
 
 	it("lets no form submit from the loading shell", () => {
 		assert.ok(policyOf(loadingShellHtml("Loading")).includes("form-action 'none'"));
+	});
+
+	it("posts reload when the standalone error page button is clicked", async () => {
+		const uri = { toString: () => "file:///ws/common/national_focus/focuses.txt" } as vscode.Uri;
+		const messages: unknown[] = [];
+		const dom = new JSDOM(errorPage(webview, uri, new Error("Bad focus tree")), {
+			runScripts: "dangerously",
+			beforeParse(window) {
+				Object.assign(window, { acquireVsCodeApi: () => ({
+					postMessage: (message: unknown) => messages.push(structuredClone(message)),
+				}) });
+			},
+		});
+		try {
+			const document = dom.window.document;
+			await new Promise<void>(resolve => document.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
+			const reload = document.querySelector<HTMLButtonElement>("#preview-reload");
+			assert.ok(reload);
+			assert.deepStrictEqual(messages, []);
+			reload.click();
+			assert.deepStrictEqual(messages, [{ command: "reload" }]);
+		} finally {
+			dom.window.close();
+		}
 	});
 });

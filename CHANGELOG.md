@@ -6,7 +6,7 @@ Unreleased
 - [ Previews ] Icons and portraits are converted for display in about half the time.
 
   Bugfixes:
-- [ Focus Tree Previewer ] Syntax errors show the parser message and mark the preview when it still displays the last valid tree. Issue #1065.
+- [ Focus Tree Previewer ] Syntax errors show the parser message and keep the last valid tree during edits. Reload retries the error page, and the warning clears when the file parses again. Issue #1065.
 - [ Focus Tree Previewer ] Search and its match count appear before the condition selectors, so both stay visible when the two selectors are shown in a split editor. Issue #1062.
 - [ Previews ] Localised text no longer shows colour codes, icon names, `\n` or `\"` as they are written in the file, and `$KEY$` shows that key's text. An icon beside a bare number is named in words, such as `command power 10`. Issue #1057.
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
