@@ -64,6 +64,18 @@ describe("previewdef/mio/contentbuilder", () => {
 		assert.strictEqual(firstLast.hash, firstFirst.hash);
 	});
 
+	it("reveals the trait ID on hover without shifting the name", async () => {
+		const { update } = normalizeRender(await renderMioFile(loader, uri, webview));
+		assert.ok(update?.styleCss);
+		const card = (update.data?.renderedTrait as Record<string, Record<string, string>>)["test_org"]!["trait_a"]!;
+		assert.match(card, /grid-name st-trait-label st-trait-label-id">\s*<span class="grid-name-id">trait_a<\/span>/);
+		assert.match(card, /grid-name st-trait-label st-trait-label-name">\s*<span class="grid-name-text">/);
+		assert.match(update.styleCss, /\.st-trait-label \{[^}]*position: absolute;/);
+		assert.match(update.styleCss, /\.st-trait-label-id \{[^}]*display: none;/);
+		assert.match(update.styleCss, /\.st-trait-common:hover \.st-trait-label-id \{ display: block; \}/);
+		assert.doesNotMatch(update.styleCss, /\.st-trait-common:hover \.st-trait-label-name\b/);
+	});
+
 	it("keeps the spaces of a name so it wraps between words, and puts all of it in the tooltip", async () => {
 		const name = "Dedicated <Production> Line";
 		const escaped = "Dedicated &lt;Production&gt; Line";
