@@ -1,6 +1,8 @@
 import * as assert from "assert";
+import { mock } from "node:test";
 import { WorldMap } from "../../../../previewdef/worldmap/worldmap";
 import { WorldMapData } from "../../../../previewdef/worldmap/definitions";
+import { Loader } from "../../../../util/loader/loader";
 import { handOver } from "../../host";
 
 function emptyMap(width: number): WorldMapData {
@@ -816,5 +818,331 @@ describe("previewdef/worldmap/WorldMap supply-area flag", () => {
 		configuration.enableSupplyArea = true;
 		await (wm as any).onEnableSupplyAreaChanged();
 		assert.strictEqual((wm as any).supplyAreaFlagKnownToWebview, false, "a panel-less push stays unapplied");
+	});
+});
+// Issue #1064: an edit made while the tab is hidden has to reach the page when the tab comes back.
+describe("previewdef/worldmap/WorldMap edits while hidden", () => {
+	const stateFile = "history/states/1-State.txt";
+	const otherStateFile = "history/states/2-State.txt";
+
+	// The files on disk as one number, which a load reads as it starts. The next load then waits on
+	// `gate`, and throws when `fail` is set.
+	let disk: { width: number; loads: number; gate?: Deferred; fail: boolean };
+
+	// On the real base class, so a load asked for while another runs joins it.
+	class DiskLoader extends Loader<WorldMapData> {
+		private queued = false;
+
+		protected override async shouldReloadImpl() {
+			return this.queued;
+		}
+
+		protected async loadImpl() {
+			this.queued = false;
+			disk.loads++;
+			const result = emptyMap(disk.width);
+			const { gate, fail } = disk;
+			disk.gate = undefined;
+			await gate?.promise;
+			if (fail) {
+				throw new Error("boom");
+			}
+			return { result, dependencies: [stateFile, otherStateFile] };
+		}
+
+		shallowForceReload() {
+			this.queued = true;
+		}
+
+		isShallowReloadPending() {
+			return this.queued;
+		}
+	}
+
+	beforeEach(() => {
+		disk = { width: 1, loads: 0, fail: false };
+		mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		handOver({
+			Disposable: {
+				from: () => ({ dispose: () => undefined }),
+			},
+			window: {
+				createOutputChannel: () => ({
+					appendLine: () => undefined,
+					dispose: () => undefined,
+				}),
+			},
+			workspace: {
+				getConfiguration: () => ({ enableSupplyArea: false }),
+			},
+		} as any);
+	});
+
+	afterEach(() => mock.timers.reset());
+
+	// Lets every send that is not waiting on a gate finish.
+	const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+	// A map whose page has asked for it once and been sent width 1.
+	async function openMap(retainContextWhenHidden = true) {
+		const posts: { command: string; data?: any }[] = [];
+		const panel = { ...webviewPanel(posts), options: { retainContextWhenHidden } };
+		const wm = new WorldMap(panel as any);
+		// A release installs a fresh loader, as it does outside the tests.
+		let loader = new DiskLoader();
+		Object.defineProperty(wm, "worldMapLoader", {
+			get: () => loader,
+			set: () => {
+				loader = new DiskLoader();
+			},
+		});
+		const pageAsks = () => (wm as any).onMessage({ command: "loaded", force: false }) as Promise<void>;
+		await pageAsks();
+		// The width of every map sent to the page so far.
+		const sent = () => posts.filter((p) => p.command === "provincemapsummary").map((p) => p.data.width);
+		return { wm, posts, pageAsks, sent };
+	}
+
+	function change(wm: WorldMap, file = stateFile): void {
+		wm.onDocumentChange({ toString: () => `file:///mod/${file}` } as any);
+	}
+
+	// An edit whose debounce has run out.
+	async function save(wm: WorldMap, width: number, file = stateFile): Promise<void> {
+		disk.width = width;
+		change(wm, file);
+		mock.timers.tick(1000);
+		await settle();
+	}
+
+	async function comeBack(wm: WorldMap): Promise<void> {
+		show(wm);
+		await settle();
+	}
+
+	// Comes back and leaves the reload that starts waiting, with the files already read.
+	async function startReload(wm: WorldMap): Promise<Deferred> {
+		const gate = deferred();
+		disk.gate = gate;
+		await comeBack(wm);
+		return gate;
+	}
+
+	it("an edit made while hidden is sent once when the tab comes back", async () => {
+		const { wm, sent } = await openMap();
+
+		hide(wm);
+		await save(wm, 2);
+		assert.strictEqual(disk.loads, 1, "nothing is loaded for a hidden tab");
+
+		await comeBack(wm);
+		assert.deepStrictEqual(sent(), [1, 2]);
+
+		// A change of focus, then a second trip away and back.
+		await comeBack(wm);
+		hide(wm);
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("several edits missed while hidden cause one reload", async () => {
+		const { wm, sent } = await openMap();
+
+		hide(wm);
+		await save(wm, 2);
+		await save(wm, 3, otherStateFile);
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1, 3]);
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("coming back reloads nothing when no file the map uses changed", async () => {
+		const { wm, sent } = await openMap();
+
+		hide(wm);
+		await comeBack(wm);
+		hide(wm);
+		await save(wm, 2, "common/ideas/ideas.txt");
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1]);
+		assert.strictEqual(disk.loads, 1);
+	});
+
+	it("an edit already shown while visible is not loaded again on return", async () => {
+		const { wm, sent } = await openMap();
+
+		await save(wm, 2);
+		hide(wm);
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("an edit whose debounce ends after the tab was hidden is remembered", async () => {
+		const { wm, sent } = await openMap();
+
+		disk.width = 2;
+		change(wm);
+		hide(wm);
+		mock.timers.tick(1000);
+		await settle();
+		assert.strictEqual(disk.loads, 1);
+
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+	});
+
+	it("hiding again during the reload keeps the edit for the next return", async () => {
+		const { wm, sent } = await openMap();
+		hide(wm);
+		await save(wm, 2);
+
+		const gate = await startReload(wm);
+		hide(wm);
+		gate.resolve();
+		await settle();
+		assert.deepStrictEqual(sent(), [1], "a hidden page is not sent the map");
+
+		await comeBack(wm);
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(disk.loads, 3);
+	});
+
+	it("hiding and showing again during the reload sends the map once", async () => {
+		const { wm, sent } = await openMap();
+		hide(wm);
+		await save(wm, 2);
+
+		const gate = await startReload(wm);
+		hide(wm);
+		show(wm);
+		gate.resolve();
+		await settle();
+		assert.deepStrictEqual(sent(), [1, 2]);
+
+		const loads = disk.loads;
+		hide(wm);
+		await comeBack(wm);
+
+		assert.strictEqual(disk.loads, loads, "the edit no longer counts as missed");
+	});
+
+	it("an edit missed during a reload is not lost to the load it joins", async () => {
+		const { wm, sent } = await openMap();
+		hide(wm);
+		await save(wm, 2);
+
+		const gate = await startReload(wm);
+		hide(wm);
+		await save(wm, 3);
+		show(wm);
+		gate.resolve();
+		await settle();
+
+		assert.strictEqual(sent().at(-1), 3);
+	});
+
+	it("an edit that joins an older load is sent again on the next return", async () => {
+		const { wm, sent } = await openMap();
+		const gate = deferred();
+		disk.gate = gate;
+
+		await save(wm, 2);
+		await save(wm, 3);
+		gate.resolve();
+		await settle();
+		hide(wm);
+		await comeBack(wm);
+
+		assert.strictEqual(sent().at(-1), 3);
+	});
+
+	it("changes compared while the tab was being hidden are still sent, and not loaded again", async () => {
+		const { wm } = await openMap();
+		const webview = wm.panel!.webview as any;
+		const post = webview.postMessage;
+		webview.postMessage = async (message: any) => {
+			if (message.data === "Comparing changes...") {
+				hide(wm);
+			}
+			return post(message);
+		};
+
+		await save(wm, 1);
+		await comeBack(wm);
+
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("a failed reload is retried on the next return, not on a change of focus", async () => {
+		const quiet = quietErrors();
+		try {
+			const { wm, posts, sent } = await openMap();
+			hide(wm);
+			await save(wm, 2);
+			disk.fail = true;
+
+			await comeBack(wm);
+			await comeBack(wm);
+			assert.strictEqual(disk.loads, 2);
+			assert.strictEqual(posts.at(-1)!.command, "error");
+
+			disk.fail = false;
+			hide(wm);
+			await comeBack(wm);
+
+			assert.deepStrictEqual(sent(), [1, 2]);
+		} finally {
+			quiet.restore();
+		}
+	});
+
+	it("a page that is not retained is left to ask for the map itself", async () => {
+		const { wm, pageAsks, sent } = await openMap(false);
+
+		hide(wm);
+		await save(wm, 2);
+		await comeBack(wm);
+		assert.strictEqual(disk.loads, 1, "showing the tab loads nothing by itself");
+
+		await pageAsks();
+
+		assert.deepStrictEqual(sent(), [1, 2]);
+		assert.strictEqual(disk.loads, 2);
+	});
+
+	it("disposing the panel drops a missed edit and a pending one", async () => {
+		const { wm, sent } = await openMap();
+		hide(wm);
+		await save(wm, 2);
+
+		change(wm);
+		wm.dispose();
+		mock.timers.tick(1000);
+		await settle();
+
+		assert.deepStrictEqual(sent(), [1]);
+		assert.strictEqual(disk.loads, 1);
+	});
+
+	it("disposing the panel during the reload sends nothing", async () => {
+		const { wm, sent } = await openMap();
+		hide(wm);
+		await save(wm, 2);
+
+		const gate = await startReload(wm);
+		wm.dispose();
+		gate.resolve();
+		await settle();
+
+		assert.deepStrictEqual(sent(), [1]);
+		assert.strictEqual(disk.loads, 2);
 	});
 });

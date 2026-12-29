@@ -8,6 +8,7 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+- [ World Map ] An edit made while the map tab is hidden now shows when you come back to it, instead of the map keeping the old data until you press Refresh. Closing a map file you only read also no longer reloads the map. Issue #1064.
 
 v1.1.56
 

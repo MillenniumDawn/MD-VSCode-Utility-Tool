@@ -60,6 +60,9 @@ export class WorldMap {
 	private cachedWorldMap: WorldMapData | undefined;
 	private requestSequence = 0;
 	private pendingRequests = 0;
+	// Set anew by each edit to a file the map uses, and cleared once the page is sent a map with it.
+	private unshownEdit: symbol | undefined;
+	private wasHidden = false;
 
 	private lastRequestedExportUri: vscode.Uri | undefined;
 	private lastRequestedExportRequestId = 0;
@@ -91,9 +94,22 @@ export class WorldMap {
 	// hidden, release the extension-host copy so it doesn't linger for the whole session. The
 	// webview keeps its own rendered copy (when retainContextWhenHidden is on), so the map is
 	// still shown immediately on return; any further data request reloads from disk on demand.
+	// An edit made meanwhile is sent on return.
 	private onViewStateChanged(): void {
-		if (this.panel && !this.panel.visible) {
+		if (!this.panel) {
+			return;
+		}
+
+		if (!this.panel.visible) {
+			this.wasHidden = true;
 			this.releaseMemory();
+		} else if (this.wasHidden) {
+			// This event also fires on a change of focus, which must not reload again.
+			this.wasHidden = false;
+			// A page that is not retained is rebuilt on show and asks for the map itself.
+			if (this.unshownEdit && this.panel.options.retainContextWhenHidden) {
+				void this.reloadMap();
+			}
 		}
 	}
 
@@ -116,7 +132,7 @@ export class WorldMap {
 
 	public onDocumentChange = debounceByInput(
 		(uri: vscode.Uri) => {
-			if (!this.worldMapDependencies || !this.panel?.visible) {
+			if (!this.worldMapDependencies || !this.panel) {
 				return;
 			}
 
@@ -125,7 +141,10 @@ export class WorldMap {
 					matchPathEnd(uri.toString(), d.split("/")),
 				)
 			) {
-				void this.sendProvinceMapSummaryToWebview(false);
+				this.unshownEdit = Symbol();
+				if (this.panel.visible) {
+					void this.sendProvinceMapSummaryToWebview(false);
+				}
 			}
 		},
 		(uri) => uri.toString(),
@@ -176,10 +195,14 @@ export class WorldMap {
 			return;
 		}
 
+		await this.reloadMap();
+	}
+
+	private async reloadMap(): Promise<void> {
 		await this.sendProvinceMapSummaryToWebview(false);
-		// A summary send that joined a load already in flight returns data read before the setting
-		// changed, leaving the reload queued; one more pass then publishes the new mode.
-		if (this.worldMapLoader.isShallowReloadPending()) {
+		// A summary send that joined a load already in flight returns data read before the change
+		// that asked for it, leaving the reload queued; one more pass then publishes the change.
+		if (this.panel && this.worldMapLoader.isShallowReloadPending()) {
 			await this.sendProvinceMapSummaryToWebview(false);
 		}
 	}
@@ -264,6 +287,7 @@ export class WorldMap {
 
 	private async sendProvinceMapSummaryToWebview(force: boolean) {
 		const requestSequence = ++this.requestSequence;
+		let edit = this.unshownEdit;
 		this.pendingRequests++;
 		try {
 			// The controls take their flag from the page HTML, so a Refresh that reloads the data
@@ -283,6 +307,10 @@ export class WorldMap {
 				return;
 			}
 			this.worldMapDependencies = dependencies;
+			// A reload still queued means this joined an older load, which may predate the edit.
+			if (edit && this.worldMapLoader.isShallowReloadPending()) {
+				edit = undefined;
+			}
 			const changeMessages =
 				!force && this.cachedWorldMap
 					? await this.compareWorldMaps(this.cachedWorldMap, worldMap)
@@ -291,7 +319,10 @@ export class WorldMap {
 			// page still shows, which covers these changes too, so this one sends nothing.
 			if (
 				requestSequence !== this.requestSequence ||
-				this.panel === undefined
+				this.panel === undefined ||
+				// After a summary the page asks for the map piece by piece, and while hidden each
+				// piece would load all of it again. Coming back sends the edit instead.
+				(!changeMessages && this.unshownEdit && !this.panel.visible)
 			) {
 				return;
 			}
@@ -299,24 +330,27 @@ export class WorldMap {
 
 			if (changeMessages) {
 				await this.sendDifferences(changeMessages);
-				return;
+			} else {
+				const summary: WorldMapData = {
+					...worldMap,
+					provinces: [],
+					states: [],
+					countries: [],
+					strategicRegions: [],
+					supplyAreas: [],
+					railways: [],
+					supplyNodes: [],
+				};
+
+				await this.postMessageToWebview({
+					command: "provincemapsummary",
+					data: summary,
+				} as WorldMapMessage);
 			}
-
-			const summary: WorldMapData = {
-				...worldMap,
-				provinces: [],
-				states: [],
-				countries: [],
-				strategicRegions: [],
-				supplyAreas: [],
-				railways: [],
-				supplyNodes: [],
-			};
-
-			await this.postMessageToWebview({
-				command: "provincemapsummary",
-				data: summary,
-			} as WorldMapMessage);
+			// Kept when another edit arrived since this load was asked for.
+			if (edit === this.unshownEdit) {
+				this.unshownEdit = undefined;
+			}
 		} catch (e) {
 			error(e);
 			if (

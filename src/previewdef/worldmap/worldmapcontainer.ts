@@ -4,10 +4,12 @@ import { Commands, ConfigurationKey, WebviewType } from '../../constants';
 import { WorldMap } from './worldmap';
 import { contextContainer } from '../../context';
 import { localize } from '../../util/i18n';
-import { getConfiguration, previewWebviewOptions } from '../../util/vsccommon';
+import { getConfiguration, isFile, previewWebviewOptions } from '../../util/vsccommon';
 
 export class WorldMapContainer implements vscode.WebviewPanelSerializer {
     private worldMap: WorldMap | undefined = undefined;
+    // The documents changed while open, whose close may discard what the map shows.
+    private changedDocuments = new Set<string>();
 
     public register(): vscode.Disposable {
         const disposables: vscode.Disposable[] = [];
@@ -73,10 +75,15 @@ export class WorldMapContainer implements vscode.WebviewPanelSerializer {
     }
 
     private onChangeTextDocument(e: vscode.TextDocumentChangeEvent): void {
+        this.changedDocuments.add(e.document.uri.toString());
         this.worldMap?.onDocumentChange(e.document.uri);
     }
 
-    private onCloseTextDocument(document: vscode.TextDocument): void {
-        this.worldMap?.onDocumentChange(document.uri);
+    private async onCloseTextDocument(document: vscode.TextDocument): Promise<void> {
+        // Closing a file that was only read changes nothing, but a deleted or renamed one is only
+        // noticed here.
+        if (this.changedDocuments.delete(document.uri.toString()) || !(await isFile(document.uri))) {
+            this.worldMap?.onDocumentChange(document.uri);
+        }
     }
 }
