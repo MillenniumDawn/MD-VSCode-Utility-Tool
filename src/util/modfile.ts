@@ -31,12 +31,24 @@ export const workspaceModFilesCache = new PromiseCache({
 	life: 10 * 1000,
 });
 
+type ModFileError = "missing" | "unreadable";
+
 // What the item last showed, so a redraw for a reason unrelated to the mod file -- the parent list
 // changed -- keeps the error marker rather than resetting it to "fine" until the next real check.
-let lastStatus: { modFile: vscode.Uri | undefined; error: boolean } = {
+let lastStatus: { modFile: vscode.Uri | undefined; error: ModFileError | undefined } = {
 	modFile: undefined,
-	error: false,
+	error: undefined,
 };
+
+let statusCheckSequence = 0;
+let latestSelectionCheck = 0;
+let latestAppliedCheck = 0;
+
+// Both the existence check and previews' descriptor reads can update the item. Number them
+// before their first await so an older result cannot replace the status a newer check drew.
+export function beginModFileStatusCheck(): number {
+	return ++statusCheckSequence;
+}
 
 export function registerModFile(): vscode.Disposable {
 	const disposables: vscode.Disposable[] = [];
@@ -68,9 +80,20 @@ export function registerModFile(): vscode.Disposable {
 
 export function updateSelectedModFileStatus(
 	modFile: vscode.Uri | undefined,
-	error: boolean = false,
+	error?: ModFileError,
+	check = beginModFileStatusCheck(),
 ): void {
+	if (check < latestSelectionCheck || check < latestAppliedCheck) {
+		return;
+	}
+	latestAppliedCheck = check;
 	lastStatus = { modFile, error };
+	redrawSelectedModFileStatus();
+}
+
+/** Redraws the item with the mod file and error state it last showed. */
+export function redrawSelectedModFileStatus(): void {
+	const { modFile, error } = lastStatus;
 	if (modFileStatusContainer.current) {
 		const modName = modFileStatusContainer.current;
 		const parents = getParentModUris();
@@ -125,11 +148,6 @@ export function updateSelectedModFileStatus(
 	}
 }
 
-/** Redraws the item with the mod file and error state it last showed. */
-export function redrawSelectedModFileStatus(): void {
-	updateSelectedModFileStatus(lastStatus.modFile, lastStatus.error);
-}
-
 function onChangeWorkspaceConfiguration(
 	e: vscode.ConfigurationChangeEvent,
 ): void {
@@ -149,15 +167,34 @@ function onChangeWorkspaceConfiguration(
 async function checkAndUpdateModFileStatus(
 	modFile: vscode.Uri | undefined,
 ): Promise<void> {
-	if (modFile === undefined) {
-		updateSelectedModFileStatus(undefined);
+	const check = beginModFileStatusCheck();
+	// A new selection invalidates older reads immediately, even if its own check is pending.
+	latestSelectionCheck = check;
+	let selected = modFile;
+	if (selected === undefined) {
+		// Drawn before the folders are searched, so the item is there even if that fails.
+		updateSelectedModFileStatus(undefined, undefined, check);
+		try {
+			selected = await getSelectedModFileUri();
+		} catch (e) {
+			error(e);
+		}
+		if (selected === undefined) {
+			return;
+		}
+	}
+
+	const missing = !(await isFile(selected));
+	if (check !== latestSelectionCheck) {
 		return;
 	}
 
-	const error = !(await isFile(modFile));
-
-	updateSelectedModFileStatus(modFile, error);
-	if (error) {
+	updateSelectedModFileStatus(selected, missing ? "missing" : undefined, check);
+	// A later preview can find the file even if it cannot read or parse it.
+	if (
+		missing && modFile !== undefined && lastStatus.error === "missing" &&
+		lastStatus.modFile?.toString() === modFile.toString()
+	) {
 		void host().window.showErrorMessage(
 			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
 		);

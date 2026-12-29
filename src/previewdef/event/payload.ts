@@ -32,6 +32,7 @@ export interface EventGraphEventNode extends GraphNodeBase {
 	kind: "event";
 	eventId: string;
 	eventType: HOIEventType;
+	// Empty when the event fires in no scope the file names.
 	scope: string;
 	title: LocText;
 	major: boolean;
