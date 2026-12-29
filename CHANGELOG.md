@@ -8,7 +8,8 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
-- [ Previews ] In Russian, Korean and Chinese, the zoom button tooltips in technology previews and the container window button tooltip in interface window previews are now translated instead of staying English. Issue #1060.
+- [ Previews ] A condition or effect in a nested scope no longer starts with a stray dot, so a decision shows `random_owned_controlled_state` instead of `.random_owned_controlled_state`.
+- [ Previews ] Technology zoom tooltips now translate in Russian, Korean and Chinese. Technology, GUI and GFX previews load their translation tables without console errors. Issue #1060.
 
 v1.1.56
 
