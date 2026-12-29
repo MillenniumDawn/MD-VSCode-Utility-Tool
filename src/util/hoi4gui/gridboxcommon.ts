@@ -26,6 +26,8 @@ export interface GridBoxItem {
     isJoint?: boolean;
     htmlId?: string;
     classNames?: string;
+    // How wide the name under the item may be, handed to its slot as --grid-name-width.
+    nameWidth?: number;
 }
 
 interface GridBoxConnectionItemDirection {
@@ -152,7 +154,7 @@ export async function renderGridBoxCommon(
                 ${item.classNames ? item.classNames : ''}
                 ${options.styleTable.style('positionAbsolute', () => `position: absolute;`)}
             "
-            style="${boxStyle(position.x, position.y, xSlotSize, ySlotSize)}">
+            style="${boxStyle(position.x, position.y, xSlotSize, ySlotSize)}${item.nameWidth === undefined ? '' : ` --grid-name-width: ${item.nameWidth}px;`}">
                 ${children}
             </div>`;
     }));

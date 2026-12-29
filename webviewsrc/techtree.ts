@@ -1,4 +1,4 @@
-import { setState, getState, scrollToState, tryRun, subscribeRefreshButton, subscribeNavigators, enableZoom, initCommon } from "./util/common";
+import { setState, getState, scrollToState, tryRun, subscribeRefreshButton, subscribeNavigators, enableZoom, initCommon, restoredSelection } from "./util/common";
 import { vscode } from "./util/vscode";
 import { onUpdateBody } from "./util/updatebody";
 
@@ -137,7 +137,7 @@ onUpdateBody<[HTMLDivElement, HTMLSelectElement]>({ contentIds: ['techtreeconten
 
 window.addEventListener('load', tryRun(function() {
     const element = document.getElementById('folderSelector') as HTMLSelectElement;
-    const folder = getState().folder || element.value;
+    const folder = restoredSelection(element, getState().folder);
     element.value = folder;
     folderChange(folder);
     scrollToState();

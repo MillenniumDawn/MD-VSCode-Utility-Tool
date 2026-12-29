@@ -40,10 +40,9 @@ export async function renderLoaderFile<T>(
 		return {
 			html: () => html(webview, page.content, [
 				previewedFileUriScript(uri),
-				...(page.scripts ?? [
-					...Object.entries(page.data).map(([key, value]) => ({ content: `window.${key} = ${jsonForScript(value)};` })),
-					{ content: i18nTableAsScript() },
-				]),
+				...(page.scripts ?? Object.entries(page.data).map(([key, value]) => ({ content: `window.${key} = ${jsonForScript(value)};` }))),
+				// Outside the fallback above, so a preview that passes scripts of its own gets it too.
+				{ content: i18nTableAsScript() },
 				...renderer.scripts,
 			], [
 				...renderer.styles,

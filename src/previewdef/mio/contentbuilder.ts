@@ -1,13 +1,13 @@
 import type * as vscode from 'vscode';
 import { getSpriteByGfxName, Image, getImageByPath } from '../../util/image/imagecache';
-import { localize, i18nTableAsScript } from '../../util/i18n';
+import { localize } from '../../util/i18n';
 import { randomString, jsonForScript } from '../../util/common';
 import { HOIPartial, toNumberLike, toStringAsSymbolIgnoreCase } from '../../hoiformat/schema';
 import { escapeAttr, htmlEscape } from '../../util/html';
 import { GridBoxType } from '../../hoiformat/gui';
 import { MioLoader } from './loader';
 import { renderLoaderFile } from '../loaderrender';
-import { TOOLBAR_HEIGHT, toolbarWrapper, traceStatusHtml, warningPanelHtml } from '../toolbarparts';
+import { TOOLBAR_HEIGHT, shrinkingDropdownHtml, toolbarWrapper, traceStatusHtml, warningPanelHtml } from '../toolbarparts';
 import { StyleTable, normalizeForStyle } from '../../util/styletable';
 import { Mio, MioTrait, TraitEffect } from './schema';
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
@@ -42,7 +42,6 @@ export async function renderMioFile(loader: MioLoader, uri: vscode.Uri, webview:
             const jsCodes: string[] = [];
             const styleNonce = randomString(32);
             const { baseContent, data } = await renderMios(mios, styleTable, result.gfxFiles, jsCodes, styleNonce, loader.file);
-            jsCodes.push(i18nTableAsScript());
             return { content: baseContent, data, scripts: jsCodes.map(content => ({ content })), styles: [{ nonce: styleNonce }] };
         },
     });
@@ -52,6 +51,8 @@ const leftPadding = 50;
 const topPadding = 50;
 const xGridSize = 87;
 const yGridSize = 117;
+// Allow two lines of text before the availability badge 12px into the next row.
+const traitNameTop = yGridSize - 18;
 
 // The toolbar toggles whose position is remembered between panels. Read on the host because that is
 // where they are stored; the defaults live with the toggles in miopreview.ts.
@@ -146,25 +147,14 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
     // Always render the dropdown (wrapped like #condition-container so it stays one toolbar flex
     // item) so an in-place update can refresh its options and its change listener never re-binds.
     // Hidden for the single-org case; the webview toggles this via #mio-select-container.
-    const mioSelect = `
-        <div id="mio-select-container" class="${mios.length <= 1 ? styleTable.style('mio-select-hidden', () => `display:none`) : ''}">
-            <label for="mios" class="${styleTable.style('miosLabel', () => `margin-right:5px`)}">${localize('miopreview.mio', 'Military Industrial Organization: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <select id="mios" class="select multiple-select" tabindex="0" role="combobox">
-                    ${mioOptionsHtml}
-                </select>
-            </div>
-        </div>`;
+    const mioSelect = shrinkingDropdownHtml(styleTable, 'mio-select-container', 'mios', localize('miopreview.mio', 'Military Industrial Organization: '), {
+        containerClass: mios.length <= 1 ? styleTable.style('mio-select-hidden', () => `display:none`) : '',
+        nativeOptions: mioOptionsHtml,
+    });
 
-    const conditions = `
-        <div id="condition-container">
-            <label for="conditions" class="${styleTable.style('conditionsLabel', () => `margin-right:5px`)}">${localize('miopreview.conditions', 'Conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="conditions" class="select multiple-select" tabindex="0" role="combobox" class="${styleTable.style('conditionsLabel', () => `max-width:400px`)}">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    const conditions = shrinkingDropdownHtml(styleTable, 'condition-container', 'conditions', localize('miopreview.conditions', 'Conditions: '), {
+        selectClass: styleTable.style('conditionSelect', () => `max-width:400px;`),
+    });
 
     const toggles = `
         <label for="show-included-traits" class="${styleTable.style('toggleLabel', () => `margin-right:5px`)}">${localize('miopreview.showInheritedTraits', 'Show inherited traits')}</label>
@@ -195,7 +185,7 @@ async function renderToolBar(mios: Mio[], styleTable: StyleTable, mioOptionsHtml
 // origin, so each header only carries its column offset (left = x * xGridSize).
 async function renderTreeHeaders(mio: Mio, styleTable: StyleTable): Promise<string> {
     return (await Promise.all(mio.textHeaders.map(async header => {
-        const text = (await getLocalisedTextQuick(header.text)) ?? header.text;
+        const text = (await getLocalisedTextQuick(header.text)) || header.text;
         return `<div class="
             ${styleTable.style('mio-tree-header', () => `
                 position: absolute;
@@ -224,8 +214,18 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
     }
 
     styleTable.style('trait-icon-' + normalizeForStyle('-empty'), () => 'background: grey;');
-    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span')}`, `display:inline-block;`);
-    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${styleTable.name('trait-span-display')}`, `margin-top: -12px;`);
+    const labelClass = styleTable.style('trait-label', () => `
+        position: absolute;
+        left: 50%;
+        width: max-content;
+        transform: translateX(-50%);
+        z-index: 5;
+    `);
+    const idClass = styleTable.style('trait-label-id', () => `
+        bottom: ${yGridSize - traitNameTop}px;
+        display: none;
+    `);
+    styleTable.raw(`.${styleTable.name('trait-common')}:hover .${idClass}`, 'display: block;');
 
     const traitBg = await getSpriteByGfxName(traitBackgroundGfx(trait), gfxFiles);
 
@@ -252,6 +252,7 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
             navigator
             ${styleTable.name('trait-icon-' + normalizeForStyle(traitIcon ?? '-empty'))}
             ${styleTable.style('trait-common', () => `
+                position: relative;
                 background-position-x: center;
                 background-position-y: calc(50% - 8px);
                 background-repeat: no-repeat;
@@ -287,28 +288,11 @@ async function renderTrait(trait: MioTrait, styleTable: StyleTable, gfxFiles: st
                 </span>
                 `))).join('')}
             </div>
-            <span
-            class="${styleTable.style('trait-span', () => `
-                margin: 10px -400px;
-                margin-top: 95px;
-                text-align: center;
-                display: none;
-                position: relative;
-                z-index: 5;
-            `)}">
-            ${htmlEscape(trait.id)}
+            <span class="grid-name ${labelClass} ${idClass}">
+                <span class="grid-name-id">${htmlEscape(trait.id)}</span>
             </span>
-            <br/>
-            <span
-            class="${styleTable.style('trait-span-display', () => `
-                margin: 10px -400px;
-                margin-top: 84px;
-                text-align: center;
-                display: inline-block;
-                position: relative;
-                z-index: 5;
-            `)}">
-            ${htmlEscape(traitName)}
+            <span class="grid-name ${labelClass} ${styleTable.style('trait-label-name', () => `top: ${traitNameTop}px;`)}">
+                <span class="grid-name-text">${escapeAttr(traitName)}</span>
             </span>
         </div>
     </div>`;
