@@ -37,6 +37,7 @@ describe("previewdef/gui/contentbuilder", () => {
 		}));
 		const loader = { file, load: async () => ({ result: { guiFiles, gfxFiles: [] } }) } as unknown as GuiFileLoader;
 		const page = JSDOM.fragment(renderedHtml(normalizeRender(await renderGuiFile(loader, uri, webview))));
+		assert.ok(Array.from(page.querySelectorAll("script")).some(script => script.textContent?.includes("window.__i18ntable = ")));
 		const start = source("here").indexOf("windowType");
 		for (const [name, owner] of [["here", null], ["away", dependency]] as const) {
 			const child = page.querySelector(`#containerwindow_${name} .childcontainerwindow_child.navigator`);

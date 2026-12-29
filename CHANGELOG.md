@@ -6,6 +6,9 @@ Unreleased
 - [ Previews ] Icons and portraits are converted for display in about half the time.
 
   Bugfixes:
+- [ Previews ] Localized text displays readable names and descriptions, including references to other translations. Issue #1057.
+- [ Event Previewer ] Event and option conditions hide the internal event scope label. Issue #1058.
+- [ Previews ] Technology, interface window, and sprite previews now load their translated controls. Issue #1060.
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 

@@ -60,6 +60,24 @@ describe("util/localisationIndex", () => {
 	describe("the index", () => {
 		const world = useIndexWorld(__resetLocalisationIndexForTests, { localisationIndex: true });
 
+		it("decodes preview text and resolves nested references with English fallback", async () => {
+			preview(world, "Russian");
+			world.list = (_root, half) => half === "workspace" ? listed(["preview_l_english.yml"]) : [];
+			world.read = () => yml(
+				"l_english:",
+				String.raw` KEY: "£stability_texticon §Y$NAME|H$§!\n\"$MISSING$\" £50"`,
+				' NAME: "English name"',
+				' TAIL: "fallback"',
+				' CYCLE_A: "$CYCLE_B$"',
+				' CYCLE_B: "$CYCLE_A$"',
+				"l_russian:",
+				' NAME: "Имя ($TAIL$)"',
+			);
+
+			assert.strictEqual(await getLocalisedText("KEY", "ru"), 'Имя (fallback) "$MISSING$" £50');
+			assert.strictEqual(await getLocalisedText("CYCLE_A", "ru"), "$CYCLE_A$");
+		});
+
 		describe("multi-language files", () => {
 			beforeEach(() => preview(world, "Russian"));
 

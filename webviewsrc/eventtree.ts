@@ -31,7 +31,7 @@ import {
 	EventGraphUnresolvedNode,
 	EventToolbarFlags,
 } from "../src/previewdef/event/payload";
-import { conditionToLabel, conditionPanel } from "./util/conditiontree";
+import { conditionToLabel, conditionPanel, displayScope } from "./util/conditiontree";
 import {
 	EffectTooltipOptions,
 	TooltipSection,
@@ -445,7 +445,10 @@ function buildEventCard(node: EventGraphEventNode): HTMLDivElement {
 	if (node.eventType !== "country") {
 		badge(meta, "", node.eventType + "_event");
 	}
-	badge(meta, "", node.scope);
+	const scope = displayScope(node.scope);
+	if (scope) {
+		badge(meta, "", scope);
+	}
 	card.appendChild(meta);
 
 	if (showEventConditions && node.trigger !== true) {
@@ -528,7 +531,10 @@ function buildUnresolvedCard(node: EventGraphUnresolvedNode): HTMLDivElement {
 	const meta = document.createElement("div");
 	meta.className = "ev-meta";
 	badge(meta, "ev-badge-hidden", feLocalize("eventtree.unresolved", "Unresolved event"));
-	badge(meta, "", node.scope);
+	const scope = displayScope(node.scope);
+	if (scope) {
+		badge(meta, "", scope);
+	}
 	card.appendChild(meta);
 
 	return card;
@@ -593,8 +599,9 @@ function buildContent(): void {
 // and the condition that guards it.
 export function chipTextFor(edge: EventGraphEdge, guarded: boolean): string {
 	const bits: string[] = [];
-	if (edge.scope && edge.scope !== "{event_target}") {
-		bits.push(edge.scope);
+	const scope = displayScope(edge.scope);
+	if (scope) {
+		bits.push(scope);
 	}
 	if (edge.days) {
 		bits.push(

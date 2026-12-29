@@ -5,6 +5,7 @@ import { convertNodeToJson } from "../../../../hoiformat/schema";
 import { renderTechnologyFile } from "../../../../previewdef/technology/contentbuilder";
 import { TechnologyTreeLoader } from "../../../../previewdef/technology/loader";
 import { getTechnologyTrees, TechnologyTree } from "../../../../previewdef/technology/schema";
+import { renderedHtml } from "../../../../previewdef/updateablepreview";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { parse } from "../../hoi";
 import { handOver } from "../../host";
@@ -19,8 +20,13 @@ async function render(technologyTrees: TechnologyTree[], ...windows: string[]) {
 		result: { technologyTrees, guiFiles, gfxFiles: [], equipmentArchetypes: {}, countryTagsByFolder: {} },
 		dependencies: [],
 	});
-	const page = await renderTechnologyFile(loader, {} as vscode.Uri, {} as vscode.Webview);
+	const uri = { toString: () => "file:///preview.txt" } as vscode.Uri;
+	const webview = { asWebviewUri: (value: vscode.Uri) => value, cspSource: "" } as vscode.Webview;
+	const page = await renderTechnologyFile(loader, uri, webview);
 	assert.ok(typeof page !== "string" && page.update?.data);
+	const html = renderedHtml(page);
+	assert.match(html, /window\.__i18ntable = /);
+	assert.match(html, /window\.techCountries = /);
 	const { contentHtml, folders } = page.update.data;
 	assert.ok(typeof contentHtml === "string");
 	return { contentHtml, folders };

@@ -37,15 +37,15 @@ const integrationPayload: EventGraphPayload = {
             major: false, hidden: false, fireOnlyOnce: false, isTriggeredOnly: true, loop: false,
             meanTimeToHappenBase: 1,
             trigger: { type: 'and', items: [
-                { scopeName: '', nodeContent: 'is_in_array = { global.arabic_countries = THIS.id }' },
-                { scopeName: '', nodeContent: 'has_country_flag = AS_arab_spring_completed' },
+                { scopeName: '{event_target}', nodeContent: 'is_in_array = { global.arabic_countries = THIS.id }' },
+                { scopeName: '{event_target}.overlord', nodeContent: 'has_country_flag = AS_arab_spring_completed' },
             ] },
             nav: { start: 10, end: 20, file: '00_arab_spring.txt' },
         },
         {
             id: 'arab_spring.0.a:1', kind: 'option',
             name: { key: 'arab_spring.0.a', text: 'We must mitigate this crisis!' },
-            trigger: { scopeName: '', nodeContent: 'tag = FROM' },
+            trigger: { scopeName: '{event_target}', nodeContent: 'tag = FROM' },
             effectsRef: 0,
         },
         {
@@ -1167,6 +1167,8 @@ describe('webview/eventtree rendering', () => {
         assert.strictEqual(content().querySelectorAll('.ev-node').length, 4);
         assert.strictEqual(content().querySelectorAll('.ev-card-event').length, 3);
         assert.strictEqual(content().querySelectorAll('.ev-card-option').length, 1);
+        assert.doesNotMatch(content().textContent ?? '', /event_target/i);
+        assert.strictEqual(content().querySelector('.ev-cond-scope')?.textContent, '[overlord] ');
     });
 
     it('reports event ids from the mounted DOM when browser smoke mode is enabled', async () => {

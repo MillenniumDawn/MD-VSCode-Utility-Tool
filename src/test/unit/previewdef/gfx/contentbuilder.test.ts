@@ -31,6 +31,7 @@ describe("previewdef/gfx renderGfxFile", () => {
 
 		assert.strictEqual(parse.mock.callCount(), 0);
 		const html = typeof rendered.html === "string" ? rendered.html : rendered.html();
+		assert.match(html, /window\.__i18ntable = /);
 		for (const sprite of onHost) {
 			assert.ok(html.includes(`id="${sprite.name}"`), sprite.name);
 			assert.ok(html.includes(`start="${sprite.token?.start}"`), `${sprite.name} keeps its position`);

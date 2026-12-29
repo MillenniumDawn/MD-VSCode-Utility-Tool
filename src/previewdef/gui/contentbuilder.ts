@@ -5,7 +5,7 @@ import { debug } from '../../util/debug';
 import { escapeAttr, htmlEscape } from '../../util/escape';
 import { renderStandaloneWindow } from '../../util/hoi4gui/window';
 import { html, previewedFileUriScript, errorPage } from '../../util/html';
-import { localize } from '../../util/i18n';
+import { i18nTableAsScript, localize } from '../../util/i18n';
 import { LoaderSession } from '../../util/loader/loader';
 import { StyleTable, normalizeForStyle, sortedStyleRules } from '../../util/styletable';
 import { GuiFileLoader, GuiFileLoaderResult } from "./loader";
@@ -37,6 +37,7 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
                 baseContent,
                 [
                     previewedFileUriScript(uri),
+                    { content: i18nTableAsScript() },
                     'common.js',
                     'guipreview.js',
                 ],

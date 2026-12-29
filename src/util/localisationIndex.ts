@@ -144,11 +144,44 @@ export async function getLocalisedText(
 
 	await localisationIndex.ensureBuilt().catch(() => undefined);
 
-	return (
-		lookupLocalisation(ymlSuffixFor(language), localisationKey) ??
-		lookupLocalisation(defaultYmlSuffix, localisationKey) ??
-		localisationKey
-	);
+	const langKey = ymlSuffixFor(language);
+	const lookup = (key: string) =>
+		lookupLocalisation(langKey, key) ??
+		(langKey === defaultYmlSuffix ? undefined : lookupLocalisation(defaultYmlSuffix, key));
+	const value = lookup(localisationKey);
+	return value === undefined ? localisationKey : renderLocalisation(localisationKey, value, lookup);
+}
+
+function renderLocalisation(key: string, value: string, lookup: (key: string) => string | undefined): string {
+	const resolving = new Set([key]);
+	// Bound expansion even when a chain repeats the same reference several times per entry.
+	let remainingReferences = 100;
+	function render(text: string): string {
+		return text.replace(
+			/\\([n"\\])|§[A-Za-z!]|£[A-Za-z_][\w.-]*£?[ \t]*|\$([\w.-]+)(?:\|[^$\s]+)?\$/g,
+			(markup: string, escaped: string | undefined, reference: string | undefined) => {
+				if (escaped !== undefined) {
+					return escaped === "n" ? " " : escaped;
+				}
+				if (reference === undefined) {
+					return "";
+				}
+				if (resolving.has(reference) || remainingReferences === 0) {
+					return markup;
+				}
+				const replacement = lookup(reference);
+				if (replacement === undefined) {
+					return markup;
+				}
+				remainingReferences--;
+				resolving.add(reference);
+				const rendered = render(replacement);
+				resolving.delete(reference);
+				return rendered;
+			},
+		);
+	}
+	return render(value);
 }
 
 /** The game's order: the working mod, then the mods it extends, then vanilla. */

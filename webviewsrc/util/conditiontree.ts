@@ -70,12 +70,17 @@ export function conditionToDom(
 	return list;
 }
 
+export function displayScope(scopeName: string): string {
+	return scopeName.replace(/^(?:\{event_target\}|EVENT_TARGET)(?:\.|$)/, "");
+}
+
 function leafItem(text: string, scopeName: string): HTMLLIElement {
 	const item = document.createElement("li");
-	if (scopeName) {
+	const label = displayScope(scopeName);
+	if (label) {
 		const scope = document.createElement("span");
 		scope.className = "ev-cond-scope";
-		scope.textContent = "[" + scopeName + "] ";
+		scope.textContent = "[" + label + "] ";
 		item.appendChild(scope);
 	}
 	item.appendChild(document.createTextNode(text));
@@ -93,7 +98,8 @@ export function conditionToLabel(condition: ConditionComplexExpr): string {
 		return "never";
 	}
 	if (!("items" in condition)) {
-		return (condition.scopeName ? "[" + condition.scopeName + "] " : "") + condition.nodeContent;
+		const scope = displayScope(condition.scopeName);
+		return (scope ? "[" + scope + "] " : "") + condition.nodeContent;
 	}
 
 	// A nested `true` contributes nothing, and leaving it in would show up as an empty slot in the
