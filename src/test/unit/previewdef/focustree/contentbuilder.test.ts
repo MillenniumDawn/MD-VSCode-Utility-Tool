@@ -166,10 +166,11 @@ describe("previewdef/focustree contentbuilder", () => {
 		const icon = { uri: "cache://icon", width: 94, height: 86 };
 		const shortcuts = [{ name: "FIRST", target: "focus_a" }, { name: "SECOND", target: "focus_a" }];
 
-		function loader() {
+		function loader(options: { names?: string[]; noGui?: boolean } = {}) {
 			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(itemGui)), guiFileSchema);
-			const shortcutGui = { item: gui.guitypes[0]!.containerwindowtype[0]! };
-			return { file, load: async () => ({ result: { focusTrees: [tree({ shortcuts })], gfxFiles: [], overlayGfxFiles: [], shortcutGui } }) } as never;
+			const shortcutGui = options.noGui ? undefined : { item: gui.guitypes[0]!.containerwindowtype[0]! };
+			const drawn = options.names?.map(name => ({ name, target: "focus_a" })) ?? shortcuts;
+			return { file, load: async () => ({ result: { focusTrees: [tree({ shortcuts: drawn })], gfxFiles: [], overlayGfxFiles: [], shortcutGui } }) } as never;
 		}
 
 		beforeEach(() => {
@@ -205,6 +206,47 @@ describe("previewdef/focustree contentbuilder", () => {
 
 			assert.ok(declarations(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!, "shortcut-name-common")
 				.includes("overflow-wrap: anywhere"));
+		});
+
+		it("leaves the spaces of a name to wrap between words, still escaped", async () => {
+			const payload = await buildFocusTreePayload(loader({ names: ["Security and <Expansion>"] }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.ok(payload.renderedShortcuts[0]![0]!.includes(">Security and &lt;Expansion&gt;</div>"), payload.renderedShortcuts[0]![0]);
+		});
+
+		/** The text colour and shadow set on a button and on its label, which inherits the button's. */
+		function textPaint(css: string, markup: string): string[] {
+			return [/class="([^"]*)"/, /class="([^"]*st-shortcut-name-common[^"]*)"/]
+				.flatMap(element => element.exec(markup)![1]!.trim().split(/\s+/))
+				.flatMap(cls => [...css.matchAll(new RegExp(`\\.${cls} \\{([^}]*)\\}`, "g"))])
+				.flatMap(([, body]) => body!.match(/(?<![-\w])(color|text-shadow):[^;]*/g) ?? []);
+		}
+
+		it("paints the label white over the button art, on both passes", async () => {
+			const structure = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			const icons = await buildFocusTreeIconStyles(loader());
+			assert.ok(structure && icons);
+			// An updated page gets the structure rules with the icon rules after them.
+			const css = structure.styleTable.toRawCss() + icons.styleTable.toRawCss();
+
+			assert.deepStrictEqual(textPaint(css, structure.renderedShortcuts[0]![0]!),
+				["color: white", "text-shadow: 0 0 3px black, 0px 0px 5px black"]);
+		});
+
+		it("leaves the label in the theme's text colour when the button art cannot be found", async () => {
+			(imagecache.getSpriteByGfxName as unknown as Mock<typeof imagecache.getSpriteByGfxName>).mock.mockImplementation(async () => undefined);
+			const payload = await buildFocusTreePayload(loader(), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.deepStrictEqual(textPaint(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!), []);
+		});
+
+		it("leaves the label in the theme's text colour on the plain box drawn with no gui", async () => {
+			const payload = await buildFocusTreePayload(loader({ noGui: true }), undefined, { resolveIcons: false });
+			assert.ok(payload);
+
+			assert.deepStrictEqual(textPaint(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!), []);
 		});
 
 		it("clears the placeholder colour when the icon pass lays the picture over it", async () => {
