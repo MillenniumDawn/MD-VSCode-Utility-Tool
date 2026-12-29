@@ -48,6 +48,14 @@ describe("previewdef/focustree contentbuilder", () => {
 		configure({});
 	});
 
+	it("places search and its count before both condition selectors", async () => {
+		configure({ useConditionInFocus: true });
+		const payload = await build(tree());
+		const webview = { asWebviewUri: (uri: unknown) => uri, cspSource: "" };
+		const html = buildFocusTreeHtml(payload, webview as never, { toString: () => file } as never);
+		assert.match(html, /id="focus-searchbox".*id="focus-search-count".*id="condition-container".*id="inlay-condition-container"/s);
+	});
+
 	describe("inlay slot", () => {
 		const gfxFile = "interface/slots.gfx";
 		const plainId = "leader_slot";

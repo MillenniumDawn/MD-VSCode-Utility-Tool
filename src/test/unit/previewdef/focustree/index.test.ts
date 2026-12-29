@@ -6,6 +6,7 @@ import * as titlebar from "../../../../previewdef/focustree/titlebar";
 import * as fingerprint from "../../../../previewdef/focustree/fingerprint";
 import { standardFocusTreeLayout } from "../../../../previewdef/focustree/layout";
 import { type FocusTree, focusTreesToDisplay } from "../../../../previewdef/focustree/schema";
+import { parseHoi4File } from "../../../../hoiformat/hoiparser";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as imagecache from "../../../../util/image/imagecache";
 import { handOver } from "../../host";
@@ -114,5 +115,41 @@ describe("previewdef/focustree preview fingerprints", () => {
 		assert.ok(rendered);
 		assert.strictEqual(structural.mock.callCount(), 1);
 		assert.strictEqual(icon.mock.callCount(), 1);
+	});
+
+	it("shows the parser diagnostic on first open and keeps the last tree with a warning during edits", async () => {
+		const { preview, panel } = makePreview();
+		const updates: unknown[] = [];
+		mock.method(panel.webview, "postMessage", async (message: unknown) => {
+			updates.push(message);
+			return true;
+		});
+		mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({}));
+		mock.method(imagecache, "getSpriteByGfxName", async () => ({ width: 8, height: 8, frame: () => undefined }));
+		const source = "focus_tree = { id = own focus = { id = own_focus x = 0 y = 0 } }";
+		let text = source + "\n}";
+		const options = { partial: false, dependencyChanged: false };
+		const render = () => preview.renderContent({ getText: () => text }, fakeUri, panel.webview, options);
+		preview.focusTreeLoader = {
+			file,
+			setProgressListener: () => undefined,
+			load: async () => {
+				parseHoi4File(text, "In file " + file + ":\n");
+				return { result: { focusTrees: [tree("own", false)], gfxFiles: [], overlayGfxFiles: [] } };
+			},
+		};
+
+		assert.match(await render(), /In file common\/national_focus\/test\.txt:.*File content can.*completely parsed at \(2, 2\)/s);
+		text = source;
+		const lastGood = await render();
+		assert.ok(lastGood.update);
+		await preview.onRenderApplied(lastGood, false, false);
+		options.partial = true;
+		text += "\n}";
+		assert.strictEqual(await render(), null);
+		assert.match((updates.at(-1) as { message: string }).message, /Showing the last available focus tree.*\(2, 2\)/s);
+		text = source;
+		assert.strictEqual(await render(), null);
+		assert.deepStrictEqual(updates.at(-1), { type: "renderError", message: "" });
 	});
 });

@@ -4,6 +4,7 @@ import { getSpriteByGfxName, Image, getImageByPath, iconResolveStats, resetIconR
 import { localize, i18nTableAsScript } from '../../util/i18n';
 import { randomString, mapLimit, jsonForScript, CancelledError, CancellationLike, UserError, throwIfCancelled } from '../../util/common';
 import { HOIPartial, toNumberLike, toStringAsSymbolIgnoreCase } from '../../hoiformat/schema';
+import { HoiSyntaxError } from '../../hoiformat/hoiparser';
 import { errorPage, escapeAttr, html, htmlEscape, previewedFileUriScript } from '../../util/html';
 import { GridBoxType, IconType, ButtonType, ContainerWindowType, InstantTextBoxType } from '../../hoiformat/gui';
 import { FocusTreeLoader, ProgressCallback } from './loader';
@@ -84,7 +85,7 @@ async function registerTreeLinkStyles(styleTable: StyleTable, layout: FocusTreeL
     registerFocusLinkStyles(styleTable, images, state);
 }
 
-export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: ProgressCallback, options?: { resolveIcons?: boolean; dependencyChanged?: boolean; token?: CancellationLike }): Promise<FocusTreePayload | null> {
+export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: ProgressCallback, options?: { resolveIcons?: boolean; dependencyChanged?: boolean; token?: CancellationLike; reportSyntaxErrors?: boolean }): Promise<FocusTreePayload | null> {
     const resolveIcons = options?.resolveIcons !== false;
     // This build's own cancellation: set when the caller timed out, was superseded or was closed.
     const token = options?.token;
@@ -198,9 +199,6 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
             renderedShortcutToggle,
         };
     } catch (e) {
-        // A cancelled build is obsolete, not broken: it leaves as a CancelledError so the caller
-        // can tell a render nobody wants (keep the current page) from malformed mod data, whose
-        // null below keeps its current meaning.
         if (e instanceof CancelledError) {
             throw e;
         }
@@ -208,6 +206,9 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
             // This session's cancelled callback fired (LoaderSession.throwIfCancelled); its error
             // type is pinned to UserError by the loader tests, so it is mapped here instead.
             throw new CancelledError();
+        }
+        if (options?.reportSyntaxErrors && e instanceof HoiSyntaxError) {
+            throw e;
         }
         error(e);
         return null;
@@ -406,6 +407,22 @@ function renderFocusTreeShell(focusTrees: FocusTree[], styleTable: StyleTable, t
 
     // CSP-nonced <style> element the webview later fills with the resolved focus-icon background CSS.
     const progressiveIconStyles = `<style id="ft-progressive-icons" nonce="${styleNonce}"></style>`;
+    const renderError = `<div id="focus-render-error" role="status" hidden class="${styleTable.style('focus-render-error', () => `
+        position: fixed;
+        top: ${TOOLBAR_HEIGHT + 8}px;
+        right: 12px;
+        max-width: min(52ch, calc(100% - 24px));
+        max-height: 30vh;
+        box-sizing: border-box;
+        overflow: auto;
+        padding: 8px;
+        z-index: 8;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        background: var(--vscode-inputValidation-errorBackground);
+        border: 1px solid var(--vscode-inputValidation-errorBorder);
+        color: var(--vscode-editor-foreground);
+    `)}"></div>`;
     const continuousFocusContent =
         `<div id="continuousFocuses" class="${styleTable.oneTimeStyle('continuousFocuses', () => `
             position: absolute;
@@ -432,6 +449,7 @@ function renderFocusTreeShell(focusTrees: FocusTree[], styleTable: StyleTable, t
             ${continuousFocusContent}
         </div>` +
         warningPanelHtml(styleTable) +
+        renderError +
         renderShortcutOverlay(styleTable, shortcutToggle) +
         renderToolBar(focusTrees, styleTable, toolbarFlags)
     );
@@ -540,9 +558,9 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
 
     const traceStatus = traceStatusHtml(styleTable, localize);
 
-    return toolbarWrapper(styleTable, () => `${getFlags().useConditionInFocus ? conditions + inlayConditions : allowbranch}
+    return toolbarWrapper(styleTable, () => `${searchbox}
+            ${getFlags().useConditionInFocus ? conditions + inlayConditions : allowbranch}
             ${focuses}
-            ${searchbox}
             ${nameBars}
             ${focusOverlays}
             ${inlayWindowsToggle}

@@ -6,6 +6,8 @@ Unreleased
 - [ Previews ] Icons and portraits are converted for display in about half the time.
 
   Bugfixes:
+- [ Focus Tree Previewer ] Syntax errors show the parser message and mark the preview when it still displays the last valid tree. Issue #1065.
+- [ Focus Tree Previewer ] Search and its match count appear before the condition selectors, so both stay visible when the two selectors are shown in a split editor. Issue #1062.
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
 
