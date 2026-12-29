@@ -104,11 +104,10 @@ export class WorldMap {
 		if (!this.panel.visible) {
 			this.wasHidden = true;
 			this.releaseMemory();
-		} else if (this.wasHidden) {
+		} else if (this.wasHidden && this.panel.options?.retainContextWhenHidden) {
 			// This event also fires on a change of focus, which must not reload again.
 			this.wasHidden = false;
-			// A page that is not retained is rebuilt on show and asks for the map itself.
-			if (this.unshownEdit && this.panel.options.retainContextWhenHidden) {
+			if (this.unshownEdit) {
 				void this.sendProvinceMapSummaryToWebview(false);
 			}
 		}
@@ -221,6 +220,12 @@ export class WorldMap {
 			debug("worldmap message " + msg.command);
 			switch (msg.command) {
 				case "loaded":
+					if (this.wasHidden && this.panel?.visible && !this.panel.options?.retainContextWhenHidden) {
+						// A send to the discarded page might have finished after the tab returned.
+						// The restored page still needs a full map to apply future differences to.
+						this.cachedWorldMap = undefined;
+						this.wasHidden = false;
+					}
 					await this.sendProvinceMapSummaryToWebview(msg.force);
 					break;
 				case "requestprovinces":

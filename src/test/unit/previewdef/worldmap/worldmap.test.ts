@@ -1237,6 +1237,31 @@ describe("previewdef/worldmap/WorldMap edits while hidden", () => {
 		assert.strictEqual(disk.loads, 2);
 	});
 
+	it("a restored page gets a summary after a post to the discarded page succeeds", async () => {
+		const { wm, panel, pageAsks, setVisible, sent } = await openMap(false);
+		const gate = deferred();
+		const post = panel.webview.postMessage;
+		panel.webview.postMessage = async (message: any) => {
+			if (message.command === "provincemapsummary") {
+				panel.webview.postMessage = post;
+				await gate.promise;
+			}
+			return post(message);
+		};
+		await save(wm, 2);
+		assert.deepStrictEqual(sent(), [1]);
+		setVisible(false);
+		setVisible(true);
+		gate.resolve();
+		await settle();
+		assert.deepStrictEqual(sent(), [1, 2]);
+
+		await pageAsks();
+
+		assert.deepStrictEqual(sent(), [1, 2, 2]);
+		assert.strictEqual(disk.force, false);
+	});
+
 	for (const force of [false, true]) {
 		it(`a restored page gets the latest map when it joins an older load with force=${force}`, async () => {
 			const { wm, pageAsks, setVisible, sent } = await openMap(false);
