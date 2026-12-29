@@ -129,7 +129,12 @@ export function loadEntrypoint<T>(load: () => T): { module: T; listeners: Entryp
 // Attaches the entrypoint's listeners for the enclosing `describe`.
 export function useEntrypoint(listeners: EntrypointListeners): void {
     before(() => listeners.attach());
-    after(() => listeners.detach());
+    after(async () => {
+        listeners.detach();
+        // A page holds some posts back, such as a picture request for 30ms. Let them out here, or they
+        // turn up in whichever test runs next.
+        await new Promise(resolve => setTimeout(resolve, 50));
+    });
 }
 
 // Replaces window.setTimeout and window.clearTimeout with a clock that moves only on `advance`, so a
