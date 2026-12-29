@@ -355,6 +355,13 @@ describe("previewdef/focustree contentbuilder", () => {
 			return { document, rules };
 		}
 
+		it("lets the search input give up width while keeping a usable text field", async () => {
+			const { document, rules } = await toolbar(true);
+			const search = document.getElementById("focus-searchbox")!;
+			assert.match(rules(search), /flex-shrink:\s*1/);
+			assert.match(rules(search), /min-width:\s*6em/);
+		});
+
 		const boxes: [boolean, string, string, boolean][] = [
 			[true, "condition-container", "conditions", true],
 			[true, "inlay-condition-container", "inlay-conditions", true],

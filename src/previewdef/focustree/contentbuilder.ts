@@ -457,7 +457,7 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
         styleTable.style('searchboxLabel', () => `margin-right:5px`),
         "focus",
         localize('focustree.search', 'Search: '),
-        styleTable.style('searchbox', () => `margin-right:10px`),
+        styleTable.style('searchbox', () => `margin-right:10px; flex-shrink:1; min-width:6em;`),
     );
 
     const nameBars = !flags.hasTitlebar ? '' : `
