@@ -1026,6 +1026,15 @@ function refreshFocusSearch(): void {
 window.addEventListener("message", tryRun(async (event) => {
 	const msg = event.data;
 
+	if (msg.type === "renderError" && typeof msg.message === "string") {
+		const notice = document.getElementById("focus-render-error");
+		if (notice) {
+			notice.textContent = msg.message;
+			notice.hidden = msg.message === "";
+		}
+		return;
+	}
+
 	// Fills the nonced <style> with the real focus-icon background CSS once the deferred conversion finishes.
 	if (msg.type === "iconStyles") {
 		const styleEl = document.getElementById("ft-progressive-icons");
