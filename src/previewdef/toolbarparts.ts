@@ -84,10 +84,11 @@ export function warningPanelHtml(styleTable: StyleTable): string {
 // Shown by the webview only while a prerequisite trace is active, so there is always a visible
 // way out of the dimmed view. Hidden through an inline display rather than the `hidden`
 // attribute: the class below sets a display of its own, which would win over `[hidden]`.
+// The id being traced can be long, so it is cut short unless the pane is wide.
 export function traceStatusHtml(styleTable: StyleTable, localize: Localizer): string {
 	return `
         <div id="trace-status-container" style="display:none" class="${styleTable.style("traceStatusContainer", () => `margin-left:10px; align-items:center;`)}">
-            <span id="trace-status" class="${styleTable.style("traceStatus", () => `margin-right:5px; opacity:0.8;`)}"></span>
+            <span id="trace-status" class="${styleTable.style("traceStatus", () => `margin-right:5px; opacity:0.8; max-width:max(9em, 100vw - 1000px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`)}"></span>
             ${iconButtonHtml("clearTrace", localize, { domId: "clear-trace" })}
         </div>`;
 }

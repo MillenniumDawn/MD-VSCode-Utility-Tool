@@ -8,6 +8,7 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+- [ Focus Tree Previewer ] The search counter is no longer hidden behind the toolbar buttons in a narrow preview. The condition dropdowns get narrower to make room, and a long "Tracing" id is cut short with the full text on hover, here and in the MIO preview. Issue #1062.
 
 v1.1.56
 

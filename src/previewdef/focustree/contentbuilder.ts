@@ -495,39 +495,29 @@ function renderToolBar(focusTrees: FocusTree[], styleTable: StyleTable, flags: T
             </div>
         </div>`;
 
-    const allowbranch = `
-        <div id="allowbranch-container">
-            <label for="allowbranch" class="${styleTable.style('allowbranchLabel', () => `margin-right:5px`)}">${localize('focustree.allowbranch', 'Allow branch: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="allowbranch" class="select multiple-select" tabindex="0" role="combobox">
-                    <span class="value"></span>
+    // In a short strip a dropdown gives up width, to 120px and its margin, so the search counter stays
+    // in view. The grid is one level in because the webview shows the container with display:block.
+    const conditionContainerClass = styleTable.style('conditionContainer', () => `flex-shrink:1`);
+    const conditionRowClass = styleTable.style('conditionRow', () => `display:grid; grid-template-columns:auto minmax(130px, max-content); align-items:baseline; white-space:nowrap`);
+    const shrinkingSelectClass = styleTable.style('shrinkingSelect', () => `width:100%; overflow:hidden;`);
+    const conditionDropdown = (containerId: string, id: string, label: string, selectClass = '') => `
+        <div id="${containerId}" class="${conditionContainerClass}">
+            <div class="${conditionRowClass}">
+                <label for="${id}" class="${styleTable.style('conditionLabel', () => `margin-right:5px; white-space:pre`)}">${label}</label>
+                <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
+                    <div id="${id}" class="select multiple-select ${shrinkingSelectClass} ${selectClass}" tabindex="0" role="combobox">
+                        <span class="value"></span>
+                    </div>
                 </div>
             </div>
         </div>`;
 
-    // A closed dropdown is as wide as its longest option, and a condition can be a whole block of
-    // triggers, so the box is capped and the label kept on the same line as it.
-    const conditionContainerClass = styleTable.style('conditionContainer', () => `white-space:nowrap`);
-    const conditionSelectClass = styleTable.style('conditionSelect', () => `max-width:400px; overflow:hidden;`);
-    const conditions = `
-        <div id="condition-container" class="${conditionContainerClass}">
-            <label for="conditions" class="${styleTable.style('conditionsLabel', () => `margin-right:5px`)}">${localize('focustree.focusconditions', 'Focus conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="conditions" class="select multiple-select ${conditionSelectClass}" tabindex="0" role="combobox">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    const allowbranch = conditionDropdown('allowbranch-container', 'allowbranch', localize('focustree.allowbranch', 'Allow branch: '));
 
-    const inlayConditions = `
-        <div id="inlay-condition-container" class="${conditionContainerClass}">
-            <label for="inlay-conditions" class="${styleTable.style('inlayConditionsLabel', () => `margin-right:5px`)}">${localize('focustree.inlayconditions', 'Inlay conditions: ')}</label>
-            <div class="select-container ${styleTable.style('marginRight10', () => `margin-right:10px`)}">
-                <div id="inlay-conditions" class="select multiple-select ${conditionSelectClass}" tabindex="0" role="combobox">
-                    <span class="value"></span>
-                </div>
-            </div>
-        </div>`;
+    // A condition can be a whole block of triggers, so these two boxes are also capped.
+    const conditionSelectClass = styleTable.style('conditionSelect', () => `max-width:400px;`);
+    const conditions = conditionDropdown('condition-container', 'conditions', localize('focustree.focusconditions', 'Focus conditions: '), conditionSelectClass);
+    const inlayConditions = conditionDropdown('inlay-condition-container', 'inlay-conditions', localize('focustree.inlayconditions', 'Inlay conditions: '), conditionSelectClass);
 
     // The warning buttons stay in place, disabled while no tree has a warning.
     const hasNoWarnings = focusTrees.every(ft => ft.warnings.length === 0);

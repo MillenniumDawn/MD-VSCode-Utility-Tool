@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { JSDOM } from "jsdom";
 import { type Mock, mock } from "node:test";
 import { GuiFile, guiFileSchema } from "../../../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
@@ -340,6 +341,37 @@ describe("previewdef/focustree contentbuilder", () => {
 				assert.match(table.toRawCss(), /\.st-focus-exclusive-link:where\(\.no-name-bars \*\) \{\s*transform: translateY\(-51px\);/);
 			}
 		});
+	});
+
+	describe("toolbar condition dropdowns", () => {
+		async function toolbar(useConditionInFocus: boolean) {
+			configure({ useConditionInFocus });
+			const payload = await build(tree());
+			const webview = { asWebviewUri: (uri: unknown) => uri, cspSource: "" };
+			const { document } = new JSDOM(buildFocusTreeHtml(payload, webview as never, { toString: () => file } as never)).window;
+			const css = payload.styleTable.toRawCss();
+			const rules = (element: Element) =>
+				[...element.classList].map(name => new RegExp(`\\.${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? "").join(" ");
+			return { document, rules };
+		}
+
+		const boxes: [boolean, string, string, boolean][] = [
+			[true, "condition-container", "conditions", true],
+			[true, "inlay-condition-container", "inlay-conditions", true],
+			[false, "allowbranch-container", "allowbranch", false],
+		];
+		for (const [useConditionInFocus, containerId, id, capped] of boxes) {
+			it(`lets #${id} give up width, down to a floor, when the strip is short`, async () => {
+				const { document, rules } = await toolbar(useConditionInFocus);
+				const container = document.getElementById(containerId)!;
+				const select = document.getElementById(id)!;
+
+				assert.match(rules(container), /flex-shrink:\s*1/);
+				assert.match(rules(container.firstElementChild!), /display:\s*grid;.*minmax\(130px, max-content\)/);
+				assert.match(rules(select), /width:\s*100%;\s*overflow:\s*hidden/);
+				assert.strictEqual(/max-width:\s*400px/.test(rules(select)), capped);
+			});
+		}
 	});
 
 	describe("localised label", () => {
