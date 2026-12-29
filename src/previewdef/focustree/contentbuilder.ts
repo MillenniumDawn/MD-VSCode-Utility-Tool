@@ -858,14 +858,19 @@ async function renderShortcut(
     if (item) {
         const parentInfo: ParentInfo = { size: { width: 1920, height: 1080 }, orientation: 'upper_left' };
         [, , width, height] = calculateBBox(item, parentInfo);
+        const background = item.background;
+        const backgroundSprite = background?.spritetype ?? background?.quadtexturesprite;
         content = await renderContainerWindow(item, parentInfo, {
             styleTable,
             ignorePosition: true,
             // Resolved on both passes, as the inlay windows are: the icon pass only pushes CSS, so
             // markup the structure pass left out would never appear.
-            getSprite: async (sprite) => {
+            getSprite: async (sprite, callerType, callerName) => {
                 const art = await getSpriteByGfxName(sprite, gfxFiles);
-                hasArt ||= art !== undefined;
+                const behindLabel = callerType === 'bg'
+                    ? sprite === backgroundSprite && callerName === background?.name
+                    : callerName?.toLowerCase() === 'shortcut_button';
+                hasArt ||= behindLabel && art !== undefined;
                 return art;
             },
             onRenderChild: async (type, child, childParent) => {

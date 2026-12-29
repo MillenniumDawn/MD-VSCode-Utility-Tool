@@ -166,8 +166,14 @@ describe("previewdef/focustree contentbuilder", () => {
 		const icon = { uri: "cache://icon", width: 94, height: 86 };
 		const shortcuts = [{ name: "FIRST", target: "focus_a" }, { name: "SECOND", target: "focus_a" }];
 
-		function loader(options: { names?: string[]; noGui?: boolean } = {}) {
-			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(itemGui)), guiFileSchema);
+		function loader(options: { names?: string[]; noGui?: boolean; art?: "decoration" | "background" } = {}) {
+			const extraArt = options.art === "decoration"
+				? 'iconType = { name = "decoration" spriteType = "GFX_decor" }'
+				: options.art === "background"
+					? 'background = { name = "backdrop" spriteType = "GFX_decor" }'
+					: "";
+			const source = itemGui.replace("buttonType", extraArt + "\nbuttonType");
+			const gui = convertNodeToJson<GuiFile>(resolveScriptVariables(parseHoi4File(source)), guiFileSchema);
 			const shortcutGui = options.noGui ? undefined : { item: gui.guitypes[0]!.containerwindowtype[0]! };
 			const drawn = options.names?.map(name => ({ name, target: "focus_a" })) ?? shortcuts;
 			return { file, load: async () => ({ result: { focusTrees: [tree({ shortcuts: drawn })], gfxFiles: [], overlayGfxFiles: [], shortcutGui } }) } as never;
@@ -241,6 +247,20 @@ describe("previewdef/focustree contentbuilder", () => {
 
 			assert.deepStrictEqual(textPaint(payload.styleTable.toRawCss(), payload.renderedShortcuts[0]![0]!), []);
 		});
+
+		for (const art of ["decoration", "background"] as const) {
+			it(`uses the theme for decoration alone and white for a backdrop (${art})`, async () => {
+				(imagecache.getSpriteByGfxName as unknown as Mock<typeof imagecache.getSpriteByGfxName>).mock.mockImplementation(
+					async (name: string) => name === "GFX_decor" ? new Sprite(name, icon as Image, 1) : undefined,
+				);
+				const payload = await buildFocusTreePayload(loader({ art }), undefined, { resolveIcons: false });
+				assert.ok(payload);
+				const markup = payload.renderedShortcuts[0]![0]!;
+				assert.match(markup, /sprite-img-GFX_decor/i);
+				assert.deepStrictEqual(textPaint(payload.styleTable.toRawCss(), markup),
+					art === "background" ? ["color: white", "text-shadow: 0 0 3px black, 0px 0px 5px black"] : []);
+			});
+		}
 
 		it("leaves the label in the theme's text colour on the plain box drawn with no gui", async () => {
 			const payload = await buildFocusTreePayload(loader({ noGui: true }), undefined, { resolveIcons: false });
