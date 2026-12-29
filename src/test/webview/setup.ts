@@ -25,7 +25,8 @@ const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
 
 // Everything the webview posted back to the host, newest last. A test that cares what a click did
 // -- whether it asked the editor to navigate, say -- reads this instead of stubbing the api again
-// after the module under test has already taken its handle. It is emptied before every test.
+// after the module under test has already taken its handle. It is emptied before every test and
+// after an entrypoint's delayed posts have come through in suite teardown.
 export const postedMessages: any[] = [];
 
 // What the page has posted since the test started, without clearing it.
@@ -129,7 +130,13 @@ export function loadEntrypoint<T>(load: () => T): { module: T; listeners: Entryp
 // Attaches the entrypoint's listeners for the enclosing `describe`.
 export function useEntrypoint(listeners: EntrypointListeners): void {
     before(() => listeners.attach());
-    after(() => listeners.detach());
+    after(async () => {
+        listeners.detach();
+        // A page holds some posts back, such as a picture request for 30ms. Let them out here, or they
+        // turn up in whichever test runs next.
+        await new Promise(resolve => setTimeout(resolve, 50));
+        postedMessages.length = 0;
+    });
 }
 
 // Replaces window.setTimeout and window.clearTimeout with a clock that moves only on `advance`, so a
