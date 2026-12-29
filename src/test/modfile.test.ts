@@ -48,7 +48,7 @@ describe('util/modfile status item', () => {
     // A change to `parentModPaths` redraws the item; it must not turn a missing mod file back into
     // a healthy-looking one until the next real check.
     it('keeps the error marker across a redraw for a parent list change', () => {
-        updateSelectedModFileStatus(vscode.Uri.file('D:/mods/sub/missing.mod'), true);
+        updateSelectedModFileStatus(vscode.Uri.file('D:/mods/sub/missing.mod'), 'missing');
         assert.ok(item.text.startsWith('$(error) '), item.text);
 
         config = { parentModPaths: ['D:/mods/parent'] };
