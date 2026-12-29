@@ -1,3 +1,4 @@
+import memoize from "lodash/memoize";
 import repeat from "lodash/repeat";
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
 import { getFlags } from "../../util/featureflags";
@@ -5,7 +6,7 @@ import { localise } from "../localise";
 import { ConditionComplexExpr } from "../../hoiformat/condition";
 import { Token } from "../../hoiformat/hoiparser";
 import { getSpriteTextureInfo } from "../../util/image/imagecache";
-import { HOIEvent, HOIEventOption } from "./schema";
+import { eventTargetScope, HOIEvent, HOIEventOption } from "./schema";
 import {
 	EventGraphEdge,
 	EventGraphEventNode,
@@ -296,6 +297,40 @@ function nextScope(scopeContext: ScopeContext, toScope: string, maxFromDepth: nu
 
 //#region Serializable payload
 
+const leadingEventTarget = /^\{event_target\}(?:\.|$)/;
+
+// `{event_target}.overlord` reads `overlord`, while `{event_target:my_target}` is the file's own and stays.
+function readableScope(scopeName: string): string {
+	return scopeName.replace(leadingEventTarget, "");
+}
+
+function readableCondition(condition: ConditionComplexExpr): ConditionComplexExpr {
+	if (typeof condition === "boolean") {
+		return condition;
+	}
+	return "items" in condition
+		? { ...condition, items: condition.items.map(readableCondition) }
+		: { ...condition, scopeName: readableScope(condition.scopeName) };
+}
+
+function readableEffect(node: EffectTreeNode): EffectTreeNode {
+	switch (node.kind) {
+		case "line":
+			return { ...node, scopeName: readableScope(node.scopeName) };
+		case "group":
+			return { ...node, condition: readableCondition(node.condition), items: node.items.map(readableEffect) };
+		case "while":
+			return { ...node, limit: readableCondition(node.limit), items: node.items.map(readableEffect) };
+		case "chance":
+			return { ...node, items: node.items.map(readableEffect) };
+		case "choice":
+			return {
+				...node,
+				items: node.items.map((branch) => ({ ...branch, effect: branch.effect.map(readableEffect) })),
+			};
+	}
+}
+
 interface BuildContext {
 	nodes: EventGraphNode[];
 	edges: EventGraphEdge[];
@@ -325,6 +360,8 @@ interface BuildContext {
 	// block by index instead of each carrying a copy.
 	effectBlocks: EffectTreeNode[][];
 	effectRefs: Map<EffectTreeNode[], number>;
+	// Memoized: every node emitted for one event shares its triggers and edge conditions.
+	readableCondition: (condition: ConditionComplexExpr) => ConditionComplexExpr;
 }
 
 function internEffects(effects: EffectTreeNode[], context: BuildContext): number | undefined {
@@ -338,7 +375,7 @@ function internEffects(effects: EffectTreeNode[], context: BuildContext): number
 	}
 
 	const index = context.effectBlocks.length;
-	context.effectBlocks.push(effects);
+	context.effectBlocks.push(effects.map(readableEffect));
 	context.effectRefs.set(effects, index);
 	return index;
 }
@@ -357,11 +394,12 @@ export async function buildEventGraphPayload(
 		visited: new Map(),
 		effectBlocks: [],
 		effectRefs: new Map(),
+		readableCondition: memoize(readableCondition),
 	};
 
 	const roots: string[] = [];
 	for (const eventNode of graph) {
-		const scopeContext: ScopeContext = { fromStack: [], currentScopeName: "EVENT_TARGET" };
+		const scopeContext: ScopeContext = { fromStack: [], currentScopeName: eventTargetScope };
 		roots.push(await visitNode(eventNode, scopeContext, context));
 	}
 
@@ -454,12 +492,12 @@ async function visitNode(
 				to: childId,
 				structural: false,
 				source: child.source,
-				scope: child.toScope,
+				scope: readableScope(child.toScope),
 				days: child.days,
 				hours: child.hours,
 				randomDays: child.randomDays,
 				randomHours: child.randomHours,
-				condition: child.condition,
+				condition: context.readableCondition(child.condition),
 				possibility: child.possibility,
 				chances: child.chances,
 				repeated: child.repeated,
@@ -505,7 +543,7 @@ async function makeEventGraphNode(
 		kind: "event",
 		eventId: event.id,
 		eventType: event.type,
-		scope: scopeContext.currentScopeName,
+		scope: readableScope(scopeContext.currentScopeName),
 		title: await localise(event.title),
 		major: event.major,
 		hidden: event.hidden,
@@ -513,7 +551,7 @@ async function makeEventGraphNode(
 		isTriggeredOnly: event.isTriggeredOnly,
 		loop: node.loop,
 		meanTimeToHappenBase: event.meanTimeToHappenBase,
-		trigger: event.trigger,
+		trigger: context.readableCondition(event.trigger),
 		// Neither the immediate nor the after block gets a card of its own -- their calls hang off the
 		// event -- so this is the only place their effects can surface.
 		effectsRef: internEffects(event.immediate.effects, context),
@@ -546,7 +584,7 @@ async function makeOptionGraphNode(
 		id,
 		kind: "option",
 		name: await localise(node.optionName),
-		trigger: node.trigger,
+		trigger: context.readableCondition(node.trigger),
 		effectsRef: internEffects(node.effects, context),
 		nav: node.token
 			? { start: node.token.start, end: node.token.end, file: node.file }
@@ -580,7 +618,7 @@ async function makeUnresolvedNode(
 		id,
 		kind: "unresolved",
 		eventId,
-		scope: scopeContext.currentScopeName,
+		scope: readableScope(scopeContext.currentScopeName),
 		title,
 	};
 }
