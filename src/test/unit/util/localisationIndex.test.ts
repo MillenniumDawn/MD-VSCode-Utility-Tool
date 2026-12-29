@@ -170,6 +170,126 @@ describe("util/localisationIndex", () => {
 			});
 		});
 
+		describe("text as a reader sees it", () => {
+			beforeEach(() => {
+				world.list = (_root, half) => (half === "workspace" ? listed(["text_l_english.yml"]) : []);
+			});
+
+			function define(entries: Record<string, string>): void {
+				const lines = Object.entries(entries).map(([key, value]) => ` ${key}:0 "${value}"`);
+				world.read = () => yml("l_english:", ...lines);
+			}
+
+			const cases: [name: string, written: string, expected: string][] = [
+				["drops colour codes", "§YStability§! drive", "Stability drive"],
+				["drops an icon", "£stability_texticon Stability", "Stability"],
+				["unescapes a line break", String.raw`Army Defense\n(Expert)`, "Army Defense\n(Expert)"],
+				["unescapes a quote", String.raw`Revive \"Hammer and Sickle\" Plant`, 'Revive "Hammer and Sickle" Plant'],
+				["drops an icon's frame and closing sign", "£mission_icons|1£ Build £trigger_no£Not now", "Build Not now"],
+				["drops a frame the game fills in", "Level £level_icon|$FRAME$ reached", "Level reached"],
+				["drops an icon the game names", "£GFX_$TAB$ Jump £$MODEL_IMAGE_NAME$", "Jump"],
+				["drops icons in a row", "Gain +10% £stability_texticon £war_support_texticon", "Gain +10%"],
+				["names the icons beside a bare number", "+10% £stability_texticon £war_support_texticon", "+10% stability war support"],
+				["names what a cost is paid in", "£command_power 10   £GFX_treasury|2£ §Y1.5§!", "command power 10 treasury 1.5"],
+				["leaves a bare number with no named icon alone", "§Y50§!  £$ICON$ (5)", "50 (5)"],
+				["leaves one space where icons sat between words", "a £x £y b", "a b"],
+				["leaves no space before punctuation", "Costs $COST|H$ £command_power.", "Costs $COST|H$."],
+				["leaves no space inside a bracket", "(£victory_points£ 5 points £x)", "(5 points)"],
+				["starts each line flush", String.raw`£x One\n£x Two £y\nThree`, "One\nTwo\nThree"],
+				["ends an icon name at a colour code", "£pol_power§YPower§!", "Power"],
+				["drops an icon inside a colour code", "§Y£pol_power §!text", "text"],
+				["keeps money and section signs", "§§ 1, £500, £ Migration, $$1.00 billion, $[?debt|Y]", "§§ 1, £500, £ Migration, $$1.00 billion, $[?debt|Y]"],
+				["keeps bracketed commands", "§Y[ROOT.GetName]§! and [?var|Y]", "[ROOT.GetName] and [?var|Y]"],
+				["keeps a reference that resolves to nothing", "§Y$VALUE|H0$§! and $NOT_A_KEY$", "$VALUE|H0$ and $NOT_A_KEY$"],
+				["leaves plain text alone", "Plain text, 100%  (really).", "Plain text, 100%  (really)."],
+			];
+
+			for (const [name, written, expected] of cases) {
+				it(name, async () => {
+					define({ KEY: written });
+					assert.strictEqual(await getLocalisedText("KEY", "en"), expected);
+				});
+			}
+
+			it("replaces a reference with that key's text, through a chain", async () => {
+				define({ KEY: "$FIRST$, $FIRST$", FIRST: "$SECOND|H$$SECOND$$EMPTY$", SECOND: "§Gok§!", EMPTY: "" });
+				assert.strictEqual(await getLocalisedText("KEY", "en"), "okok, okok");
+			});
+
+			it("leaves a reference that loops back as written", async () => {
+				define({ KEY: "k $A$", A: "a $B$", B: "b $A$ $KEY$" });
+				assert.strictEqual(await getLocalisedText("KEY", "en"), "k a b $A$ $KEY$");
+			});
+
+			it("stops following a very long chain", async () => {
+				define(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`K${i}`, `$K${i + 1}$`])));
+				assert.strictEqual(await getLocalisedText("K0", "en"), "$K11$");
+			});
+
+			for (const [name, leaf, rendered] of [
+				["plain text", "x", "x"],
+				["numbers with icons", "£command_power 1 ", "command power 1 "],
+			]) {
+				it(`limits branching references in ${name}`, async () => {
+					define({ KEY: "$A$$A$$A|H$", A: "$B$".repeat(5), B: "$C$".repeat(5), C: "$LEAF$".repeat(5), LEAF: leaf });
+					const text = await getLocalisedText("KEY", "en");
+					assert.ok(text);
+					assert.ok(text.startsWith(rendered.repeat(125)));
+					assert.ok(text.endsWith("$A|H$"));
+				});
+			}
+
+			it("limits the combined length of referenced text, including nested references", async () => {
+				const long = "x".repeat(48 * 1024);
+				const suffix = " $LONG|H$ ok";
+				define({ KEY: "$NESTED$ $LONG|H$ $SMALL$", NESTED: "$LONG$", LONG: long, SMALL: "ok" });
+				const text = await getLocalisedText("KEY", "en");
+				assert.strictEqual(text?.length, long.length + suffix.length);
+				assert.strictEqual(text?.slice(0, long.length), long);
+				assert.strictEqual(text?.slice(long.length), suffix);
+			});
+
+			it("answers nothing for a value that is only icons, also when another refers to it", async () => {
+				define({ KEY: "$PREFIX$ Stability", PREFIX: "£stability_texticon", SPACED: String.raw`\n£x\n` });
+				assert.strictEqual(await getLocalisedText("PREFIX", "en"), "");
+				assert.strictEqual(await getLocalisedText("SPACED", "en"), "");
+				assert.strictEqual(await getLocalisedText("KEY", "en"), "Stability");
+			});
+
+			it("gives back a key it cannot resolve exactly as it came", async () => {
+				define({ A: "a" });
+				const key = String.raw`§Y£x $A$\n\"`;
+				assert.strictEqual(await getLocalisedText(key, "en"), key);
+			});
+
+			it("follows a reference in the preview's language, then English", async () => {
+				preview(world, "Russian");
+				world.read = () => yml(
+					"l_english:",
+					' ONLY_ENGLISH:0 "english"',
+					' NAME:0 "name"',
+					' TITLE:0 "§Y$NAME$§!"',
+					"l_russian:",
+					' NAME:0 "имя"',
+					' KEY:0 "§Yпо-$ONLY_ENGLISH$§!"',
+				);
+				assert.strictEqual(await getLocalisedText("KEY", "ru"), "по-english");
+				assert.strictEqual(await getLocalisedText("TITLE", "ru"), "имя");
+			});
+
+			it("follows a reference to the definition that wins across mods", async () => {
+				useParent(world);
+				const files = {
+					global: yml("l_english:", ' KEY:0 "$NAME$"', ' NAME:0 "vanilla"'),
+					parent: yml("l_english:", ' NAME:0 "parent"'),
+					workspace: yml("l_english:", ' NAME:0 "§Gworking mod§!"'),
+				};
+				world.list = (_root, half) => listed([`${half}_l_english.yml`]);
+				world.read = (_relativePath, half) => files[half];
+				assert.strictEqual(await getLocalisedText("KEY", "en"), "working mod");
+			});
+		});
+
 		describe("disk cache", () => {
 			beforeEach(() => world.useDisk());
 

@@ -289,6 +289,32 @@ describe('webview/focustree rendering', () => {
         assert.strictEqual(element.querySelector('#focus_joint_anchor'), null);
     });
 
+    // A condition can pull a focus up against another, which leaves both less room for their names.
+    it('narrows the names when a condition moves a focus next to another', async () => {
+        const mover = { ...focus('mover'), x: 4, offset: [{ x: -1, y: 0, trigger: { scopeName: '', nodeContent: 'has_completed_focus = first' } }] };
+        const ids = ['first', 'middle', 'mover'];
+        const message = updateBody('first');
+        message.data.focusTrees[0].focuses = { first: focus('first'), middle: { ...focus('middle'), x: 2 }, mover };
+        message.data.renderedFocus = Object.fromEntries(ids.map(id => [id, `<div id="focus_${id}" class="focus"></div>`]));
+        const element = document.getElementById('focustreeplaceholder')!;
+        async function widths(): Promise<string[]> {
+            element.innerHTML = '';
+            window.dispatchEvent(new (window as any).MessageEvent('message', { data: message }));
+            await rendered(element);
+            takePostedMessages();
+            return ids.map(id => element.querySelector<HTMLElement>(`[data-gridbox-item="${id}"]`)!.style.getPropertyValue('--grid-name-width'));
+        }
+
+        assert.deepStrictEqual(await widths(), ['186px', '186px', '186px']);
+        const checkedFocuses = getState().checkedFocuses;
+        setState({ checkedFocuses: { first: true } });
+        try {
+            assert.deepStrictEqual(await widths(), ['186px', '90px', '90px']);
+        } finally {
+            setState({ checkedFocuses });
+        }
+    });
+
     // Millennium Dawn's ENG_queen_eldest, ENG_queen_middle and ENG_queen_youngest: one row, all exclusive.
     describe('three focuses in a row that exclude each other', () => {
         async function links(useConditionInFocus: boolean, branchOf: (id: string) => string): Promise<string[]> {

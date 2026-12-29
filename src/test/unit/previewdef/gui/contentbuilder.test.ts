@@ -13,6 +13,7 @@ import { decideLoaderRender, normalizeRender, renderedHtml } from "../../../../p
 import * as imagecache from "../../../../util/image/imagecache";
 import { Image, Sprite } from "../../../../util/image/sprite";
 import { handOver } from "../../host";
+import { assertPageGetsTable } from "../../i18ntable";
 
 const webview = { asWebviewUri: (u: unknown) => u, cspSource: "" } as unknown as vscode.Webview;
 const uri = { toString: () => "file:///preview.gui" } as vscode.Uri;
@@ -45,6 +46,16 @@ describe("previewdef/gui/contentbuilder", () => {
 			assert.strictEqual(child.getAttribute("end"), String(start + "windowType".length));
 			assert.strictEqual(child.getAttribute("file"), owner);
 		}
+	});
+
+	it("hands the page the translation table ahead of its scripts", async () => {
+		const data = convertNodeToJson(parseHoi4File("guiTypes = { containerWindowType = { name = main } }", "main.gui"), guiFileSchema);
+		const loader = {
+			file: "main.gui",
+			load: async () => ({ result: { guiFiles: [{ file: "main.gui", data }], gfxFiles: [] } }),
+		} as unknown as GuiFileLoader;
+
+		await assertPageGetsTable("guipreview.js", webview => renderGuiFile(loader, uri, webview));
 	});
 
 	// A .gfx or .gui edit does not change this file, so the session has to be forced or the loader

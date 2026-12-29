@@ -193,6 +193,8 @@ describe('webview/miopreview rendering', () => {
             (document.querySelector('ul.select-dropdown li') as HTMLElement).click();
             await settled();
             card = document.getElementById('trait_alpha')!;
+            // Clear of a two-line name hanging down from the row above.
+            assert.strictEqual(card.querySelector<HTMLElement>('.mio-availability')!.style.top, '12px');
             assert.strictEqual(card.dataset.available, 'true');
             assert.strictEqual(card.querySelector('.mio-availability')!.textContent, 'Available');
             assert.strictEqual(placeholder().querySelectorAll('.trait').length, 3);
@@ -209,6 +211,27 @@ describe('webview/miopreview rendering', () => {
 
     it('draws the tree the payload describes', () => {
         assert.strictEqual(placeholder().querySelectorAll('.trait').length, 3);
+    });
+
+    it('gives each trait slot the room its row leaves the name', async () => {
+        const mio = pageMios[0];
+        const original = mio.traits;
+        const redraw = async () => {
+            document.getElementById('show-grid')!.dispatchEvent(new (window as any).Event('change'));
+            await settled();
+        };
+        try {
+            mio.traits = { alpha: trait('alpha', 0, 0), beta: trait('beta', 1, 0), gamma: trait('gamma', 2, 2) };
+            await redraw();
+            assert.deepStrictEqual(
+                ['alpha', 'beta', 'gamma'].map(id => document.getElementById(`trait_${id}`)!.style.getPropertyValue('--grid-name-width')),
+                ['81px', '81px', '255px'],
+            );
+        } finally {
+            mio.traits = original;
+            await redraw();
+            takePostedMessages();
+        }
     });
 
     it('keeps relative positions and grid bounds for hidden, missing and circular anchors', async () => {

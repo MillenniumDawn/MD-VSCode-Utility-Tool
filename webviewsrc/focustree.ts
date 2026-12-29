@@ -32,6 +32,7 @@ import {
 import { Tracing, subscribeTracing } from "./util/trace";
 import { applyExclusiveLinkStyle } from "../src/util/hoi4gui/exclusivelink";
 import { focusLinkClass } from "../src/util/hoi4gui/focuslink";
+import { applyNameWidths } from "../src/util/hoi4gui/namewidth";
 import { applyCondition, ConditionItem } from "../src/hoiformat/condition";
 import { NumberPosition } from "../src/util/common";
 import { GridBoxType } from "../src/hoiformat/gui";
@@ -300,6 +301,8 @@ async function buildContent() {
 	// moved by however far its focuses reach past its corner. The grid box itself is one slot wide
 	// and of no height, which is what renderGridBoxCommon measures it as.
 	const xGridSize: number = (window as any).xGridSize;
+	// Worked out per build, since a condition can move a focus next to another.
+	applyNameWidths(focusGrixBoxItems, format, xGridSize);
 	const contentOffset = gridBoxContentOffset(
 		Object.values(focusPosition).map((p) => ({ gridX: p.x, gridY: p.y })),
 		format,
