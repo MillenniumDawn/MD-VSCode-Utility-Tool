@@ -330,3 +330,27 @@ button[aria-pressed="true"]:not([disabled]) {
     left: 0;
     pointer-events: none;
 }
+
+/* The name under a focus or trait: as wide as its text up to the room its row leaves it, then
+   wrapped onto a second line and cut. The width comes from applyNameWidths. */
+.grid-name {
+    max-width: var(--grid-name-width, none);
+    line-height: 15px;
+}
+
+.grid-name br {
+    display: none;
+}
+
+.grid-name-text, .grid-name-id, .grid-name .focus-name, .grid-name .focus-id {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+/* An id keeps to one line: on a trait always, and on a focus that also shows its name. */
+.grid-name-id, .grid-name .focus-id:has(~ .focus-name) {
+    -webkit-line-clamp: 1;
+}
