@@ -8,6 +8,7 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+- [ Previews ] A condition or effect in a nested scope no longer starts with a stray dot, so a decision shows `random_owned_controlled_state` instead of `.random_owned_controlled_state`.
 - [ Focus Tree Previewer ] The search counter is no longer hidden behind the toolbar buttons in a narrow preview. The condition dropdowns get narrower to make room, and a long "Tracing" id is cut short with the full text on hover, here and in the MIO preview. Issue #1062.
 - [ MIO Previewer ] In a narrow preview the organization and condition dropdowns get narrower too, so the toggles after them are no longer hidden behind the toolbar buttons.
 

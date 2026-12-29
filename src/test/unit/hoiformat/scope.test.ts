@@ -42,7 +42,9 @@ describe("hoiformat/scope", () => {
 			["global_event_target:my_target = { }", [germany], "condition", unknown("{global_event_target:my_target}")],
 
 			["capital_scope = { }", [germany], "condition", { scopeName: "GER.capital_scope", scopeType: "state" }],
-			["Capital_Scope = { }", [countryScope], "effect", { scopeName: ".capital_scope", scopeType: "state" }],
+			// A block that starts in an unnamed scope adds nothing in front.
+			["Capital_Scope = { }", [countryScope], "effect", { scopeName: "capital_scope", scopeType: "state" }],
+			["var:my_target = { }", [countryScope], "effect", unknown("{var:my_target}")],
 			["owner = { }", [germany, state], "effect", country("123.owner")],
 			["owner = { }", [germany, from], "effect", country("FROM.owner")],
 			["owner = { }", [germany], "effect", false],

@@ -149,7 +149,7 @@ export function tryMoveScope(
 		scopeStack.push({
 			scopeName: global
 				? "{" + nodeName + "}"
-				: currentScope.scopeName + ".{" + nodeName + "}",
+				: nestedScopeName(currentScope, "{" + nodeName + "}"),
 			scopeType: "unknown",
 		});
 		return true;
@@ -172,7 +172,7 @@ export function tryMoveScope(
 			currentScope.scopeType === "unknown"
 		) {
 			scopeStack.push({
-				scopeName: currentScope.scopeName + "." + scopeDef.name,
+				scopeName: nestedScopeName(currentScope, scopeDef.name),
 				scopeType: scopeDef.to,
 			});
 			return true;
@@ -180,6 +180,11 @@ export function tryMoveScope(
 	}
 
 	return false;
+}
+
+// The scope a block starts in often has no name, and `.overlord` would read as if one were missing.
+function nestedScopeName(parent: Scope, name: string): string {
+	return parent.scopeName === "" ? name : parent.scopeName + "." + name;
 }
 
 function scopeDef(
