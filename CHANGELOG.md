@@ -8,8 +8,10 @@ Unreleased
   Bugfixes:
 - [ Previews ] Interface window previews no longer reload, and technology previews no longer redraw, when an edit changes nothing they show, such as an unrelated sprite in a .gfx file they use.
 - [ Focus Tree Previewer ] Moving an inlay window in the focus file now moves it in the open preview too. Other edits to a tree with an inlay window also show faster, because they no longer send every icon again.
+- [ Events Previewer ] Conditions, effects and arrows no longer show an internal `{event_target}` name, and events no longer get an `EVENT_TARGET` badge when the file names no scope. Issue #1058.
 - [ Previews ] A condition or effect in a nested scope no longer starts with a stray dot, so a decision shows `random_owned_controlled_state` instead of `.random_owned_controlled_state`.
 - [ GUI Previewer ] Renaming or removing the window picked in the dropdown no longer leaves the preview blank. It now shows the first window instead. Issue #1059.
+- The status bar now names the `.mod` file picked from your workspace when the window loads or the mod file setting is cleared, instead of saying `(No mod descriptor)` until you open a preview. Late results from checking a descriptor no longer replace newer status messages. Issue #1061.
 
 v1.1.56
 
