@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.57
+
   Functionality:
 - [ Focus Tree Previewer ] A large focus tree redraws in about half the time after an edit when the GFX index is off, because finding each icon no longer checks every .gfx file again.
 - [ Decision Previewer ] Opening another decision file no longer rereads every decision category and scripted GUI in the mod.
