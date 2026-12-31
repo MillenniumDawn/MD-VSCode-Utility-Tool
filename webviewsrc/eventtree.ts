@@ -470,9 +470,6 @@ function buildOptionCard(node: EventGraphOptionNode): HTMLDivElement {
 
 	const marker = document.createElement("span");
 	marker.className = "ev-marker" + (gated ? " ev-marker-decision" : "");
-	if (!gated) {
-		marker.style.setProperty("--ev-dot", "var(--ev-border)");
-	}
 	head.appendChild(marker);
 
 	const text = document.createElement("div");
@@ -508,7 +505,6 @@ function buildUnresolvedCard(node: EventGraphUnresolvedNode): HTMLDivElement {
 
 	const marker = document.createElement("span");
 	marker.className = "ev-marker";
-	marker.style.setProperty("--ev-dot", "var(--ev-border)");
 	marker.title = feLocalize("eventtree.unresolved", "Unresolved event");
 	head.appendChild(marker);
 

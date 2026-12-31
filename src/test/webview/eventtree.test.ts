@@ -1258,7 +1258,7 @@ describe('webview/eventtree rendering', () => {
         // Each shape owns a colour in the stylesheet, so the row must not paint over them with one.
         it('leaves the colour to the shapes and names the scope on the row', () => {
             const row = cardFor('arab_spring.1').querySelector('.ev-markers') as HTMLElement;
-            assert.strictEqual(row.style.getPropertyValue('--ev-dot'), '');
+            assert.strictEqual(row.getAttribute('style'), null);
             assert.strictEqual(row.title, 'news_event');
         });
 
