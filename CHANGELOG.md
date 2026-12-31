@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] Icons from a .gfx file outside `interface/` are now also found with the GFX index on, when a setting, the `.mod` file or a `#!gfx:` marker names that file. Issue #1097.
+
 v1.1.57
 
   Functionality:
