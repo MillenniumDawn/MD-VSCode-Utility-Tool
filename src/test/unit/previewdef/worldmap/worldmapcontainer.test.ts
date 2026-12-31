@@ -2,6 +2,7 @@ import * as assert from "assert";
 import { WorldMapContainer } from "../../../../previewdef/worldmap/worldmapcontainer";
 import { WorldMap } from "../../../../previewdef/worldmap/worldmap";
 import { WorldMapData } from "../../../../previewdef/worldmap/definitions";
+import { __resetIndexProgressForTests, isIndexingStopped, withIndexProgress } from "../../../../util/indexBuild";
 import { handOver } from "../../host";
 
 function supplyAreaMap(count: number): WorldMapData {
@@ -250,5 +251,38 @@ describe("previewdef/worldmap/WorldMapContainer closed documents", () => {
 		await container.onCloseTextDocument(document);
 
 		assert.deepStrictEqual(forwarded, [stateFile]);
+	});
+});
+
+describe("previewdef/worldmap/WorldMapContainer after indexing was cancelled", () => {
+	beforeEach(async () => {
+		handOver({
+			ProgressLocation: { Notification: 15 },
+			window: {
+				withProgress: (_options: unknown, task: (progress: unknown, token: unknown) => unknown) =>
+					task({ report: () => undefined }, { isCancellationRequested: true }),
+			},
+			workspace: { getConfiguration: () => ({}), textDocuments: [] },
+		} as any);
+		await withIndexProgress("Building...", () => Promise.resolve());
+		assert.strictEqual(isIndexingStopped(), true);
+	});
+
+	afterEach(() => __resetIndexProgressForTests());
+
+	it("starts it again when the map is opened", async () => {
+		const container = new WorldMapContainer();
+		(container as any).worldMap = { panel: { reveal: () => undefined } };
+		await container.openPreview();
+		assert.strictEqual(isIndexingStopped(), false);
+	});
+
+	it("starts it again on the map's Refresh, not when its page loads", async () => {
+		const worldMap = new WorldMap(webviewPanel([]) as any);
+		(worldMap as any).worldMapLoader = summaryLoader({});
+		await (worldMap as any).onMessage({ command: "loaded", force: false });
+		assert.strictEqual(isIndexingStopped(), true);
+		await (worldMap as any).onMessage({ command: "loaded", force: true });
+		assert.strictEqual(isIndexingStopped(), false);
 	});
 });

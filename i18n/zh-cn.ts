@@ -262,6 +262,7 @@ const table: Partial<typeof __table> = {
     "index.progress.one": "{0} — 文件{1} / {2}",
     "index.progress.title": "正在索引工作区",
     "index.vanilla": "[原版]",
+    "indexStatus.canceled": "索引构建已取消。打开预览即可重新开始。",
     "indexStatus.idle": "没有正在运行的索引构建。",
     "indexStatus.running": "正在运行的索引构建：{0}",
     "infile": "在文件 {0} 中：\n",
