@@ -107,8 +107,7 @@ ul.select-dropdown {
 }
 
 ul.select-dropdown li {
-    padding-left: 5px;
-    padding-bottom: 1px;
+    padding: 0 5px 1px;
 }
 
 ul.select-dropdown li:hover, ul.select-dropdown li:focus {
