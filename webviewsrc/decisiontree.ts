@@ -42,9 +42,10 @@ initCommon();
 // re-render can sweep any that were stranded by replacing their host node mid-hover.
 const effectTooltipClass = "dec-effects-tip";
 
-// The card is this wide, so a scripted GUI window drawn inside one is scaled down to fit it rather
-// than pushing the column out to the width of a 1920px game screen.
-const guiPreviewWidth = 300;
+// A category card is 2px wider than this, the borders of the frame, so a scripted GUI window drawn
+// inside one is scaled down to fit it rather than pushing the column out to the width of a 1920px
+// game screen.
+const guiPreviewWidth = 262;
 
 // Kept as they were: the decision preview has always sat its panel a little further from the card
 // than the event preview does.
