@@ -1,5 +1,9 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] Percentages such as `attack_bonus_against`, `send_volunteer_divisions_required` and everything in an `equipment_bonus` read as `+5%`, no longer as `+0.05`. Issue #1089.
+- [ Previews ] Modifiers are now green when they help you: less division training time, fewer air accidents, cheaper equipment, more recruitable population. Many were colored the wrong way round. Issue #1089.
+
 v1.1.57
 
   Functionality:

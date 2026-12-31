@@ -8,7 +8,8 @@ import * as localisationIndex from "../../../util/localisationIndex";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import { LoaderSession } from "../../../util/loader/loader";
 import { Logger } from "../../../util/logger";
-import { formatModifiers } from "../../../util/modifiers";
+import { formatEquipmentBonuses, formatModifiers } from "../../../util/modifiers";
+import type { ModifierLine } from "../../../previewdef/sharedpayload";
 import { parse } from "../hoi";
 import { fresh, handOver } from "../host";
 
@@ -223,5 +224,92 @@ describe("util/modifiers names", () => {
 		mock.method(localisationIndex, "getLocalisedTextQuick", async () => "");
 		const [line] = await formatModifiers([{ key: "stability_factor", value: 0.1 }], {});
 		assert.strictEqual(line?.name, "Stability Factor");
+	});
+});
+
+// Written as Millennium Dawn writes them, and read as the game shows them. Issue #1089.
+describe("util/modifiers values and colours", () => {
+	beforeEach(() => {
+		handOver({ workspace: { getConfiguration: () => ({}) as never } });
+		refreshFeatureFlags();
+	});
+
+	const read = (lines: ModifierLine[]) => lines.map(({ key, value, tone }) => [key, value, tone]);
+
+	async function expectLines(expected: [key: string, written: number, shown: string, tone: string][]): Promise<void> {
+		const lines = await formatModifiers(expected.map(([key, value]) => ({ key, value })), {});
+		assert.deepStrictEqual(read(lines), expected.map(([key, , shown, tone]) => [key, shown, tone]));
+	}
+
+	it("shows a fraction the game multiplies by a hundred as a percentage", () => expectLines([
+		["attack_bonus_against", 0.08, "+8%", "good"],
+		["send_volunteer_divisions_required", -0.35, "-35%", "good"],
+		["recruitable_population", 0.005, "+0.5%", "good"],
+		["terrain_penalty_reduction", 0.1, "+10%", "good"],
+		["local_manpower", -0.15, "-15%", "bad"],
+		["navy_visibility", -0.05, "-5%", "good"],
+	]));
+
+	it("finds the _factor in any case and anywhere in the key", () => expectLines([
+		["army_org_Factor", 0.05, "+5%", "good"],
+		["recon_factor_while_entrenched", 0.25, "+25%", "good"],
+	]));
+
+	it("shows the intelligence we give away in the whole percents it is written in", () => expectLines([
+		["civilian_intel_to_others", 50, "+50%", "bad"],
+		["army_intel_to_others", -15, "-15%", "good"],
+	]));
+
+	it("keeps counts and daily gains as plain numbers", () => expectLines([
+		["experience_gain_army", 0.05, "+0.05", "good"],
+		["army_org", 5, "+5", "good"],
+		["no_supply_grace", 72, "+72", "good"],
+	]));
+
+	it("is green when something we pay, lose or wait for goes down", () => expectLines([
+		["training_time_army_factor", -0.06, "-6%", "good"],
+		["air_accidents_factor", 0.1, "+10%", "bad"],
+		["conversion_cost_civ_to_mil_factor", -0.1, "-10%", "good"],
+		["production_cost_industrial_complex_factor", 0.2, "+20%", "bad"],
+		["supply_combat_penalties_on_core_factor", -0.2, "-20%", "good"],
+		["heat_attrition_factor", -0.3, "-30%", "good"],
+		["air_wing_xp_loss_when_killed_factor", -0.1, "-10%", "good"],
+		["civil_war_involvement_tension", -0.05, "-5%", "good"],
+		["supply_consumption_factor", -0.1, "-10%", "good"],
+		["air_manpower_requirement_factor", -0.1, "-10%", "good"],
+		["military_industrial_organization_policy_cooldown", -0.25, "-25%", "good"],
+		["subversive_activites_upkeep", 0.5, "+50%", "bad"],
+		["operation_steal_tech_risk", 1, "+1", "bad"],
+		["civilian_factory_use", 5, "+5", "bad"],
+		["wounded_chance_factor", 0.5, "+50%", "bad"],
+	]));
+
+	it("is green when manpower, or damage we deal, goes up", () => expectLines([
+		["conscription_factor", 0.1, "+10%", "good"],
+		["weekly_manpower", -250, "-250", "bad"],
+		["naval_damage_factor", 0.05, "+5%", "good"],
+		["industry_air_damage_factor", -0.15, "-15%", "good"],
+	]));
+
+	it("is green when the enemy pays, or a limit on us is lifted", () => expectLines([
+		["enemy_attrition", 0.05, "+5%", "good"],
+		["enemy_declare_war_tension", 0.1, "+10%", "good"],
+		["naval_enemy_fleet_size_ratio_penalty_factor", 0.2, "+20%", "good"],
+		["production_cost_max_ship_hull_heavy", 500, "+500", "good"],
+	]));
+
+	it("shows every equipment bonus as a percentage, green when the equipment gets cheaper", async () => {
+		const lines = await formatEquipmentBonuses([
+			{ key: "build_cost_ic", value: -0.1 },
+			{ key: "reliability", value: 0.05 },
+			{ key: "surface_visibility", value: 0.05 },
+			{ key: "soft_attack", value: "@bonus" },
+		]);
+		assert.deepStrictEqual(read(lines), [
+			["build_cost_ic", "-10%", "good"],
+			["reliability", "+5%", "good"],
+			["surface_visibility", "+5%", "bad"],
+			["soft_attack", "@bonus", "neutral"],
+		]);
 	});
 });

@@ -4,7 +4,7 @@ import { getSpriteByGfxName, getSpriteTextureInfo, getTextureInfo } from "../../
 import { StyleTable } from "../../util/styletable";
 import { spriteIconStyle } from "../iconstyle";
 import { localize } from "../../util/i18n";
-import { formatModifiers, formatResearchBonuses } from "../../util/modifiers";
+import { formatEquipmentBonuses, formatModifiers, formatResearchBonuses } from "../../util/modifiers";
 import { CharacterTrait } from "../../util/characterTraits";
 import {
 	CharacterRoleKind,
@@ -214,7 +214,9 @@ async function buildTrait(
 		Promise.all(
 			definition.groups.map(async (group): Promise<ModifierGroup> => ({
 				title: group.title,
-				lines: await formatModifiers(group.modifiers, definitions),
+				lines: await (group.equipment
+					? formatEquipmentBonuses(group.modifiers)
+					: formatModifiers(group.modifiers, definitions)),
 			})),
 		),
 	]);

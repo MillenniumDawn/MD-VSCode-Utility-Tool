@@ -222,6 +222,7 @@ describe("util/characterTraits modifiers", () => {
 			{
 				title: "heavy_tank_chassis",
 				modifiers: [{ key: "hard_attack", value: 0.1 }],
+				equipment: true,
 			},
 		]);
 	});

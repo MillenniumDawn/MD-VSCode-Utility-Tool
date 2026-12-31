@@ -7,7 +7,7 @@ import { localize } from "../../util/i18n";
 import { IdeaSwap } from "../../util/ideaSwapIndex";
 import { HOIIdea } from "./schema";
 import { IdeasLoaderResult, ideaSpriteName } from "./loader";
-import { formatModifiers, formatResearchBonuses } from "../../util/modifiers";
+import { formatEquipmentBonuses, formatModifiers, formatResearchBonuses } from "../../util/modifiers";
 import {
 	IdeaCard,
 	IdeaChain,
@@ -79,7 +79,7 @@ async function buildCard(
 					title: e.instant
 						? localize("ideapreview.equipmentinstant", "{0} (instant)", e.archetype)
 						: e.archetype,
-					lines: await formatModifiers(e.modifiers, definitions),
+					lines: await formatEquipmentBonuses(e.modifiers),
 				};
 			}),
 		),
