@@ -98,28 +98,32 @@ describe("previewdef/technology boxes", () => {
 	});
 
 	describe("sub_tech_index", () => {
-		// The slot each sub-technology is drawn in. An index of undefined leaves the field out.
+		// The slots that are drawn, and what is in them. An index of undefined leaves the field out.
 		async function slots(...indexes: (number | undefined)[]): Promise<Record<string, string | null | undefined>> {
 			const names = indexes.map((_, i) => `sub_${i}`);
 			const subs = indexes.map((index, i) => `sub_${i} = { ${index === undefined ? "" : `sub_tech_index = ${index}`} }`);
 			const body = await draw(`start = { folder = { name = alpha } sub_technologies = { ${names.join(" ")} } } ${subs.join(" ")}`, regularItem);
-			return Object.fromEntries([...body.querySelectorAll("[data-subtech-id]")].map((sub) =>
-				[sub.getAttribute("data-subtech-id")!, windowIn(sub)?.replace("sub_technology_slot_", "")]));
+			return Object.fromEntries([...body.querySelectorAll("[data-window-name^=sub_technology_slot_]")].map((slotWindow) =>
+				[slotWindow.getAttribute("data-window-name")!.slice(-1), slotWindow.closest("[data-subtech-id]")?.getAttribute("data-subtech-id")]));
 		}
 
 		it("picks the slot, also when that leaves another one empty", async () => {
-			assert.deepStrictEqual(await slots(1, 0), { sub_1: "0", sub_0: "1" });
-			assert.deepStrictEqual(await slots(0, 2), { sub_0: "0", sub_1: "2" });
+			assert.deepStrictEqual(await slots(1, 0), { 0: "sub_1", 1: "sub_0" });
+			assert.deepStrictEqual(await slots(0, 2), { 0: "sub_0", 2: "sub_1" });
 		});
 
 		it("goes by the place in sub_technologies where it is missing", async () => {
-			assert.deepStrictEqual(await slots(undefined, undefined, undefined), { sub_0: "0", sub_1: "1", sub_2: "2" });
-			assert.deepStrictEqual(await slots(2, undefined), { sub_1: "1", sub_0: "2" });
+			assert.deepStrictEqual(await slots(undefined, undefined, undefined), { 0: "sub_0", 1: "sub_1", 2: "sub_2" });
+			assert.deepStrictEqual(await slots(2, undefined), { 1: "sub_1", 2: "sub_0" });
 		});
 
 		it("still shows every one when two ask for the same slot", async () => {
-			assert.deepStrictEqual(await slots(1, undefined, undefined), { sub_1: "0", sub_0: "1", sub_2: "2" });
-			assert.deepStrictEqual(await slots(0, 0), { sub_0: "0", sub_1: "1" });
+			assert.deepStrictEqual(await slots(1, undefined, undefined), { 0: "sub_1", 1: "sub_0", 2: "sub_2" });
+			assert.deepStrictEqual(await slots(0, 0), { 0: "sub_0", 1: "sub_1" });
+		});
+
+		it("draws no slot in a technology without sub-technologies", async () => {
+			assert.deepStrictEqual(await slots(), {});
 		});
 	});
 });

@@ -2,6 +2,7 @@ Unreleased
 
   Bugfixes:
 - [ Technology Previewer ] A technology with `force_use_small_tech_layout = yes` has the small box, and `sub_tech_index` picks the slot of a sub-technology, as in the game. Issue #1104.
+- [ Technology Previewer ] The slot for a sub-technology is only drawn where there is one. Before, every infantry weapon in Millennium Dawn had the picture of a vehicle next to it. Issue #1104.
 
 v1.1.57
 

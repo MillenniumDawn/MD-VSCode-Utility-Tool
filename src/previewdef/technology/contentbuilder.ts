@@ -592,11 +592,7 @@ async function renderTechnology(
                 if (subSlot) {
                     const slotIdString = subSlot[1];
                     const slotId = slotIdString === undefined ? -1 : parseInt(slotIdString);
-                    const subTechnology = technology.subTechnologies[slotId];
-                    if (subTechnology === undefined) {
-                        return undefined;
-                    }
-                    return await renderSubTechnology(child as HOIPartial<ContainerWindowType>, folder, subTechnology, parentInfo, commonOptions, gfxFiles);
+                    return await renderSubTechnology(child as HOIPartial<ContainerWindowType>, folder, technology.subTechnologies[slotId], parentInfo, commonOptions, gfxFiles);
                 }
             }
 
