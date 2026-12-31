@@ -101,7 +101,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 26px;
+	height: 20px;
 }
 
 .bop-slider {
@@ -109,7 +109,7 @@
 }
 
 .bop-number {
-	width: 64px;
+	width: 72px;
 }
 
 /* Wider than the toolbar's 20px icon buttons: these carry text. */
