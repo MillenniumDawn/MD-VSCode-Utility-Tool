@@ -27,6 +27,8 @@ Unreleased
 - [ Previews ] The lines that connect an event with its options and a category with its decisions are clearly visible in the default themes, and so are the dots in front of the options. The current search hit and the **Loop** badge are easier to read. Issue #1100.
 - [ Previews ] The search box of the Focus Icon Catalog and the number box of the balance of power preview are dark in dark themes. The Show localisation checkbox of the balance of power preview lines up with the buttons next to it. Issue #1101.
 - [ World Map ] The hover box of a big strategic region no longer runs off the top of the map. It lists the first 50 provinces and counts the rest, and it always starts where you can read it. The hover box of a state with resources no longer runs off the bottom. Issue #1102.
+- [ Technology Previewer ] A technology with `force_use_small_tech_layout = yes` has the small box, and `sub_tech_index` picks the slot of a sub-technology, as in the game. Issue #1104.
+- [ Technology Previewer ] The slot for a sub-technology is only drawn where there is one. Before, every infantry weapon in Millennium Dawn had the picture of a vehicle next to it. Issue #1104.
 
 v1.1.57
 
