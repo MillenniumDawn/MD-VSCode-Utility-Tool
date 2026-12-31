@@ -1,5 +1,5 @@
 import { HOIDecision, HOIDecisionFile, getDecisionsFromFile } from "../decision/schema";
-import { listFilesFromModOrHOI4, parseHoi4FileCached, readFileFromModOrHOI4 } from "../../util/fileloader";
+import { listFilesFromModOrHOI4, parseAndResolveHoi4FileCached, readFileFromModOrHOI4 } from "../../util/fileloader";
 import { describeParseFailure, Logger } from "../../util/logger";
 
 export const decisionsFolder = "common/decisions";
@@ -53,7 +53,7 @@ export async function loadCategoryDecisions(
 				if (!mentionsCategory(buffer.toString(), categories)) {
 					return undefined;
 				}
-				return getDecisionsFromFile(await parseHoi4FileCached(file), file);
+				return getDecisionsFromFile(await parseAndResolveHoi4FileCached(file), file);
 			} catch (e) {
 				Logger.error(`Cannot read the decisions in ${file}: ${describeParseFailure(e)}`);
 				return undefined;

@@ -1,12 +1,14 @@
 import * as assert from "assert";
 import { decisionsOfCategory, loadCategoryDecisions, mentionsCategory } from "../previewdef/bop/decisions";
 import { getDecisionsFromFile } from "../previewdef/decision/schema";
-import { parseHoi4File } from "../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../hoiformat/hoiparser";
 import * as fileloaderModule from "../util/fileloader";
 
 // common/decisions/05_australia.txt, cut down: the BoP's category after another one, a decision
 // with a quoted name override, and one naming its icon in a block.
 const australia = `
+@media_cost = 75
+
 AST_other_cat = {
 	AST_unrelated = { cost = 10 }
 }
@@ -20,7 +22,7 @@ rudd_bop_decisions_cat = {
 	rudd_media_blitz = {
 		name = "rudd_media_blitz_name"
 		icon = { key = generic_propaganda trigger = { always = yes } }
-		cost = 75
+		cost = @media_cost
 	}
 }`;
 
@@ -66,7 +68,7 @@ describe("previewdef/bop loadCategoryDecisions", () => {
 		const original = {
 			list: fileloader.listFilesFromModOrHOI4,
 			read: fileloader.readFileFromModOrHOI4,
-			parse: fileloader.parseHoi4FileCached,
+			parse: fileloader.parseAndResolveHoi4FileCached,
 		};
 		const parsed: string[] = [];
 		const listed: string[] = [];
@@ -80,16 +82,16 @@ describe("previewdef/bop loadCategoryDecisions", () => {
 			}
 			return [Buffer.from(files[file.slice("common/decisions/".length)]), file];
 		};
-		fileloader.parseHoi4FileCached = async (file: string) => {
+		fileloader.parseAndResolveHoi4FileCached = async (file: string) => {
 			parsed.push(file);
-			return parseHoi4File(files[file.slice("common/decisions/".length)]);
+			return resolveScriptVariables(parseHoi4File(files[file.slice("common/decisions/".length)]));
 		};
 		try {
 			await fn(parsed, listed);
 		} finally {
 			fileloader.listFilesFromModOrHOI4 = original.list;
 			fileloader.readFileFromModOrHOI4 = original.read;
-			fileloader.parseHoi4FileCached = original.parse;
+			fileloader.parseAndResolveHoi4FileCached = original.parse;
 		}
 	}
 
@@ -109,6 +111,7 @@ describe("previewdef/bop loadCategoryDecisions", () => {
 				["toughen_up_on_boat_arrivals_ast", "rudd_media_blitz"],
 			);
 			assert.strictEqual(result.rudd_bop_decisions_cat[0].file, "common/decisions/05_australia.txt");
+			assert.deepStrictEqual(result.rudd_bop_decisions_cat.map((d) => d.cost), [120, 75]);
 			assert.deepStrictEqual(result.missing_cat, []);
 			// The file without the category and the one that cannot be read are never parsed.
 			assert.deepStrictEqual(parsed, ["common/decisions/05_australia.txt"]);

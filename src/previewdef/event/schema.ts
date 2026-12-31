@@ -1,7 +1,8 @@
 import { Node, Token } from "../../hoiformat/hoiparser";
-import { Raw, SchemaDef, convertNodeToJson, HOIPartial, isSymbolNode } from "../../hoiformat/schema";
+import { Raw, SchemaDef, convertNodeToJson, HOIPartial, readNodeAsString } from "../../hoiformat/schema";
+import { readNumberOrName } from "../../hoiformat/rawblock";
 import { extractEffectValue, GuardedEffectItem, findGuardedEffectItems, projectEffects } from "../../hoiformat/effect";
-import { EffectTreeNode } from "./payload";
+import { Delay, EffectTreeNode } from "./payload";
 import {
     ConditionComplexExpr,
     conditionToString,
@@ -57,10 +58,10 @@ export interface HOIEventOption {
 export interface ChildEvent {
     scopeName: string;
     eventName: string;
-    days: number;
-    hours: number;
-    randomDays: number;
-    randomHours: number;
+    days: Delay;
+    hours: Delay;
+    randomDays: Delay;
+    randomHours: Delay;
     // The condition guarding this particular call, folded from every `if` / `else_if` / `else`
     // enclosing it. `true` for an unconditional call.
     condition: ConditionComplexExpr;
@@ -116,12 +117,12 @@ interface EventOptionDef {
 
 interface EventEffectDef {
     id: string;
-    months: number;
-    days: number;
-    hours: number;
-    random: number;
-    random_hours: number;
-    random_days: number;
+    months: Raw;
+    days: Raw;
+    hours: Raw;
+    random: Raw;
+    random_hours: Raw;
+    random_days: Raw;
 }
 
 const eventOptionDefSchema: SchemaDef<EventOptionDef> = {
@@ -184,12 +185,13 @@ const eventFileSchema: SchemaDef<EventFile> = {
 
 const eventEffectDefSchema: SchemaDef<EventEffectDef> = {
     id: "string",
-    months: "number",
-    days: "number",
-    hours: "number",
-    random: "number",
-    random_hours: "number",
-    random_days: "number",
+    // Raw rather than "number", which reads a variable as 0.
+    months: "raw",
+    days: "raw",
+    hours: "raw",
+    random: "raw",
+    random_hours: "raw",
+    random_days: "raw",
 };
 
 export function getEvents(node: Node, filePath: string): HOIEvents {
@@ -362,17 +364,17 @@ const eventTypes = ['country_event', 'news_event', 'state_event', 'unit_leader_e
 function effectItemToChildEvent(guarded: GuardedEffectItem): ChildEvent | undefined {
     const { item, condition, possibility, chances, repeated } = guarded;
     const eventEffectDef = getEventEffectDef(item.node);
-    if (!eventEffectDef) {
+    if (eventEffectDef.id === undefined) {
         return undefined;
     }
 
     return {
         scopeName: item.scopeName,
         eventName: eventEffectDef.id,
-        days: eventEffectDef.days + eventEffectDef.months * 30,
-        hours: eventEffectDef.hours,
-        randomDays: eventEffectDef.random_days,
-        randomHours: eventEffectDef.random_hours === 0 ? eventEffectDef.random : eventEffectDef.random_hours,
+        days: addMonths(readDelay(eventEffectDef.days), readDelay(eventEffectDef.months)),
+        hours: readDelay(eventEffectDef.hours),
+        randomDays: readDelay(eventEffectDef.random_days),
+        randomHours: readDelay(eventEffectDef.random_hours) || readDelay(eventEffectDef.random),
         condition,
         possibility,
         chances,
@@ -380,23 +382,21 @@ function effectItemToChildEvent(guarded: GuardedEffectItem): ChildEvent | undefi
     };
 }
 
-function getEventEffectDef(node: Node): EventEffectDef | undefined {
-    if (isSymbolNode(node.value)) {
-        return { id: node.value.name, months: 0, days: 0, hours: 0, random: 0, random_days: 0, random_hours: 0 };
-    }
+// The short form, `country_event = some.1`, has no delay.
+function getEventEffectDef(node: Node): Partial<HOIPartial<EventEffectDef>> {
+    const id = readNodeAsString(node);
+    return id !== undefined ? { id } : convertNodeToJson<EventEffectDef>(node, eventEffectDefSchema);
+}
 
-    if (typeof node.value === 'string') {
-        return { id: node.value, months: 0, days: 0, hours: 0, random: 0, random_days: 0, random_hours: 0 };
-    }
+function readDelay(raw: Raw | undefined): Delay {
+    return readNumberOrName(raw) ?? 0;
+}
 
-    const callEventDef = convertNodeToJson<EventEffectDef>(node, eventEffectDefSchema);
-    return callEventDef.id === undefined ? undefined : {
-        id: callEventDef.id,
-        months: callEventDef.months ?? 0,
-        days: callEventDef.days ?? 0,
-        hours: callEventDef.hours ?? 0,
-        random: callEventDef.random ?? 0,
-        random_days: callEventDef.random_days ?? 0,
-        random_hours: callEventDef.random_hours ?? 0,
-    };
+// The game counts a month as 30 days and adds the two up.
+function addMonths(days: Delay, months: Delay): Delay {
+    const monthDays = typeof months === 'number' ? months * 30 : `30 * ${months}`;
+    if (typeof days === 'number' && typeof monthDays === 'number') {
+        return days + monthDays;
+    }
+    return [days, monthDays].filter(part => part !== 0).join(' + ');
 }

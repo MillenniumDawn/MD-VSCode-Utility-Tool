@@ -5,6 +5,7 @@ import {
 	readBoolean,
 	readModifierPairs,
 	readModifierPairsFromNode,
+	readNumberOrName,
 	readScalar,
 } from "../../../hoiformat/rawblock";
 import { Raw } from "../../../hoiformat/schema";
@@ -36,6 +37,14 @@ describe("hoiformat/rawblock", () => {
 				assert.strictEqual(readBoolean(value), boolean);
 			});
 		}
+	});
+
+	it("reads a number, or the name that stands in for one", () => {
+		assert.strictEqual(readNumberOrName(raw("a = 5")), 5);
+		assert.strictEqual(readNumberOrName(raw("a = var:my_var")), "var:my_var");
+		assert.strictEqual(readNumberOrName(raw("a = yes")), undefined);
+		assert.strictEqual(readNumberOrName(raw("a = { b = 1 }")), undefined);
+		assert.strictEqual(readNumberOrName(undefined), undefined);
 	});
 
 	describe("readModifierPairs", () => {

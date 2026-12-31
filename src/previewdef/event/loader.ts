@@ -1,6 +1,6 @@
 import { HOIEvents, getEvents } from "./schema";
 import { Dependency, LoadResultOD, LoaderSession, mergeInLoadResult } from "../../util/loader/loader";
-import { parseHoi4File } from "../../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import flatten from "lodash/flatten";
@@ -23,7 +23,8 @@ export class EventsLoader extends LanguageAwareContentLoader<EventsLoaderResult>
         const eventsDependencies = dependencies.filter(d => d.type === 'event').map(d => d.path);
         const eventsDepFiles = await this.loaderDependencies.loadMultiple(eventsDependencies, session, EventsLoader);
 
-        const events = getEvents(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)), this.file);
+        const node = resolveScriptVariables(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)));
+        const events = getEvents(node, this.file);
         const mergedEvents = mergeEvents(events, ...eventsDepFiles.map(f => f.result.events));
         
         const localizationDependencies = dependencies.filter(d => d.type.match(/^locali[sz]ation$/) && d.path.endsWith('.yml')).map(d => d.path);
