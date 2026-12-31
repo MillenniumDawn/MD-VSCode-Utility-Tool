@@ -1,8 +1,10 @@
 import memoize from "lodash/memoize";
 import repeat from "lodash/repeat";
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
+import { toPlainLocalisation } from "../../util/localisationText";
+import { defaultYmlSuffix } from "../../util/locales";
 import { getFlags } from "../../util/featureflags";
-import { localise } from "../localise";
+import { getLanguageIdInYml } from "../../util/vsccommon";
 import { ConditionComplexExpr } from "../../hoiformat/condition";
 import { Token } from "../../hoiformat/hoiparser";
 import { getSpriteTextureInfo } from "../../util/image/imagecache";
@@ -408,18 +410,14 @@ export async function buildEventGraphPayload(
 		roots,
 		nodes: context.nodes,
 		edges: context.edges,
-		toolbarFlags: toolbarFlagsOf(context.nodes, context.edges, context.effectBlocks),
+		toolbarFlags: toolbarFlagsOf(context),
 		effectBlocks: context.effectBlocks,
 	};
 }
 
 // Each predicate is exact: with the flag false, the toggle it gates produces the same output in
 // either position, so hiding it takes nothing away.
-function toolbarFlagsOf(
-	nodes: EventGraphNode[],
-	edges: EventGraphEdge[],
-	effectBlocks: EffectTreeNode[][],
-): EventToolbarFlags {
+function toolbarFlagsOf({ nodes, edges, effectBlocks, loaderResult }: BuildContext): EventToolbarFlags {
 	return {
 		// Every non-structural edge is one option (or immediate or after block) calling an event,
 		// which is exactly one chain link.
@@ -438,7 +436,8 @@ function toolbarFlagsOf(
 		// whose .yml is still missing, and gating on resolution would make the control come and go as
 		// localisation files are edited. getConfiguration().get can hand back undefined, so coerce --
 		// an undefined field would be dropped by JSON.stringify and read as "hide" in the webview.
-		hasLocalisation: !!getFlags().localisationIndex,
+		// With the index off, a file that a marker names is what there is to show.
+		hasLocalisation: !!getFlags().localisationIndex || Object.keys(loaderResult.localizationDict).length > 0,
 		hasPicture: nodes.some((n) => n.kind === "event" && n.picture !== undefined),
 	};
 }
@@ -545,7 +544,7 @@ async function makeEventGraphNode(
 		eventId: event.id,
 		eventType: event.type,
 		scope: readableScope(scopeContext.currentScopeName),
-		title: await localise(event.title),
+		title: await localise(event.title, context),
 		major: event.major,
 		hidden: event.hidden,
 		fireOnlyOnce: event.fire_only_once,
@@ -562,6 +561,25 @@ async function makeEventGraphNode(
 			: undefined,
 		picture,
 	};
+}
+
+// The index knows which mod's text the game takes, so a file that a marker names only fills in.
+async function textOf(key: string, context: BuildContext): Promise<string | undefined> {
+	const indexed = getFlags().localisationIndex ? await getLocalisedTextQuick(key) : key;
+	// A miss echoes the key.
+	if (indexed !== key) {
+		return indexed;
+	}
+
+	const { localizationDict } = context.loaderResult;
+	const language = getLanguageIdInYml();
+	const lookup = (name: string) => localizationDict[language]?.[name] ?? localizationDict[defaultYmlSuffix]?.[name];
+	const value = lookup(key);
+	return value === undefined ? undefined : toPlainLocalisation(key, value, lookup);
+}
+
+async function localise(key: string, context: BuildContext): Promise<LocText> {
+	return { key, text: (await textOf(key, context)) || key };
 }
 
 // Looked up once per name, and never decoded here.
@@ -584,7 +602,7 @@ async function makeOptionGraphNode(
 	return {
 		id,
 		kind: "option",
-		name: await localise(node.optionName),
+		name: await localise(node.optionName, context),
 		trigger: context.readableCondition(node.trigger),
 		effectsRef: internEffects(node.effects, context),
 		nav: node.token
@@ -597,21 +615,16 @@ async function makeUnresolvedNode(
 	id: string,
 	eventId: string,
 	scopeContext: ScopeContext,
-	_context: BuildContext,
+	context: BuildContext,
 ): Promise<EventGraphUnresolvedNode> {
 	// An unresolved id is not a localisation key itself, so try it and then its `.t` title key,
 	// and report nothing rather than echoing the id back when neither resolves.
 	let title: LocText | undefined = undefined;
-	if (getFlags().localisationIndex) {
-		const direct = await getLocalisedTextQuick(eventId);
-		if (direct && direct !== eventId) {
-			title = { key: eventId, text: direct };
-		} else {
-			const titleKey = `${eventId}.t`;
-			const viaTitle = await getLocalisedTextQuick(titleKey);
-			if (viaTitle && viaTitle !== titleKey) {
-				title = { key: titleKey, text: viaTitle };
-			}
+	for (const key of [eventId, `${eventId}.t`]) {
+		const text = await textOf(key, context);
+		if (text) {
+			title = { key, text };
+			break;
 		}
 	}
 

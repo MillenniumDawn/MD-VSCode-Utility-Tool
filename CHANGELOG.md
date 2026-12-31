@@ -12,6 +12,7 @@ Unreleased
 - [ Previews ] A label that is wider than its card, such as a variable's name or a long list of target countries, now wraps onto a second line instead of sticking out. Issue #1090.
 - [ Decision Previewer ] A decision with a custom cost now shows what it costs, such as `treasury 1.5, pol power 25`, instead of the name of that text. Hovering shows the name, and the search box finds both. Issue #1091.
 - [ Balance of Power Previewer ] Two costs of one decision are now set apart with a comma. Issue #1091.
+- [ Events Previewer ] A `#!localisation:` line in an event file works again. The cards show the titles and option names of the file it names, also with the localisation index off. **Scan references** now finds these files in subfolders such as `localisation/english` too. Issue #1092.
 
 v1.1.57
 
