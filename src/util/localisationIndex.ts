@@ -124,6 +124,9 @@ const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>
 	},
 });
 
+/** Fires once a change to the localisation files is indexed: a text looked up before may be old. */
+export const onDidUpdateLocalisation = localisationIndex.onDidUpdate;
+
 export async function getLocalisedTextQuick(
 	localisationKey: string | undefined,
 ): Promise<string | undefined> {
