@@ -1,12 +1,42 @@
 import * as assert from "assert";
+import { mock } from "node:test";
 import { conditionToString } from "../../../../hoiformat/condition";
 import { buildDecisionGraphPayload } from "../../../../previewdef/decision/graph";
 import { getDecisionsFromFile } from "../../../../previewdef/decision/schema";
+import { refreshFeatureFlags } from "../../../../util/featureflags";
+import * as localisationIndex from "../../../../util/localisationIndex";
 import { StyleTable } from "../../../../util/styletable";
 import { handOver } from "../../host";
 import { parse } from "../../hoi";
 
 describe("previewdef/decision/graph payload", () => {
+	it("gives a custom cost its text, instead of the cost in political power", async () => {
+		handOver({ workspace: { getConfiguration: () => ({ localisationIndex: true }) as never } });
+		refreshFeatureFlags();
+		mock.method(localisationIndex, "getLocalisedTextQuick", async (key: string, use = "text") => `${use} of ${key}`);
+		try {
+			const payload = await buildDecisionGraphPayload({
+				decisions: getDecisionsFromFile(parse(`
+					cat = {
+						custom = { cost = 5 custom_cost_text = cost_1_5 }
+						plain = { cost = 5 }
+					}
+				`), "test.txt"),
+				categories: {}, scriptedGuis: {}, guiWindows: {}, modifierDefinitions: {}, gfxFiles: [],
+			}, new StyleTable());
+
+			const costs = payload.nodes.flatMap((node) => node.kind === "decision" ? [[node.customCost, node.badges]] : []);
+			assert.deepStrictEqual(costs, [
+				[{ key: "cost_1_5", text: "cost of cost_1_5" }, []],
+				[undefined, ["Cost 5"]],
+			]);
+		} finally {
+			mock.restoreAll();
+			handOver({ workspace: { getConfiguration: () => ({}) } });
+			refreshFeatureFlags();
+		}
+	});
+
 	it("carries nested chances and repetition through to decision edges", async () => {
 		handOver({ workspace: { getConfiguration: () => ({}) } });
 		const decisions = getDecisionsFromFile(parse(`

@@ -87,7 +87,7 @@ async function buildCard(
 		categoryDecisions.map(async (d) => ({
 			icon: d.icons[0] ? decisionSpriteName(d.icons[0].key) : undefined,
 			cost: d.customCostText !== undefined
-				? (await localise(d.customCostText)).text
+				? (await localise(d.customCostText, "cost")).text
 				: d.cost !== undefined ? String(d.cost) : undefined,
 		})),
 	);
