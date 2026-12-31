@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Technology Previewer ] The technology folder, name and country selectors stay in one row in a narrow editor pane instead of covering the tree. The row scrolls sideways like the toolbars of the other previews when it does not fit. Issue #1099.
+
 v1.1.57
 
   Functionality:

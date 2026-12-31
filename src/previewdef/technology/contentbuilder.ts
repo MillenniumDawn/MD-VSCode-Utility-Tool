@@ -27,6 +27,7 @@ import { LoaderRender, RenderContentOptions } from '../loaderpreview';
 import { getPreviewOptions } from '../../util/previewoptions';
 import { technologyCountryOption } from './countryicons';
 import { localiseLabel, localiseOptionalText } from '../localise';
+import { TOOLBAR_HEIGHT, shrinkingDropdownHtml, toolbarWrapper } from '../toolbarparts';
 
 const techTreeViewName = 'countrytechtreeview';
 const doctrineTreeViewName = 'countrydoctrineview';
@@ -64,7 +65,7 @@ export async function renderTechnologyFile(loader: TechnologyTreeLoader, uri: vs
 }
 
 interface TechnologyFoldersRender {
-    // Full baseline body (folder selector bar + dragger + the #techtreecontent wrapper).
+    // Full baseline body (dragger + the #techtreecontent wrapper + the toolbar over both).
     baseContent: string;
     // The #techtreecontent INNER markup only (the joined per-folder divs); the update swaps this into
     // the persistent wrapper's innerHTML, so the wrapper (and its name-mode class) is not part of it.
@@ -123,7 +124,6 @@ async function renderTechnologyFolders(technologyTrees: TechnologyTree[], folder
     // update swaps into it.
     const collapse = (markup: string) => markup.replace(/\s\s+/g, ' ');
     const baseContent = collapse(`
-    ${await renderFolderSelector(folderOptionsHtml, styleTable)}
     <div
     id="dragger"
     class="${styleTable.style('dragger', () => `
@@ -141,8 +141,8 @@ async function renderTechnologyFolders(technologyTrees: TechnologyTree[], folder
         left: 0;
         top: 0;
         pointer-events: none;
-        margin-top: 40px;
-    `)}">`) + contentHtml + `</div>`;
+        margin-top: ${TOOLBAR_HEIGHT}px;
+    `)}">`) + contentHtml + '</div>' + collapse(renderToolBar(folderOptionsHtml, styleTable));
 
     return { baseContent, contentHtml, folderOptionsHtml, countries };
 }
@@ -184,75 +184,41 @@ function getSelectedCountry(countryTagsByFolder: Record<string, string[]>): stri
     return Object.values(countryTagsByFolder).some(tags => tags.includes(stored)) ? stored : undefined;
 }
 
-async function renderFolderSelector(folderOptionsHtml: string, styleTable: StyleTable): Promise<string> {
-    return `<div
-    class="${styleTable.style('folderSelectorBar', () => `
-        position: fixed;
-        padding-top: 10px;
-        padding-left: 20px;
-        width: 100%;
-        height: 30px;
-        top: 0;
-        left: 0;
-        background: var(--vscode-editor-background);
-        border-bottom: 1px solid var(--vscode-panel-border);
-        z-index: 10;
-    `)}">
-        <label for="folderSelector" class="${styleTable.style('folderSelectorLabel', () => `margin-right:5px`)}">
-            ${localize('techtree.techfolder', 'Technology folder: ')}
-        </label>
-        <div class="select-container">
-            <select
-                id="folderSelector"
-                type="text"
-                class="${styleTable.style('folderSelector', () => `min-width:200px`)}"
-            >
-                ${folderOptionsHtml}
-            </select>
-        </div>
-        <div class="${styleTable.style('showTechLocContainer', () => `display:inline-flex; align-items:center; margin-left:15px`)}">
-            <label for="tech-name-mode">${localize('techtree.namemode', 'Name')}</label>
-            <select
-                id="tech-name-mode"
-                class="${styleTable.style('techNameMode', () => `margin-left:5px`)}"
-                data-localisation-index="${getFlags().localisationIndex}"
-            >
-                <option value="id">${localize('techtree.namemode.id', 'Id')}</option>
-                <option value="short">${localize('techtree.namemode.short', 'Short name')}</option>
-                <option value="long">${localize('techtree.namemode.long', 'Long name')}</option>
-                <option value="techname">${localize('techtree.namemode.techname', 'Technology name')}</option>
-            </select>
-            <span
-                id="show-loc-warning"
-                class="${styleTable.style('showLocWarning', () => `color:var(--vscode-editorWarning-foreground); margin-left:8px; display:none`)}"
-            >⚠ ${localize('techtree.showlocnoindex', 'Localisation index is off — raw ids are shown. Enable the localisation index setting to see localised names.')}</span>
-        </div>
-        ${renderCountrySelector(styleTable)}
-    </div>`;
-}
+function renderToolBar(folderOptionsHtml: string, styleTable: StyleTable): string {
+    const folders = shrinkingDropdownHtml(styleTable, 'tech-folder-container', 'folderSelector', localize('techtree.techfolder', 'Technology folder: '), {
+        nativeOptions: folderOptionsHtml,
+    });
 
-// The country dropdown holds only the "Generic" entry here: which countries are worth offering
-// depends on the technology folder the reader is looking at, and the page picks that. Deliberately
-// no selected option and no country attribute either -- keeping the selection out of the shell is
-// what lets a country change be applied by an in-place update instead of a full page reload.
-function renderCountrySelector(styleTable: StyleTable): string {
-    if (!getFlags().technologyCountryIcons) {
-        return '';
-    }
-
-    return `<div class="${styleTable.style('techCountryContainer', () => `display:inline-flex; align-items:center; margin-left:15px`)}">
-            <label for="tech-country">${localize('techtree.country', 'Country')}</label>
-            <select
-                id="tech-country"
-                class="${styleTable.style('techCountry', () => `margin-left:5px; min-width:150px`)}"
-            >
-                <option value="">${localize('techtree.country.generic', 'Generic')}</option>
-            </select>
-            <span
-                id="country-index-warning"
-                class="${styleTable.style('countryIndexWarning', () => `color:var(--vscode-editorWarning-foreground); margin-left:8px; display:${getFlags().gfxIndex ? 'none' : 'inline'}`)}"
-            >⚠ ${localize('techtree.countrynoindex', 'GFX index is off — country icons can\'t be listed. Enable the GFX index setting to pick a country.')}</span>
+    const nameMode = `
+        <div class="${styleTable.style('techNameModeContainer', () => `margin-right:10px; display:flex; align-items:center;`)}">
+            <label for="tech-name-mode" class="${styleTable.style('techNameModeLabel', () => `margin-right:5px`)}">${localize('techtree.namemode', 'Name')}</label>
+            <div class="select-container">
+                <select id="tech-name-mode" data-localisation-index="${getFlags().localisationIndex}">
+                    <option value="id">${localize('techtree.namemode.id', 'Id')}</option>
+                    <option value="short">${localize('techtree.namemode.short', 'Short name')}</option>
+                    <option value="long">${localize('techtree.namemode.long', 'Long name')}</option>
+                    <option value="techname">${localize('techtree.namemode.techname', 'Technology name')}</option>
+                </select>
+            </div>
         </div>`;
+
+    const warningStyle = styleTable.style('toolbarWarning', () => `margin-right:10px; align-self:center; white-space:nowrap; color:var(--vscode-editorWarning-foreground);`);
+    const nameWarning = `
+        <span id="show-loc-warning" class="${warningStyle} ${styleTable.style('hiddenWarning', () => `display:none`)}">⚠ ${localize('techtree.showlocnoindex', 'Localisation index is off — raw ids are shown. Enable the localisation index setting to see localised names.')}</span>`;
+
+    // The country dropdown holds only the "Generic" entry here: which countries are worth offering
+    // depends on the technology folder the reader is looking at, and the page picks that. Deliberately
+    // no selected option and no country attribute either -- keeping the selection out of the shell is
+    // what lets a country change be applied by an in-place update instead of a full page reload.
+    const flags = getFlags();
+    const countries = !flags.technologyCountryIcons ? '' : shrinkingDropdownHtml(styleTable, 'tech-country-container', 'tech-country', localize('techtree.country', 'Country'), {
+        nativeOptions: `<option value="">${localize('techtree.country.generic', 'Generic')}</option>`,
+    });
+    const countryWarning = !flags.technologyCountryIcons || flags.gfxIndex ? '' : `
+        <span id="country-index-warning" class="${warningStyle}">⚠ ${localize('techtree.countrynoindex', 'GFX index is off — country icons can\'t be listed. Enable the GFX index setting to pick a country.')}</span>`;
+
+    // The warnings are long, so they come after every control.
+    return toolbarWrapper(styleTable, () => `${folders}${nameMode}${countries}${nameWarning}${countryWarning}`);
 }
 
 async function renderTechnologyFolder(
