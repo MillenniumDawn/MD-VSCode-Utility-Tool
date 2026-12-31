@@ -38,8 +38,8 @@ import {
 	FileStamp,
 } from "./common";
 import { Logger } from "./logger";
-import { getInstallPathUri } from "./installpath";
-import { getParentModUris } from "./parentmods";
+import { getEffectiveInstallPathUri, getInstallPathUri } from "./installpath";
+import { getParentModUris, getUnresolvedDependencies } from "./parentmods";
 import { appendEntriesWithErrorLogging } from "./promiseUtils";
 import type { ZipIndex } from "./nativezip";
 import { Hoi4FsSchema } from "../constants";
@@ -391,14 +391,8 @@ async function getFilePathFromModOrHOI4Impl(
 			}
 		}
 
-		const replacePaths = await getReplacePaths();
-		if (replacePaths) {
-			const relativePathDir = path.dirname(relativePath);
-			for (const replacePath of replacePaths) {
-				if (isSamePath(relativePathDir, replacePath)) {
-					return absolutePath;
-				}
-			}
+		if (await isReplacedFolder(path.dirname(relativePath))) {
+			return absolutePath;
 		}
 	}
 
@@ -1105,13 +1099,8 @@ async function visitFileSources(
 			}
 		}
 
-		const replacePaths = await getReplacePaths();
-		if (replacePaths) {
-			for (const replacePath of replacePaths) {
-				if (isSamePath(relativePath, replacePath)) {
-					return true;
-				}
-			}
+		if (await isReplacedFolder(relativePath)) {
+			return true;
 		}
 	}
 
@@ -1262,16 +1251,37 @@ interface DescriptorLists {
 }
 
 /**
- * Every `replace_path` in force: the working mod's, plus those of the parent mods it extends. The
- * game applies a `replace_path` from any loaded mod's descriptor, so a submod of Millennium Dawn
- * that declares none of its own still never sees vanilla's focus trees: MD's descriptor took them
- * out.
+ * Whether a `replace_path` in force takes the game's own files out of `folder`: the working mod's,
+ * or one of the parent mods it extends. The game applies a `replace_path` from any loaded mod's
+ * descriptor, so a submod of Millennium Dawn that declares none of its own still never sees
+ * vanilla's focus trees: MD's descriptor took them out.
  *
- * Undefined only when the working mod has no readable descriptor; a parent without a
- * `descriptor.mod` is an ordinary checkout and simply contributes nothing.
+ * Never when the working mod has no readable descriptor; a parent without a `descriptor.mod` is an
+ * ordinary checkout and simply contributes nothing.
  */
-function getReplacePaths(): Promise<string[] | undefined> {
-	return getDescriptorList("replacePaths");
+async function isReplacedFolder(folder: string): Promise<boolean> {
+	const replacePaths = (await getDescriptorList("replacePaths")) ?? [];
+	return replacePaths.some((replacePath) => isSamePath(folder, replacePath));
+}
+
+/**
+ * Whether every source that a listing of `folder` draws on is there: the mods this one extends, and
+ * the game unless a mod replaces the folder. While one is not, a name that no listed file defines may
+ * be defined in it. The mods are not all known before whenModDependenciesSettled.
+ */
+export async function canSearchEverySource(folder: string): Promise<boolean> {
+	if (getUnresolvedDependencies().length > 0) {
+		return false;
+	}
+	const sources = [...getParentModUris()];
+	if (!(await isReplacedFolder(folder))) {
+		const game = getEffectiveInstallPathUri();
+		if (game === undefined) {
+			return false;
+		}
+		sources.push(game);
+	}
+	return (await Promise.all(sources.map(isDirectory))).every(Boolean);
 }
 
 /**

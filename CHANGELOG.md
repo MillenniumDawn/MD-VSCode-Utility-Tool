@@ -1,5 +1,8 @@
 Unreleased
 
+  Functionality:
+- [ Focus Tree Previewer ] The preview and Check All Focus Trees now warn when a `prerequisite` or `mutually_exclusive` names a focus that does not exist. They stay quiet while the game folder or a mod yours depends on cannot be found, since the focus may be in there. Issue #1107.
+
 v1.1.57
 
   Functionality:
