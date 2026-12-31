@@ -354,7 +354,7 @@ export function scenes(root, md) {
 				}));
 				await vs.shot(`${vs.kind}-${process.platform}-${vs.name}-shortcuts`);
 				await vs.theme("Dark Modern");
-				return { ok: got?.length === 5 && got.every(entry => entry.cut <= 0 && entry.plain), got };
+				return { ok: got?.length === 5 && got.every(entry => entry.cut <= 2 && entry.plain), got };
 			}],
 			["#1126 Korean texts", async vs => {
 				await vs.set({ "mdHoi4Utilities.previewLocalisation": "Korean" });

@@ -22,6 +22,8 @@ jobs:
       desktop: ${{ steps.read.outputs.desktop }}
       web: ${{ steps.read.outputs.web }}
       pictures: ${{ steps.read.outputs.pictures }}
+      mod: ${{ steps.read.outputs.mod }}
+      ref: ${{ steps.read.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -29,7 +31,8 @@ jobs:
       - id: read
         run: |
           for key in tests desktop web; do echo "$key=$(jq -c ".$key" .github/e2e/run.json)" >> "$GITHUB_OUTPUT"; done
-          for key in pictures; do echo "$key=$(jq -r ".$key" .github/e2e/run.json)" >> "$GITHUB_OUTPUT"; done
+          for key in pictures ref; do echo "$key=$(jq -r ".$key" .github/e2e/run.json)" >> "$GITHUB_OUTPUT"; done
+          echo "mod=$(jq -r '.[0].repo' compat/mods.json)" >> "$GITHUB_OUTPUT"
 
   tests:
     name: Tests (${{ matrix.os }})
@@ -94,25 +97,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: MillenniumDawn/Millennium-Dawn
-          ref: c165d23d0d66edb3781317aa9b00436aaf0a7c8e
-          path: md
-          persist-credentials: false
-          filter: blob:none
-          sparse-checkout: |
-            common
-            events
-            history
-            interface
-            map
-            localisation/english
-            localisation/korean
-            gfx/interface
-            gfx/leaders
-            gfx/event_pictures
-            gfx/flags
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -131,6 +115,26 @@ jobs:
           fi
           (cd .github/e2e/helper && node ../../../node_modules/@vscode/vsce/vsce package --no-dependencies --skip-license --out "$RUNNER_TEMP/b/helper.vsix")
           ls -l "$RUNNER_TEMP/b"
+      # After the packaging, which would take the whole mod into the extension.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.mod }}
+          ref: ${{ needs.plan.outputs.ref }}
+          path: md
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            common
+            events
+            history
+            interface
+            map
+            localisation/english
+            localisation/korean
+            gfx/interface
+            gfx/leaders
+            gfx/event_pictures
+            gfx/flags
       - name: A larger screen
         if: startsWith(matrix.os, 'windows')
         continue-on-error: true

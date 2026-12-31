@@ -7,7 +7,8 @@ import { spawn, spawnSync } from "node:child_process";
 import playwright from "playwright";
 
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-export const vscodeVersion = "1.138.0";
+export const vscodeVersion = process.env.E2E_VSCODE || "1.138.0";
+const webCommit = "2a59476c9bfcb90b3ddc372c36762471b7dfad1c";
 
 const baseSettings = {
 	"security.workspace.trust.enabled": false,
@@ -62,6 +63,57 @@ function send(port, code, args) {
 	});
 }
 
+/** The other end of the helper in VS Code for the web: hands out the code and takes the answers. */
+class Desk {
+	constructor(port) {
+		this.jobs = [];
+		this.open = new Map();
+		this.server = http.createServer((request, response) => {
+			response.setHeader("Access-Control-Allow-Origin", "*");
+			response.setHeader("Access-Control-Allow-Private-Network", "true");
+			if (request.url === "/next") {
+				this.waiting = response;
+				response.on("close", () => this.waiting === response && (this.waiting = undefined));
+				return this.serve();
+			}
+			let body = "";
+			request.on("data", part => body += part);
+			request.on("end", () => {
+				response.end("{}");
+				if (body) {
+					const { id, value, error } = JSON.parse(body);
+					const job = this.open.get(id);
+					this.open.delete(id);
+					error ? job?.reject(new Error(error)) : job?.resolve(value);
+				}
+			});
+		}).listen(port, "127.0.0.1");
+	}
+
+	serve() {
+		if (this.waiting && this.jobs.length) {
+			const response = this.waiting;
+			this.waiting = undefined;
+			response.end(JSON.stringify(this.jobs.shift()));
+		}
+	}
+
+	run(code, args, ms = 60000) {
+		return new Promise((resolve, reject) => {
+			const id = `${Date.now()}-${Math.random()}`;
+			this.open.set(id, { resolve, reject });
+			this.jobs.push({ id, code, args });
+			this.serve();
+			setTimeout(() => {
+				this.jobs = this.jobs.filter(job => job.id !== id);
+				if (this.open.delete(id)) {
+					reject(new Error("no answer from the helper"));
+				}
+			}, ms).unref();
+		});
+	}
+}
+
 const processEnv = { ...process.env };
 delete processEnv.ELECTRON_RUN_AS_NODE;
 let nextPort = 8450 + Math.floor(Math.random() * 400);
@@ -70,10 +122,11 @@ let nextPort = 8450 + Math.floor(Math.random() * 400);
 export async function install({ kind, vsix, helper, into }) {
 	fs.rmSync(into, { recursive: true, force: true });
 	fs.mkdirSync(into, { recursive: true });
-	if (kind === "server") {
+	if (kind !== "desktop") {
 		for (const file of [vsix, helper]) {
 			const unpacked = path.join(into, "..", `unpack-${path.basename(file)}`);
 			fs.rmSync(unpacked, { recursive: true, force: true });
+			fs.mkdirSync(unpacked, { recursive: true });
 			spawnSync("unzip", ["-q", file, "-d", unpacked]);
 			const { publisher, name, version } = JSON.parse(fs.readFileSync(path.join(unpacked, "extension/package.json"), "utf8"));
 			fs.renameSync(path.join(unpacked, "extension"), path.join(into, `${publisher}.${name}-${version}`.toLowerCase()));
@@ -113,6 +166,18 @@ export class Editor {
 			}
 			editor.app = await playwright._electron.launch({ executablePath: executable, args, env: { ...processEnv, E2E_PORT: String(editor.port) }, timeout: 90000 });
 			editor.page = await editor.app.firstWindow({ timeout: 90000 });
+		} else if (kind === "web") {
+			const at = nextPort++;
+			editor.desk = new Desk(editor.port);
+			const helper = fs.readdirSync(extensions).find(name => name.startsWith("e2e."));
+			const source = fs.readFileSync(path.join(import.meta.dirname, "helper", "browser.js"), "utf8");
+			fs.writeFileSync(path.join(extensions, helper, "browser.js"), source.replace("E2E_PORT", String(editor.port)));
+			const { open } = await import("@vscode/test-web");
+			editor.server = await open({ browserType: "none", quality: "stable", commit: webCommit, folderPath: folder, extensionPaths: [extensions], port: at, testRunnerDataDir: path.join(data, "..", "web") });
+			editor.browser = await playwright.chromium.launch({ executablePath: process.env.E2E_CHROMIUM, args: ["--use-gl=swiftshader"], ignoreDefaultArgs: ["--hide-scrollbars"] });
+			const context = await editor.browser.newContext({ viewport: size, permissions: ["clipboard-read", "clipboard-write"] });
+			editor.page = await context.newPage();
+			await editor.page.goto(`http://localhost:${at}/`);
 		} else {
 			const at = nextPort++;
 			const env = { ...processEnv, E2E_PORT: String(editor.port) };
@@ -140,6 +205,11 @@ export class Editor {
 			throw new Error("the helper extension did not answer");
 		}
 		editor.version = up;
+		if (kind === "web") {
+			// The settings live in the browser there, and some of them count from the next start on.
+			await editor.set({ ...baseSettings, ...settings });
+			await editor.reload();
+		}
 		await editor.run("await vscode.extensions.all.find(e => /hearts-of-iron-iv-utilities/i.test(e.id))?.activate()");
 		return editor;
 	}
@@ -169,7 +239,7 @@ export class Editor {
 
 	/** Runs code in the extension host, with `vscode` and `args`. */
 	run(code, args) {
-		return send(this.port, code, args);
+		return this.desk ? this.desk.run(code, args) : send(this.port, code, args);
 	}
 
 	command(id, ...args) {
@@ -361,7 +431,13 @@ export class Editor {
 			}
 		} else {
 			await this.browser?.close();
-			this.server?.kill();
+			if (this.desk) {
+				await Promise.resolve(this.server?.dispose()).catch(() => undefined);
+				this.desk.server.closeAllConnections();
+				this.desk.server.close();
+			} else {
+				this.server?.kill();
+			}
 		}
 	}
 }

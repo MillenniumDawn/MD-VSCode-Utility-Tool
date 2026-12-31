@@ -2,8 +2,9 @@
   "tests": ["ubuntu-latest", "windows-latest"],
   "desktop": [
     { "os": "ubuntu-latest", "build": "all", "scenes": "" },
-    { "os": "ubuntu-latest", "build": "main", "scenes": "" }
+    { "os": "windows-latest", "build": "all", "scenes": "" }
   ],
   "web": [],
-  "pictures": "shortcuts|narrow|korean|map-region"
+  "pictures": "shortcuts|narrow|korean|map-region",
+  "ref": "c165d23d0d66edb3781317aa9b00436aaf0a7c8e"
 }
