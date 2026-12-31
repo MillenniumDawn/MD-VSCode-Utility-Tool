@@ -8,6 +8,7 @@ import { Token } from "../../hoiformat/hoiparser";
 import { getSpriteTextureInfo } from "../../util/image/imagecache";
 import { eventTargetScope, HOIEvent, HOIEventOption } from "./schema";
 import {
+	Delay,
 	EventGraphEdge,
 	EventGraphEventNode,
 	EventGraphNode,
@@ -44,10 +45,10 @@ interface OptionNode {
 interface EventEdge {
 	toScope: string;
 	toNode: EventNode | string;
-	days: number;
-	hours: number;
-	randomDays: number;
-	randomHours: number;
+	days: Delay;
+	hours: Delay;
+	randomDays: Delay;
+	randomHours: Delay;
 	condition: ConditionComplexExpr;
 	// Weight of the `random_list` branch the call sits in -- as a number when it was
 	// written as one, otherwise as written.

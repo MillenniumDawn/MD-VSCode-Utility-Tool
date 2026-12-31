@@ -175,15 +175,16 @@ body.vscode-high-contrast-light {
 }
 
 /* The same lift the card takes, so a badge reads as a chip on the card rather than as an outline
-   drawn on it. It is painted over a surface that is already lifted, so the two compound. */
+   drawn on it. It is painted over a surface that is already lifted, so the two compound. One that is
+   wider than the card, such as a variable's name, breaks onto a second line. */
 .ev-badge {
 	padding: 0 6px;
 	border: 1px solid var(--ev-border);
-	border-radius: 2em;
+	border-radius: 10px;
 	background: var(--ev-card-raise);
 	font-size: 11px;
 	line-height: 17px;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 	color: var(--ev-fg-muted);
 }
 

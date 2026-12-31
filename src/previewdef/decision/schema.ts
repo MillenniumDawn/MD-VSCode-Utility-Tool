@@ -11,7 +11,13 @@ import {
 import { Node, NodeValue, Token } from "../../hoiformat/hoiparser";
 import { Scope } from "../../hoiformat/scope";
 import { HOIPartial, Raw, SchemaDef, convertNodeToJson } from "../../hoiformat/schema";
-import { childNodes, readCondition, readModifierPairs, readScalar } from "../../hoiformat/rawblock";
+import {
+	childNodes,
+	readCondition,
+	readModifierPairs,
+	readNumberOrName,
+	readScalar,
+} from "../../hoiformat/rawblock";
 import { EffectTreeNode, ModifierPair } from "../sharedpayload";
 
 // A decisions file is `<category> = { <decision> = { ... } }`. There is no wrapper key -- unlike an
@@ -106,13 +112,14 @@ export interface HOIDecision {
 	// about a mission (`activation`, `is_good`, `selectable_mission`, `timeout_effect`) is optional,
 	// so this is the discriminator.
 	isMission: boolean;
-	daysMissionTimeout: number | undefined;
+	// The three timers hold the name of the variable when the file does not give a number.
+	daysMissionTimeout: number | string | undefined;
 	isGood: boolean | undefined;
 	selectableMission: boolean | undefined;
 	cost: number | string | undefined;
 	customCostText: string | undefined;
-	daysRemove: number | undefined;
-	daysReEnable: number | undefined;
+	daysRemove: number | string | undefined;
+	daysReEnable: number | string | undefined;
 	priority: number | undefined;
 	aiHintPpCost: number | undefined;
 	fireOnlyOnce: boolean;
@@ -149,9 +156,9 @@ interface DecisionDef {
 	icon: Raw[];
 	cost: Raw;
 	custom_cost_text: string;
-	days_remove: number;
-	days_re_enable: number;
-	days_mission_timeout: number;
+	days_remove: Raw;
+	days_re_enable: Raw;
+	days_mission_timeout: Raw;
 	priority: number;
 	ai_hint_pp_cost: number;
 	fire_only_once: boolean;
@@ -185,12 +192,12 @@ const decisionSchema: SchemaDef<DecisionDef> = {
 		_innerType: "raw",
 		_type: "array",
 	},
-	// Raw rather than "number": a cost is very often `@some_constant` rather than a literal.
+	// Raw rather than "number", which reads a variable as 0: a cost or a timer is often a variable.
 	cost: "raw",
 	custom_cost_text: "string",
-	days_remove: "number",
-	days_re_enable: "number",
-	days_mission_timeout: "number",
+	days_remove: "raw",
+	days_re_enable: "raw",
+	days_mission_timeout: "raw",
 	priority: "number",
 	ai_hint_pp_cost: "number",
 	fire_only_once: "boolean",
@@ -308,13 +315,13 @@ function getDecision(node: Node, category: string, filePath: string): HOIDecisio
 		hasDescOverride: def.desc !== undefined,
 		icons: readIcons(def.icon, scope),
 		isMission: def.days_mission_timeout !== undefined,
-		daysMissionTimeout: def.days_mission_timeout,
+		daysMissionTimeout: readNumberOrName(def.days_mission_timeout),
 		isGood: def.is_good,
 		selectableMission: def.selectable_mission,
-		cost: readRawScalar(def.cost),
+		cost: readNumberOrName(def.cost),
 		customCostText: def.custom_cost_text,
-		daysRemove: def.days_remove,
-		daysReEnable: def.days_re_enable,
+		daysRemove: readNumberOrName(def.days_remove),
+		daysReEnable: readNumberOrName(def.days_re_enable),
 		priority: def.priority,
 		aiHintPpCost: def.ai_hint_pp_cost,
 		fireOnlyOnce: def.fire_only_once ?? false,
@@ -405,7 +412,7 @@ function readTargets(def: HOIPartial<DecisionDef>): DecisionTargets {
 
 	const arrays: string[] = [];
 	for (const raw of def.target_array) {
-		const target = raw ? readRawScalar(raw) : undefined;
+		const target = readNumberOrName(raw);
 		if (target !== undefined) {
 			arrays.push(String(target));
 		}
@@ -429,12 +436,4 @@ function readTargets(def: HOIPartial<DecisionDef>): DecisionTargets {
 function readTarget(value: NodeValue): string | undefined {
 	const scalar = readScalar(value);
 	return typeof scalar === "string" ? scalar : undefined;
-}
-
-function readRawScalar(raw: Raw | undefined): number | string | undefined {
-	if (!raw) {
-		return undefined;
-	}
-	const scalar = readScalar(raw._raw.value);
-	return typeof scalar === "boolean" ? undefined : scalar;
 }

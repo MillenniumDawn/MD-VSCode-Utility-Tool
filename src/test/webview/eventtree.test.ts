@@ -710,6 +710,23 @@ describe('webview/eventtree chipTextFor', () => {
         assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { days: 1, randomDays: 7 }), false), '1-8 day(s)');
     });
 
+    it('writes a delay that is only random', () => {
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { randomDays: 60 }), false), '0-60 day(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { randomHours: 12 }), false), '0-12 hour(s)');
+    });
+
+    it('adds the hours to the days', () => {
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { days: 180, randomHours: 720 }), false), '180 day(s) + 0-720 hour(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { days: 2, randomDays: 1, hours: 6 }), false), '2-3 day(s) + 6 hour(s)');
+    });
+
+    it('names the variable a delay is read from', () => {
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { days: 'var:d' }), false), 'var:d day(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { days: 'var:d', randomDays: 10 }), false), 'var:d + 0-10 day(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { hours: 5, randomHours: 'var:r' }), false), '5 + 0-var:r hour(s)');
+        assert.strictEqual(chipTextFor(edge('a:0', 'b:1', { randomDays: 'var:r' }), false), '0-var:r day(s)');
+    });
+
     it('adds the weight, the filtered-out count and the guard behind them', () => {
         const text = chipTextFor(
             edge('a:0', 'b:1', {

@@ -107,7 +107,7 @@ function readIconToken(def: HOIPartial<CategoryDef>): string | undefined {
 class DecisionCategoryFileLoader extends FileLoader<HOIDecisionCategory[]> {
 	protected async loadFromFile(): Promise<LoadResultOD<HOIDecisionCategory[]>> {
 		try {
-			const node = await parseHoi4FileUncached(this.file);
+			const node = await parseHoi4FileUncached(this.file, { resolve: true });
 			return { result: getDecisionCategoriesFromFile(node, this.file) };
 		} catch (e) {
 			// One unparseable category file must not cost the preview every other category, so it is

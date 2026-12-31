@@ -7,6 +7,9 @@ Unreleased
 - [ Previews ] An open preview now shows a localisation text about a second after you edit it, instead of keeping the old one until you also edit the previewed file. Issue #1088.
 - [ Previews ] Percentages such as `attack_bonus_against`, `send_volunteer_divisions_required` and everything in an `equipment_bonus` read as `+5%`, no longer as `+0.05`. Issue #1089.
 - [ Previews ] Modifiers are now green when they help you: less division training time, fewer air accidents, cheaper equipment, more recruitable population. Many were colored the wrong way round. Issue #1089.
+- [ Decision Previewer ] A time read from a variable now shows the variable's name, instead of `Runs 0d` or `0 day mission`, and a time or cost set by an `@constant` in the file shows its value. Issue #1090.
+- [ Events Previewer ] The delay on an arrow is now complete: it shows the value of an `@constant`, the name of a variable, a delay that is only random, and hours written next to the days. Before, such a delay was missing or cut short. Issue #1090.
+- [ Previews ] A label that is wider than its card, such as a variable's name or a long list of target countries, now wraps onto a second line instead of sticking out. Issue #1090.
 
 v1.1.57
 
