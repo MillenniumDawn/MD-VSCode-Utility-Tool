@@ -31,6 +31,8 @@ Every open preview also refreshes when the game folder, the DLC setting, the mod
 
 Edits are noticed through the editor's change events. The file watcher the extension registers covers `.txt` and `.gfx` files and ignores change events, so it only sees them being created or deleted. An edit made outside VS Code, such as by another tool or a git checkout, is therefore not seen by an open preview. Make the edit in VS Code or reopen the preview. Pictures are the exception: the next edit of the previewed file shows the ones that are on disk by then.
 
+Localised text is the exception. With the localisation index on, every open preview that shows such text refreshes shortly after a localisation file changes, in VS Code or outside it, without a marker.
+
 Markers are single-file references. The parser does not expand wildcards, recurse through a folder, or interpret glob syntax. Use explicit paths, and confirm the target exists in the mod/game lookup. If a preview is missing referenced content, check the marker is on its own line (leading whitespace is allowed), uses a lowercase supported extension, uses the exact type spelling accepted by that preview, and points to a mod-relative path. Also check that the file type is one the preview's loader consumes.
 
 ## Source

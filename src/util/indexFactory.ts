@@ -1,5 +1,6 @@
 import type * as vscode from "vscode";
 import * as path from "path";
+import { createEmitter, Emitter } from "./emitter";
 import { host } from "./host";
 import { createIndexBuilder, IndexProgress, withIndexProgress } from "./indexBuild";
 import { buildIndexHalf, captureIndexBuildContext, IndexBuildContext } from "./indexHalf";
@@ -74,6 +75,12 @@ export interface ThreeHalfIndex<H> {
 	halves(): { global: H; parents: readonly H[]; workspace: H };
 	/** The game's order: the working mod, then the mods it extends, then vanilla. */
 	inPrecedence(): H[];
+	/**
+	 * Fires once a half holds a change made after the first build: a file that was edited, added or
+	 * removed, or another source. Silent when a build fails: the next lookup starts that one again,
+	 * so a listener that looks something up would never let it rest.
+	 */
+	onDidUpdate: Emitter<undefined>["event"];
 	/** Subscribes to the workspace events, or to nothing when the flag is off. */
 	register(): vscode.Disposable;
 	/** The event handlers, for tests to drive directly. */
@@ -132,6 +139,12 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	let workspaceTask: Promise<unknown> | undefined;
 	let lookupTask: Promise<void> | undefined;
 	const rootPrefixes = spec.roots.map((root) => `${root}/`);
+	const updates = createEmitter<undefined>();
+
+	function updated(): void {
+		spec.changed?.();
+		updates.fire(undefined);
+	}
 
 	function buildHalf(
 		suffix: string,
@@ -196,8 +209,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			}
 			global = candidate;
 			forceGlobalReparse = false;
-			if (globalTask) { spec.changed?.(); }
 			builtSource = buildContext.sourceIdentity;
+			if (globalTask) { updated(); }
 			return;
 		}
 	}
@@ -360,7 +373,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				if (!isCurrent()) { forceWorkspaceRebuild = true; continue; }
 				workspace = candidate;
 				workspaceDirty = false;
-				spec.changed?.();
+				updated();
 			}
 		}));
 		workspaceTask = task;
@@ -448,7 +461,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			spec.removeFile(workspace, relative);
 			spec.mergeFile(workspace, parsed, relative);
 			workspaceFiles.add(relative);
-			spec.changed?.();
+			updated();
 		} finally {
 			if (pendingParses.get(relative) === generation) {
 				pendingParses.delete(relative);
@@ -481,7 +494,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				pendingParses.delete(relative);
 				workspaceFiles.delete(relative);
 				spec.removeFile(workspace, relative);
-				spec.changed?.();
+				updated();
 			}
 		},
 		rebuildWorkspace: {
@@ -491,7 +504,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				workspace = newHalf("workspace");
 				spec.changed?.();
 			},
-			build: buildWorkspace,
+			build: (progress) => buildWorkspace(progress).then(updated),
 			message: spec.rebuildMessage,
 			failureMessage: spec.rebuildFailureMessage,
 		},
@@ -500,7 +513,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				parents = [];
 				spec.changed?.();
 			},
-			build: (progress, forceReparse) => buildParents(progress, undefined, forceReparse),
+			build: (progress, forceReparse) => buildParents(progress, undefined, forceReparse).then(updated),
 		},
 	});
 	flushes.push(watchers.flushPending);
@@ -509,6 +522,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 		ensureBuilt,
 		halves: () => ({ global, parents, workspace }),
 		inPrecedence: () => [workspace, ...parents, global],
+		onDidUpdate: updates.event,
 		register: () => {
 			const registration = watchers.register();
 			return { dispose: () => {

@@ -20,7 +20,7 @@ For slow image-heavy previews, compare the workload with `imageDecodeWorkers` se
 
 The README lists the index settings and what each one does under **Indexes and performance** in [Settings](../README.md#settings). Their defaults are in [package.json](../package.json).
 
-Indexes are built lazily on first use. On desktop, their cache is under the extension's VS Code global storage, namespaced by the selected mod file, workspace folders, and resolved parent mods. The cache has a manifest with source file modification times; unchanged records can be reused and added, changed, or removed files are reconciled on a later build. Browser builds do not use the on-disk cache, so index data is rebuilt during each web session. Index watchers update already-built indexes as source files change.
+Indexes are built lazily on first use. On desktop, their cache is under the extension's VS Code global storage, namespaced by the selected mod file, workspace folders, and resolved parent mods. The cache has a manifest with source file modification times; unchanged records can be reused and added, changed, or removed files are reconciled on a later build. Browser builds do not use the on-disk cache, so index data is rebuilt during each web session. Index watchers update already-built indexes as source files change, and open previews then show the edited localisation text.
 
 Index parsing uses a shared queue of four tasks on the extension host. Parsing is synchronous work on that host thread, so increasing image workers cannot speed it up. Running more index parses at once would contend with editor messages instead of adding CPU capacity. The queue also yields between files so the editor keeps responding.
 

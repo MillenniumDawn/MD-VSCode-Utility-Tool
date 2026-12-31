@@ -71,6 +71,8 @@ Always go through it. A path joined by hand misses parent mods and DLC.
   `indexFactory.ts` for the lifecycle, `indexHalf.ts` for a build, `indexCache.ts` for the copy on
   disk, `indexWatchers.ts` for changes. [Performance and troubleshooting](performance-troubleshooting.md)
   describes how they behave for a user.
+- An index calls the listeners of `onDidUpdate` once it holds a change. The previews that show
+  localised text render again on it, because no loader lists the `.yml` files those texts came from.
 
 ## Images
 
