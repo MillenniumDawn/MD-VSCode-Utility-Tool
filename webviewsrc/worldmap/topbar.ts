@@ -11,6 +11,7 @@ import { DivDropdown } from "../util/dropdown";
 import { BehaviorSubject, combineLatest, fromEvent } from "rxjs";
 import { Renderer } from "./renderer";
 import { applyIconState } from "../../src/previewdef/toolbaricons";
+import { TOOLBAR_HEIGHT } from "../../src/previewdef/toolbarparts";
 
 export type ViewMode =
 	| "province"
@@ -33,7 +34,7 @@ export type ColorSet =
 	| "supplyvalue"
 	| "resources";
 
-export const topBarHeight = 40;
+export const topBarHeight = TOOLBAR_HEIGHT;
 
 export class TopBar extends Subscriber {
 	public viewMode$: BehaviorSubject<ViewMode>;
@@ -161,7 +162,7 @@ export class TopBar extends Subscriber {
 		document
 			.querySelectorAll('.group[viewmode~="' + this.viewMode$.value + '"]')
 			.forEach((v) => {
-				(v as HTMLDivElement).style.display = "inline-block";
+				(v as HTMLDivElement).style.display = "";
 			});
 
 		if (colorSetHidden) {
