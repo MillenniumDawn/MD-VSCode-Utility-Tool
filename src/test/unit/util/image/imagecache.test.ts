@@ -3,10 +3,16 @@ import { mock, type Mock } from "node:test";
 import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
+import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as hoiparser from "../../../../hoiformat/hoiparser";
-import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
+import {
+	_clearImageCachesForTest,
+	getImageByPath,
+	getSpriteByGfxName,
+	getSpriteTextureInfo,
+} from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
 import { handOver } from "../../host";
 
@@ -128,6 +134,42 @@ describe("util/image/imagecache", () => {
 		writeGfx("interface/other.gfx", "GFX_added", "gfx/new.png");
 		await new Promise(resolve => setTimeout(resolve, 500));
 		assert.strictEqual(await scan("GFX_added"), 5);
+	});
+
+	describe("a sprite the gfx index does not know", () => {
+		function useIndex(gfxIndex: boolean): void {
+			handOver({ workspace: { getConfiguration: () => ({ gfxIndex }) as never } });
+			refreshFeatureFlags();
+		}
+
+		const widthsIn = async (path: string) => [
+			(await getSpriteByGfxName("GFX_unknown", [path]))?.image.width,
+			(await getSpriteByGfxName("GFX_unknown", path))?.image.width,
+			(await getSpriteTextureInfo("GFX_unknown", [path]))?.width,
+		];
+
+		beforeEach(() => {
+			useIndex(true);
+			(gfxindex.getGfxContainerFile as Mock<typeof gfxindex.getGfxContainerFile>).mock.mockImplementation(async () => undefined);
+			mock.method(fileloader, "getFilePathFromModOrHOI4", async (path: string) => ({ path }) as vscode.Uri);
+			write("gfx/icon.png", 2);
+		});
+
+		afterEach(() => useIndex(false));
+
+		it("is still read from a file outside interface/, which only a setting or a marker names", async () => {
+			writeGfx("custom/named.gfx", "GFX_unknown", "gfx/icon.png");
+			assert.deepStrictEqual(await widthsIn("custom/named.gfx"), [2, 2, 2]);
+		});
+
+		for (const path of ["interface/indexed.gfx", "Interface\\indexed.gfx"]) {
+			it(`is not looked for in ${path}, which the index has read`, async () => {
+				writeGfx(path, "GFX_unknown", "gfx/icon.png");
+				assert.deepStrictEqual(await widthsIn(path), [undefined, undefined, undefined]);
+				useIndex(false);
+				assert.deepStrictEqual(await widthsIn(path), [2, 2, 2]);
+			});
+		}
 	});
 
 	it("loads a sprite with its frames already cut, so the host never decodes the strip", async () => {

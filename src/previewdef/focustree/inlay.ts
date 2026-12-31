@@ -268,8 +268,7 @@ export async function resolveInlayGfxFiles(inlays: FocusTreeInlay[], token?: Can
         }
     }
 
-    // 1. Cheap lookups via the global gfx index (when the gfxIndex feature is enabled). This also
-    //    covers sprites outside interface/ (e.g. portraits under gfx/).
+    // 1. Cheap lookups via the global gfx index (when the gfxIndex feature is enabled).
     for (const name of [...unresolved]) {
         const fromIndex = await getGfxContainerFile(name);
         if (fromIndex) {
