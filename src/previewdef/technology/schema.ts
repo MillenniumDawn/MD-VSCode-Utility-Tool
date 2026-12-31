@@ -20,7 +20,7 @@ export interface Technology {
     categories: string[];
     isSpecialProject: boolean;
     /** By slot. There can be gaps. */
-    subTechnologies: (Technology | undefined)[];
+    subTechnologies: Record<number, Technology | undefined>;
     token: Token | undefined;
 }
 
@@ -210,7 +210,7 @@ function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Rec
 
         result[id] = {
             id, token, startYear, leadsToTechs, xor, isSmall, enableEquipmentNames, categories, isSpecialProject, folders,
-            subTechnologies: [],
+            subTechnologies: {},
         };
         subTechIndexes[id] = technology.sub_tech_index;
     }
@@ -224,11 +224,16 @@ function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Rec
         }
 
         const slots = techObject.subTechnologies;
+        let nextFree = 0;
         technology.sub_technologies._values.filter(name => result[name]).forEach((name, place) => {
-            let slot = subTechIndexes[name] ?? place;
+            const requested = subTechIndexes[name] ?? place;
+            let slot = Number.isSafeInteger(requested) && requested >= 0 ? requested : place;
             if (slots[slot]) {
                 // One would hide the other, so the second takes the first free slot.
-                slot = [...slots, undefined].indexOf(undefined);
+                while (slots[nextFree]) {
+                    nextFree++;
+                }
+                slot = nextFree;
             }
             slots[slot] = result[name];
         });

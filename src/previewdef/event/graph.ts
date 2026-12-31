@@ -573,7 +573,11 @@ async function textOf(key: string, context: BuildContext): Promise<string | unde
 
 	const { localizationDict } = context.loaderResult;
 	const language = getLanguageIdInYml();
-	const lookup = (name: string) => localizationDict[language]?.[name] ?? localizationDict[defaultYmlSuffix]?.[name];
+	const read = (lang: string, name: string) => {
+		const entries = localizationDict[lang];
+		return entries && Object.hasOwn(entries, name) ? entries[name] : undefined;
+	};
+	const lookup = (name: string) => read(language, name) ?? read(defaultYmlSuffix, name);
 	const value = lookup(key);
 	return value === undefined ? undefined : toPlainLocalisation(key, value, lookup);
 }

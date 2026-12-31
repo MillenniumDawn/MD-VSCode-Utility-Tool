@@ -158,13 +158,15 @@ describe("util/image/imagecache", () => {
 			for (const texture of ["gfx/first.png", "gfx/second.png", "gfx/standin.dds"]) {
 				write(texture, 1);
 			}
+			writeGfx("custom/named.gfx", "GFX_named", "gfx/first.png");
 			const sources = () => getSpriteSources(
-				["GFX_first", "GFX_twice", "GFX_standin", "GFX_gone", "GFX_unknown"], ["interface/first.gfx", "interface/second.gfx"]);
-			assert.deepStrictEqual(await sources(), ["gfx/first.png@1", "gfx/second.png@1", "gfx/standin.dds@1", "", ""]);
+				["GFX_first", "GFX_twice", "GFX_standin", "GFX_gone", "GFX_unknown", "GFX_named"],
+				["interface/first.gfx", "interface/second.gfx", "custom/named.gfx"]);
+			assert.deepStrictEqual(await sources(), ["gfx/first.png@1", "gfx/second.png@1", "gfx/standin.dds@1", "", "", "gfx/first.png@1"]);
 
 			write("gfx/first.png", 2);
 			write("gfx/gone.png", 2);
-			assert.deepStrictEqual(await sources(), ["gfx/first.png@2", "gfx/second.png@1", "gfx/standin.dds@1", "gfx/gone.png@1", ""]);
+			assert.deepStrictEqual(await sources(), ["gfx/first.png@2", "gfx/second.png@1", "gfx/standin.dds@1", "gfx/gone.png@1", "", "gfx/first.png@2"]);
 			assert.deepStrictEqual(reads.calls.map(call => call.arguments[0]).filter(path => !path.endsWith(".gfx")), []);
 		});
 	}

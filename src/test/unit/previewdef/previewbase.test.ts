@@ -122,6 +122,15 @@ describe("previewdef/previewbase localised text", () => {
 		assert.deepStrictEqual(preview.asked, []);
 	});
 
+	it("cancels a queued localisation refresh when the preview closes", async () => {
+		const preview = await open(TextPreview);
+		edit("t");
+		await pass(1000);
+		preview.dispose();
+		await pass(100);
+		assert.deepStrictEqual(preview.asked, []);
+	});
+
 	it("leaves out a preview whose file is no longer open", async () => {
 		const preview = await open(TextPreview);
 		world.textDocuments = [];

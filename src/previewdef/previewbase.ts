@@ -286,12 +286,13 @@ export abstract class PreviewBase {
         // so: a lookup does not tell which file answered. What its loader read still stands. The wait
         // is for files that change together, such as in a checkout.
         if (keys.includes('localisationIndex')) {
-            this.subscriptions.push(onDidUpdateLocalisation(debounce(() => {
+            const refresh = debounce(() => {
                 const document = getDocumentByUri(this.uri);
                 if (document !== undefined) {
                     void this.onDocumentChange(document);
                 }
-            }, 100)));
+            }, 100);
+            this.subscriptions.push(onDidUpdateLocalisation(refresh), { dispose: () => refresh.cancel() });
         }
     }
 

@@ -126,7 +126,9 @@ export async function getSpriteSources(
 	names: readonly string[],
 	gfxFilePaths: string[],
 ): Promise<string[]> {
-	const gfxMaps = await gfxMapsMemo(filesToSearch(gfxFilePaths).join("\n"));
+	// A marker or setting can name a file outside the index's interface/ root.
+	const candidates = getFlags().gfxIndex ? gfxFilePaths.filter(path => !/^interface[\\/]/i.test(path)) : gfxFilePaths;
+	const gfxMaps = candidates.length ? await gfxMapsMemo(candidates.join("\n")) : [];
 	return Promise.all(names.map(async (name) => {
 		const indexed = await getGfxContainerFile(name);
 		for (const gfxMap of indexed ? [await gfxMapCache.get(indexed)] : gfxMaps) {

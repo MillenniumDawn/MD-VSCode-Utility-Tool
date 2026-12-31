@@ -78,6 +78,12 @@ describe("previewdef/event localisation markers", () => {
 		assert.ok(dependencies.includes(english), "an edit to the marked file reaches the preview");
 	});
 
+	it("shows the raw key when the marked file has no entry called constructor", async () => {
+		files["events/tst.txt"] = files["events/tst.txt"]!.replace("title = tst.1.t", "title = constructor");
+		mark(english);
+		assert.strictEqual((await shown()).texts[0], "constructor");
+	});
+
 	it("shows an edit to the marked file", async () => {
 		mark(english);
 		const loader = new EventsLoader("events/tst.txt");

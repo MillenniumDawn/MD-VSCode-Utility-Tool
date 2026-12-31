@@ -509,7 +509,7 @@ export class TopBar extends Subscriber {
 			return;
 		}
 
-		const number = parseInt(text);
+		const number = /^[-+]?\d+$/.test(text) ? Number(text) : NaN;
 		const viewMode = this.viewMode$.value;
 		const [getRegionById, selectedId] =
 			viewMode === "province"
@@ -528,7 +528,7 @@ export class TopBar extends Subscriber {
 								]
 							: [() => undefined, undefined];
 
-		const region = getRegionById(number);
+		const region = Number.isSafeInteger(number) ? getRegionById(number) : undefined;
 		if (region) {
 			selectedId?.next(number);
 			this.viewPoint.centerZone(region.boundingBox);

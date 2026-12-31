@@ -122,6 +122,12 @@ describe("previewdef/technology boxes", () => {
 			assert.deepStrictEqual(await slots(0, 0), { 0: "sub_0", 1: "sub_1" });
 		});
 
+		it("falls back to list order for invalid slots and reuses gaps after a collision", async () => {
+			assert.deepStrictEqual(await slots(-1, 1.5), { 0: "sub_0", 1: "sub_1" });
+			assert.deepStrictEqual(await slots(0, 0, 0), { 0: "sub_0", 1: "sub_1", 2: "sub_2" });
+			assert.deepStrictEqual(await slots(10000, 10000), { 0: "sub_1" });
+		});
+
 		it("draws no slot in a technology without sub-technologies", async () => {
 			assert.deepStrictEqual(await slots(), {});
 		});

@@ -320,7 +320,7 @@ async function readPictureSources(focusTrees: FocusTree[], result: FocusTreeLoad
     return JSON.stringify(await Promise.all([
         getTextureSource(defaultFocusIcon),
         sources(focuses.flatMap(focus => focus.icon.map(icon => icon.icon)), result.gfxFiles),
-        sources(focuses.map(focus => focus.textIcon && titlebars.styles[focus.textIcon]), result.gfxFiles),
+        sources(focuses.map(focus => focus.textIcon && titlebars.styles[focus.textIcon]), [nationalFocusViewGfxFile, ...result.gfxFiles]),
         sources([result.defaultTitlebarSprite], [nationalFocusViewGfxFile, ...result.gfxFiles]),
         sources(focuses.map(focus => focus.overlay), result.overlayGfxFiles),
         ...inlayOptions.map(option => sources([option.gfxName], option.gfxFile ? [option.gfxFile] : [])),

@@ -64,6 +64,14 @@ describe("worldmap/topbar search", () => {
 		assert.deepStrictEqual(bubbles, ["ID Kyiv does not exist."]);
 	});
 
+	it("does not jump to an ID that only matches the beginning of the search", async () => {
+		const { bubbles, centered, search } = await open("province");
+		search("5x");
+		search("5.9");
+		assert.deepStrictEqual(bubbles, ["ID 5x does not exist.", "ID 5.9 does not exist."]);
+		assert.deepStrictEqual(centered, []);
+	});
+
 	it("takes the message back with the text", async () => {
 		const { box, bubbles, search } = await open("province");
 		search("99999");
