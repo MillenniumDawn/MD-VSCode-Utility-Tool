@@ -6,6 +6,7 @@ import { IndexFile } from "./indexListing";
 import { localize } from "./i18n";
 import uniq from "lodash/uniq";
 import { FileSourceOptions } from "./fileloader";
+import { listGuiGfxFiles } from "./guiwindowindex";
 import { readIndexFileContent, reportIndexParseFailure } from "./indexHalf";
 import { createThreeHalfIndex } from "./indexFactory";
 import { FilePrecedenceIndex } from "./filePrecedenceIndex";
@@ -111,9 +112,17 @@ export async function getIndexedGfxNames(): Promise<string[]> {
 	return uniq([global, ...parents, workspace].flatMap((half) => Object.keys(half.index)));
 }
 
+/**
+ * The .gfx files to look these sprites up in: those the index found them in, or every one under
+ * interface/ with the index off, when nothing else says where a sprite is.
+ */
 export async function getGfxContainerFiles(
 	gfxNames: (string | undefined)[],
 ): Promise<string[]> {
+	if (!getFlags().gfxIndex) {
+		return listGuiGfxFiles();
+	}
+
 	return uniq(
 		(await Promise.all(gfxNames.map(getGfxContainerFile))).filter(
 			(v): v is string => v !== undefined,

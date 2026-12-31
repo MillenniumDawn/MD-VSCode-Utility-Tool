@@ -3,6 +3,7 @@ import { mock } from "node:test";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import {
 	getGfxContainerFile,
+	getGfxContainerFiles,
 	getGfxIndexVersion,
 	getIndexedGfxNames,
 	__resetGfxIndexForTests,
@@ -118,6 +119,13 @@ describe("util/gfxindex", () => {
 			await settle();
 			assert.strictEqual(await getGfxContainerFile("GFX_dup"), undefined);
 		});
+	});
+
+	it("names only the files that hold the sprites a preview asks for", async () => {
+		world.list = (_root, half) => (half === "workspace" ? listed(["a.gfx", "b.gfx"]) : []);
+		world.read = (file) => sprites(file === "interface/a.gfx" ? "GFX_a" : "GFX_b");
+
+		assert.deepStrictEqual(await getGfxContainerFiles(["GFX_a", undefined, "GFX_missing", "GFX_a"]), ["interface/a.gfx"]);
 	});
 
 	// Source halves remain independent of their read completion order.

@@ -141,7 +141,7 @@ describe("previewdef/technology equipment archetype cache", () => {
 		const list = listFiles;
 		let failed = false;
 		listFiles = async (folder) => {
-			if (!failed) {
+			if (!failed && folder === "common/units/equipment") {
 				failed = true;
 				throw new Error("cannot list");
 			}

@@ -9,7 +9,7 @@ import uniq from "lodash/uniq";
 import { GuiFileLoader } from "../gui/loader";
 import { hoiFilesExpiryToken, listFilesFromModOrHOI4, readFileFromModOrHOI4 } from "../../util/fileloader";
 import { getConfiguration } from "../../util/vsccommon";
-import { listGfxFilesFromConfiguredRoots } from "../../util/guiwindowindex";
+import { listGfxFilesFromConfiguredRoots, listGuiGfxFiles } from "../../util/guiwindowindex";
 import { getFlags } from "../../util/featureflags";
 import { debug } from "../../util/debug";
 import { PromiseCache } from "../../util/cache";
@@ -54,6 +54,9 @@ export class TechnologyTreeLoader extends ContentLoader<TechnologyTreeLoaderResu
         }
 
         const gfxDependencies = [...relatedGfxFiles, ...dependencies.filter(d => d.type === 'gfx').map(d => d.path)];
+        if (!getFlags().gfxIndex) {
+            gfxDependencies.unshift(...await listGuiGfxFiles());
+        }
         const technologyTrees = getTechnologyTrees(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)));
         const guiDependencies = [...guiFilePath, ...dependencies.filter(d => d.type === 'gui').map(d => d.path)];
 
