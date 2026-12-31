@@ -10,6 +10,7 @@ import { isOffset, isOptionalOffset, isOptionalString, isRecord } from '../util/
 import { loadingShellHtml } from '../util/html';
 import { flushIndexEdits } from '../util/indexFactory';
 import { openOrCopyHoiFile } from '../util/previewfileopener';
+import { onDidResumeIndexing, resumeIndexing } from '../util/indexBuild';
 import { setPreviewOption } from '../util/previewoptions';
 import { ConfigurationKey } from '../constants';
 import { waitForRenderAck } from './renderack';
@@ -242,6 +243,7 @@ export abstract class PreviewBase {
                     break;
                 case 'reload':
                     this.reload();
+                    resumeIndexing();
                     break;
                 // A toolbar toggle the reader flipped. Held on this side because the webview's own
                 // state dies with the panel; see previewoptions.ts.
@@ -257,6 +259,15 @@ export abstract class PreviewBase {
 
         this.subscriptions.push(panel.onDidDispose(() => {
             this.dispose();
+        }));
+
+        // What was drawn after a Cancel shows ids and placeholder pictures, and no dependency says that
+        // the indexes are being built again. The page the reader refreshed joins its own full render.
+        this.subscriptions.push(onDidResumeIndexing(() => {
+            const document = getDocumentByUri(this.uri);
+            if (document !== undefined) {
+                void this.onDocumentChange(document, true);
+            }
         }));
 
         // registerFeatureFlags subscribes to this same event during activation, long before any

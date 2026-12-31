@@ -270,6 +270,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"index.progress.many": "{0} indexes — {1} / {2} files",
 	"index.progress.one": "{0} — {1} / {2} files",
 	"index.progress.title": "Indexing the workspace",
+	"indexStatus.canceled": "Indexing was canceled. Open a preview to start it again.",
 	"indexStatus.idle": "No index build is running.",
 	"indexStatus.running": "Index builds running: {0}",
 	"ideaSwapIndex.building": "Building idea swap index...",

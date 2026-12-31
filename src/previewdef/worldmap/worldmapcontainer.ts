@@ -4,6 +4,7 @@ import { Commands, ConfigurationKey, WebviewType } from '../../constants';
 import { WorldMap } from './worldmap';
 import { contextContainer } from '../../context';
 import { localize } from '../../util/i18n';
+import { resumeIndexing } from '../../util/indexBuild';
 import { getConfiguration, isFile, previewWebviewOptions } from '../../util/vsccommon';
 
 export class WorldMapContainer implements vscode.WebviewPanelSerializer {
@@ -37,6 +38,7 @@ export class WorldMapContainer implements vscode.WebviewPanelSerializer {
     }
 
     private async openWorldMapView(panel?: vscode.WebviewPanel): Promise<void> {
+        resumeIndexing();
         if (this.worldMap) {
             this.worldMap.panel?.reveal();
             panel?.dispose();

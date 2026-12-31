@@ -8,6 +8,7 @@ import {
 	__resetGfxIndexForTests,
 	__testHandlers,
 } from "../../../util/gfxindex";
+import { resumeIndexing } from "../../../util/indexBuild";
 import { deferred, settle } from "../async";
 import { Half, listed, useIndexWorld, workspaceFile } from "../indexes";
 
@@ -41,8 +42,8 @@ describe("util/gfxindex", () => {
 		});
 
 		// The acceptance test for the Cancel button: stopping a build must leave nothing usable behind,
-		// so the next lookup does the whole thing again instead of reading a half-filled index.
-		it("rebuilds from scratch after a cancelled build rather than serving a partial index", async () => {
+		// and the next lookup must not start it again.
+		it("finds nothing after a cancelled build until indexing is asked for again", async () => {
 			world.cancelled = true;
 			// A lookup never throws at its caller, so a cancelled build simply finds nothing.
 			assert.strictEqual(await getGfxContainerFile("GFX_my_sprite"), undefined);
@@ -50,6 +51,11 @@ describe("util/gfxindex", () => {
 			assert.strictEqual(world.listings, 2);
 
 			world.cancelled = false;
+			assert.strictEqual(await getGfxContainerFile("GFX_my_sprite"), undefined);
+			assert.deepStrictEqual(await getIndexedGfxNames(), []);
+			assert.strictEqual(world.listings, 2);
+
+			resumeIndexing();
 			assert.strictEqual(await getGfxContainerFile("GFX_my_sprite"), "interface/sprite.gfx");
 			assert.strictEqual(world.listings, 4);
 		});

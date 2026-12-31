@@ -293,6 +293,7 @@ const table: Partial<typeof __table> = {
     "index.progress.one": "{0} — {1} / {2} files",
     "index.progress.title": "Indexing the workspace",
     "index.vanilla": "[Vanilla]",
+    "indexStatus.canceled": "Indexing was canceled. Open a preview to start it again.",
     "indexStatus.idle": "No index build is running.",
     "indexStatus.running": "Index builds running: {0}",
     "infile": "In file {0}:\n",

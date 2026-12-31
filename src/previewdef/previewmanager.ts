@@ -11,6 +11,7 @@ import { onDidSelectInstallPath } from '../util/installpath';
 import { onDidChangeParentMods } from '../util/parentmods';
 import { debounceByInput } from '../util/common';
 import { debug, error } from '../util/debug';
+import { resumeIndexing } from '../util/indexBuild';
 import { PreviewBase } from './previewbase';
 import { contextContainer, setVscodeContext } from '../context';
 import { basename, getDocumentByUri, previewWebviewOptions } from '../util/vsccommon';
@@ -220,6 +221,8 @@ export class PreviewManager implements vscode.WebviewPanelSerializer {
             debug(`dispose panel ${requestUri} because document not opened`);
             return;
         }
+
+        resumeIndexing();
 
         const uri = document.uri;
         const key = uri.toString();
