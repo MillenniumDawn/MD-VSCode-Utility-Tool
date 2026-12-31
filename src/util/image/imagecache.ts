@@ -126,7 +126,7 @@ export async function getSpriteSources(
 	names: readonly string[],
 	gfxFilePaths: string[],
 ): Promise<string[]> {
-	const gfxMaps = getFlags().gfxIndex ? [] : await gfxMapsMemo(gfxFilePaths.join("\n"));
+	const gfxMaps = await gfxMapsMemo(filesToSearch(gfxFilePaths).join("\n"));
 	return Promise.all(names.map(async (name) => {
 		const indexed = await getGfxContainerFile(name);
 		for (const gfxMap of indexed ? [await gfxMapCache.get(indexed)] : gfxMaps) {
