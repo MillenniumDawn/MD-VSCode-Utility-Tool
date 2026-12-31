@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] With the GFX index off, which is the default, every preview now finds pictures in all .gfx files under `interface/`. Idea, decision, character, event, technology, balance of power and GUI previews only searched a few of them, so most of a mod's pictures were missing. Issue #1095.
+
 v1.1.57
 
   Functionality:
