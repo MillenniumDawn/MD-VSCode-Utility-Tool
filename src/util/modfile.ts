@@ -196,7 +196,7 @@ async function checkAndUpdateModFileStatus(
 		lastStatus.modFile?.toString() === modFile.toString()
 	) {
 		void host().window.showErrorMessage(
-			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
+			localize("modfile.filenotexist", "The mod file does not exist: {0}", uriToFilePathWhenPossible(modFile)),
 		);
 	}
 }
@@ -280,14 +280,18 @@ async function selectModFile(): Promise<void> {
 		selectModFile: true,
 	});
 
+	const title = localize("modfile.selectworkingmod", "Select working mod");
 	const selectResult = await host().window.showQuickPick(modsList, {
-		placeHolder: localize("modfile.selectworkingmod", "Select working mod"),
+		placeHolder: title,
 	});
 
 	if (selectResult) {
 		let modPath = selectResult.detail;
 		if (selectResult.selectModFile) {
 			const result = await host().window.showOpenDialog({
+				title,
+				// macOS shows no title on a file dialog, only the button.
+				openLabel: title,
 				filters: { [localize("modfile.type", "Mod file")]: ["mod"] },
 			});
 			const selectedMod = result?.[0];

@@ -16,7 +16,7 @@ const kind: RegionKind = {
 	],
 	idConflict: [
 		"worldmap.warnings.stateidconflict",
-		"There're more than one states using state id {0}.",
+		"More than one state uses the state id {0}.",
 	],
 	invalidId: [
 		"worldmap.warnings.stateidinvalid",
@@ -181,7 +181,7 @@ describe("previewdef/worldmap/loader/regionloader malformed region ids", () => {
 		assert.deepStrictEqual(
 			warnings.map((warning) => warning.text),
 			[
-				"There're more than one states using state id 1.",
+				"More than one state uses the state id 1.",
 				"State has an invalid id: 2.5.",
 				"State with id 2 doesn't exist.",
 			],

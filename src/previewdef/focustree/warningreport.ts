@@ -177,7 +177,7 @@ export function formatFocusWarningReport(files: FileWarnings[], checkedFileCount
 		`# ${localize("focustree.audit.title", "Focus tree warnings")}`,
 		localize(
 			"focustree.audit.summary",
-			"Checked {0} focus tree files: {1} warnings in {2} files.",
+			"Focus tree files checked: {0}. Files with warnings: {2}. Warnings: {1}.",
 			checkedFileCount,
 			problemCount,
 			withProblems.length,
@@ -215,7 +215,7 @@ export async function copyTreeWarnings(msg: unknown, file: string, noWarningsMes
 	const warnings = msg.warnings.map((w) => ({ treeId, source: w.source, text: w.text }));
 	await host().env.clipboard.writeText(formatFileWarnings({ file, warnings }));
 	void host().window.showInformationMessage(
-		localize("focustree.copywarnings.done", "Copied {0} warnings.", warnings.length),
+		localize("focustree.copywarnings.done", "Warnings copied: {0}.", warnings.length),
 	);
 }
 

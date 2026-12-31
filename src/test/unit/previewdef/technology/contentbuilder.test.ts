@@ -88,4 +88,12 @@ describe("previewdef/technology folder lookups", () => {
 		assert.match(contentHtml, /data-window-name="techtree_alpha_small_item"/);
 		assert.strictEqual(reads, 1);
 	});
+
+	it("asks for the game folder when no interface file was found", async () => {
+		const trees = getTechnologyTrees(parse("technologies = { start = { folder = { name = alpha } } }"));
+		const page = await renderTechnologyFile(loaderFor(trees), {} as vscode.Uri, { asWebviewUri: (uri: unknown) => uri, cspSource: "" } as any);
+
+		assert.ok(typeof page === "string");
+		assert.match(page.replaceAll("&nbsp;", " "), /interface\/countrytechtreeview\.gui from the game\.&#10;Run the command &quot;Select HOI4 Install Path&quot;/);
+	});
 });

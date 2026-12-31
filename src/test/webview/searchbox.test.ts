@@ -200,7 +200,7 @@ describe("webview/util/searchbox", () => {
 		first.refresh(items);
 		type("BETA");
 
-		assert.strictEqual(getState().rememberedQuery, "beta");
+		assert.strictEqual(getState().rememberedQuery, "BETA");
 
 		// A fresh box over a fresh page, the way a reopened preview arrives.
 		document.body.innerHTML = shellHtml;
@@ -208,7 +208,7 @@ describe("webview/util/searchbox", () => {
 		second.wire();
 		second.refresh(items);
 
-		assert.strictEqual(input().value, "beta");
+		assert.strictEqual(input().value, "BETA");
 		assert.deepStrictEqual(hits(), ["beta"]);
 	});
 

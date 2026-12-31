@@ -121,7 +121,7 @@ const stateKind: RegionKind = {
 	],
 	idConflict: [
 		"worldmap.warnings.stateidconflict",
-		"There're more than one states using state id {0}.",
+		"More than one state uses the state id {0}.",
 	],
 	invalidId: [
 		"worldmap.warnings.stateidinvalid",
@@ -256,7 +256,7 @@ class StateCategoriesLoader extends FolderLoader<
 			relatedFiles: [category.file, existingCategory.file],
 			text: localize(
 				"worldmap.warnings.statecategoryconflict",
-				'There\'re multiple state categories have name "{0}".',
+				'More than one state category has the name "{0}".',
 				category.name,
 			),
 		}));

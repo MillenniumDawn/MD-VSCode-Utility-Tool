@@ -606,7 +606,7 @@ function getFocuses(
 				warnings.push({
 					text: localize(
 						"focustree.warnings.focusidconflict",
-						"There're more than one focuses with ID {0} in file: {1}.",
+						"More than one focus has the ID {0} in file: {1}.",
 						focus.id,
 						filePath,
 					),
@@ -666,7 +666,7 @@ function getFocus(
 		warnings.push({
 			text: localize(
 				"focustree.warnings.focusnoid",
-				"A focus defined in this file don't have ID: {0}.",
+				"A focus in this file has no ID: {0}.",
 				filePath,
 			),
 			source: id,
@@ -1490,7 +1490,7 @@ function validateRelativePositionId(
 				warnings.push({
 					text: localize(
 						"focustree.warnings.relativepositionidnotexist",
-						"Relative position ID of focus {0} not exist: {1}.",
+						"Relative position ID of focus {0} does not exist: {1}.",
 						focus.id,
 						focus.relativePositionId,
 					),
@@ -1525,7 +1525,7 @@ function validateRelativePositionId(
 		warnings.push({
 			text: localize(
 				"focustree.warnings.relativepositioncircularref",
-				"There're circular reference in relative position ID of these focuses: {0}.",
+				"Circular reference in the relative position IDs of these focuses: {0}.",
 				cycle.join(" -> "),
 			),
 			source: focus.id,
