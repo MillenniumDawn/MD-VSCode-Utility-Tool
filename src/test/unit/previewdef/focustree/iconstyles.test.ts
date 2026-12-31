@@ -132,6 +132,8 @@ describe("previewdef/focustree icon style pass", () => {
 					: undefined,
 		);
 		mock.method(imagecache, "getImageByPath", async () => undefined);
+		mock.method(imagecache, "getSpriteSources", async () => []);
+		mock.method(imagecache, "getTextureSource", async () => "");
 		mock.method(exclusivelinkimages, "loadExclusiveLinkImages", async () => {
 			linkImageCalls++;
 			return {

@@ -43,8 +43,16 @@ follow for a new loader:
 - Force a reload when `dependencyChanged` is set. The preview's own text did not change, so the
   normal check would keep the cached result. `renderLoaderFile` does this.
 
+`PreviewManager` refreshes every open preview the same way when its files may now come from somewhere
+else: the game folder, the DLC setting, the mod file, the parent mods or the workspace folders
+changed, or a `.gfx` file was created or deleted.
+
 The focus tree renders in two passes: the structure first, with placeholder icons, then the real
-icons.
+icons. An edit sends the icons again only when a name or a dependency changed, or when a picture on
+disk did, which it checks once the edit is on the page.
+
+A render first has the indexes take in the edits they are holding back (`flushIndexEdits`), and a
+lookup waits until they are read, so a preview never draws from an index older than the edit.
 
 ## Finding files
 

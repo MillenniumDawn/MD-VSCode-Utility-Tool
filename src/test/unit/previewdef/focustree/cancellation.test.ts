@@ -119,6 +119,8 @@ function installBuildMocks(hooks: BuildHooks): Marks {
 		hooks.onImageByPath?.();
 		return undefined;
 	});
+	mock.method(imagecache, "getSpriteSources", async () => []);
+	mock.method(imagecache, "getTextureSource", async () => "");
 	mock.method(containerwindow, "renderContainerWindow", async () => {
 		marks.inlayRenders++;
 		hooks.onInlayRender?.();

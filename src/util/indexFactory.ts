@@ -69,7 +69,7 @@ export interface ThreeHalfIndexSpec<H, R> {
 }
 
 export interface ThreeHalfIndex<H> {
-	/** Starts the build on the first call; every later call awaits the same one. */
+	/** Starts the build on the first call; every later call awaits it, and any re-index under way. */
 	ensureBuilt(): Promise<unknown>;
 	halves(): { global: H; parents: readonly H[]; workspace: H };
 	/** The game's order: the working mod, then the mods it extends, then vanilla. */
@@ -80,6 +80,19 @@ export interface ThreeHalfIndex<H> {
 	handlers: IndexWatchers["handlers"];
 	/** Test-only: drops the build and empties every half. */
 	resetForTests(): void;
+}
+
+const flushes: (() => void)[] = [];
+
+/**
+ * Has every index take in the edits it is still holding back, so that a lookup made after this one
+ * answers from them. For a preview about to render: an edit starts the same one-second delay for the
+ * redraw and for the index, and the redraw must not read the index from before the edit.
+ */
+export function flushIndexEdits(): void {
+	for (const flush of flushes) {
+		flush();
+	}
 }
 
 /** Keep the build gate closed until every sibling has stopped mutating its half. */
@@ -101,7 +114,9 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	let global = newHalf("global");
 	let parents: H[] = [];
 	let workspace = newHalf("workspace");
-	const pendingParses = new Map<string, object>();
+	// The re-read under way for each edited file. A later one of the same file takes its place, and a
+	// rebuild empties the map: whatever is no longer in here must not write to a half.
+	const pendingParses = new Map<string, { done: Promise<void> }>();
 	let sourceGeneration = 0;
 	let buildAttempt = 0;
 	let builtSource: string | undefined;
@@ -386,7 +401,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 				if (!globalTask && builtSource !== indexSourceIdentity()) { globalSourceChanged(); }
 				if (workspaceDirty && !workspaceTask) { rebuildWorkspaceAfterOperation(); }
 				if (!variantTask && builtVariant !== currentVariant()) { rebuildForVariant(); }
-				const pending = variantTask ?? globalTask ?? workspaceTask;
+				const pending = variantTask ?? globalTask ?? workspaceTask ?? builder.gate.running() ??
+					pendingParses.values().next().value?.done;
 				if (!pending) { return; }
 				await pending;
 			}
@@ -398,12 +414,12 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 	}
 
 	/**
-	 * Re-indexes an edited workspace file: parse first, swap the entry in afterwards.
+	 * Re-indexes an edited workspace file: parse first, swap the entry in afterwards. A lookup made
+	 * meanwhile waits for it, so a preview that the same edit redraws shows the file as it is now.
 	 *
-	 * Clearing the entry up front would leave everything the file defines unresolvable for as long as
-	 * the re-parse takes, and a preview refreshing in that window, which the same edit triggers on the
-	 * same debounce, would draw it as missing. A file that fails to parse midway through an edit keeps
-	 * what it was last indexed with.
+	 * Clearing the entry up front would leave everything the file defines unresolvable for whoever
+	 * reads the halves without waiting. A file that fails to parse midway through an edit keeps what
+	 * it was last indexed with.
 	 */
 	async function reindexFile(file: vscode.Uri): Promise<void> {
 		const relative = toWorkspaceRelativePath(file, rootPrefixes);
@@ -413,7 +429,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 
 		// Resolve through workspace precedence, then bypass the content cache: a filesystem event
 		// says this file changed even when another preview has kept its cached buffer hot.
-		const generation = {};
+		let finish = () => {};
+		const generation = { done: new Promise<void>((resolve) => { finish = resolve; }) };
 		pendingParses.set(relative, generation);
 		const options = { parent: false, hoi4: false };
 		try {
@@ -436,6 +453,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			if (pendingParses.get(relative) === generation) {
 				pendingParses.delete(relative);
 			}
+			finish();
 		}
 	}
 
@@ -485,6 +503,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			build: (progress, forceReparse) => buildParents(progress, undefined, forceReparse),
 		},
 	});
+	flushes.push(watchers.flushPending);
 
 	return {
 		ensureBuilt,

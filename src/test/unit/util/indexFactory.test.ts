@@ -1293,4 +1293,28 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 		assert.deepStrictEqual(files(built.halves().workspace), [`${ROOT}/added.txt`]);
 		assert.strictEqual(built.halves().global, global);
 	});
+
+	it("holds a lookup until a changed parent list has been read", async () => {
+		const built = create();
+		await built.ensureBuilt();
+		useParents("/mods/parent");
+
+		built.handlers.onChangeParentMods({ folders: true, unresolved: false });
+		await built.ensureBuilt();
+
+		assert.deepStrictEqual(built.halves().parents.map(files), [[`${ROOT}/parent.txt`]]);
+	});
+
+	it("answers a lookup from what it has when reading a changed parent list fails", async () => {
+		mock.method(Logger, "error", () => undefined);
+		const built = create();
+		await built.ensureBuilt();
+		useParents("/mods/parent");
+		world.list = () => { throw new Error("unreadable folder"); };
+
+		built.handlers.onChangeParentMods({ folders: true, unresolved: false });
+		await built.ensureBuilt();
+
+		assert.deepStrictEqual(files(built.halves().workspace), [`${ROOT}/workspace.txt`]);
+	});
 });

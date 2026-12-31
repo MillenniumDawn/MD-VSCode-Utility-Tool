@@ -27,7 +27,9 @@ The scan shows cancellable progress. If canceled, or if the document is closed b
 
 An open preview subscribes to the dependency files it loaded. Editing a subscribed dependency schedules a refresh (debounced by one second), and changes to a dependency are passed to the renderer as dependency changes so it can reload data that is not visible in the preview file's own text. This tracking applies to dependencies actually reported by the preview loader; an unrecognized marker or a path the loader cannot load will not create a useful subscription.
 
-Edits are noticed through the editor's change events. The file watcher the extension registers covers `.txt` and `.gfx` files and ignores change events, so it only sees them being created or deleted. An edit made outside VS Code, such as by another tool or a git checkout, is therefore not seen by an open preview. Make the edit in VS Code or reopen the preview.
+Every open preview also refreshes when the game folder, the DLC setting, the mod file, the parent mods or the workspace folders change, and when a `.gfx` file is created or deleted, because each of these can change which sprites and files it finds.
+
+Edits are noticed through the editor's change events. The file watcher the extension registers covers `.txt` and `.gfx` files and ignores change events, so it only sees them being created or deleted. An edit made outside VS Code, such as by another tool or a git checkout, is therefore not seen by an open preview. Make the edit in VS Code or reopen the preview. Pictures are the exception: the next edit of the previewed file shows the ones that are on disk by then.
 
 Markers are single-file references. The parser does not expand wildcards, recurse through a folder, or interpret glob syntax. Use explicit paths, and confirm the target exists in the mod/game lookup. If a preview is missing referenced content, check the marker is on its own line (leading whitespace is allowed), uses a lowercase supported extension, uses the exact type spelling accepted by that preview, and points to a mod-relative path. Also check that the file type is one the preview's loader consumes.
 

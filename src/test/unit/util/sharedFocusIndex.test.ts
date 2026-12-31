@@ -112,13 +112,14 @@ describe("util/sharedFocusIndex", () => {
 
 		// Issue #126: an edit used to clear the file's keys and only then start the re-parse. A focus
 		// tree preview refreshing in that window -- which the same edit triggers, on the same
-		// debounce -- resolved none of the file's shared focuses, so the joint branch vanished.
+		// debounce -- resolved none of the file's shared focuses, so the joint branch vanished. It now
+		// waits for the re-parse, so it never draws the focuses from before the edit either.
 		describe("re-indexing an edited file", () => {
 			beforeEach(async () => {
 				assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
 			});
 
-			it("keeps the file's focuses resolvable while its re-parse is still running", async () => {
+			it("answers a lookup made while its re-parse is still running from the edited file", async () => {
 				const read = deferred<Buffer>();
 				world.read = () => read.promise;
 				const readsBefore = world.reads;
@@ -127,11 +128,10 @@ describe("util/sharedFocusIndex", () => {
 
 				// The re-parse is still awaiting the read here.
 				assert.strictEqual(world.reads, readsBefore + 1);
-				assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
+				const lookups = Promise.all([findFileByFocusKey("my_shared_focus"), findFileByFocusKey("added_focus")]);
 
-				read.resolve(sharedFocus);
-				await settle();
-				assert.strictEqual(await findFileByFocusKey("my_shared_focus"), SHARED_FOCUS_FILE);
+				read.resolve(Buffer.concat([sharedFocus, Buffer.from("\nshared_focus = { id = added_focus }")]));
+				assert.deepStrictEqual(await lookups, [SHARED_FOCUS_FILE, SHARED_FOCUS_FILE]);
 			});
 
 			it("swaps in the new ids and drops the old ones once the re-parse finishes", async () => {

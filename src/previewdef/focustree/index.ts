@@ -82,6 +82,8 @@ class FocusTreePreview extends UpdateablePreviewBase {
     // fingerprint would move; folding this into the side fingerprint is what forces the (expensive)
     // icon re-resolution in that case.
     private dependencyEpoch = 0;
+    // Asks whether the pictures of the last icon pass are still the ones to show.
+    private iconSourcesChanged: (() => Promise<boolean>) | undefined = undefined;
     // Resolves when the webview signals it has rendered the structure and can accept icon CSS.
     private webviewReady: Promise<void> = Promise.resolve();
     private signalWebviewReady: () => void = () => {};
@@ -246,6 +248,16 @@ class FocusTreePreview extends UpdateablePreviewBase {
             // not backgrounded, so it stays on the render queue and never runs a second concurrent
             // load against the loader.
             await this.repushResolvedIconStyles();
+        }
+    }
+
+    // An edit of the tree is also when a picture or a .gfx written by another program is noticed:
+    // nothing reports those, and the names in the tree stay as they are. Asked only once the edit
+    // itself is on the page.
+    protected override async sendPartialUpdate(document: vscode.TextDocument, dependencyChanged = false): Promise<void> {
+        await super.sendPartialUpdate(document, dependencyChanged);
+        if (!dependencyChanged && !this.isDisposed && await this.iconSourcesChanged?.()) {
+            await super.sendPartialUpdate(document, true);
         }
     }
 
@@ -478,6 +490,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
             if (!icons || generation !== this.iconRenderGeneration || this.isDisposed) {
                 return;
             }
+            this.iconSourcesChanged = icons.sourcesChanged;
             await this.webviewReady;
             if (generation !== this.iconRenderGeneration || this.isDisposed) {
                 return;
@@ -536,6 +549,7 @@ class FocusTreePreview extends UpdateablePreviewBase {
         // The bump + tag + post run without an await between them, so the older push can only post
         // before the bump (then this fresh post lands after it) or drop after seeing the new value.
         const generation = ++this.iconRenderGeneration;
+        this.iconSourcesChanged = icons.sourcesChanged;
         const css = this.pushedIconCss(icons.styleTable);
         this.lastPushedIconCss = css;
         this.lastPushedIconGeneration = generation;
