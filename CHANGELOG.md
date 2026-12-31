@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Decision Previewer ] The button on each category card that folds its decisions is visible now. It is an arrow at the end of the title. Issue #1093.
+
 v1.1.57
 
   Functionality:

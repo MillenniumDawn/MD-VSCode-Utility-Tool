@@ -10,7 +10,7 @@ import { SearchBox } from "./util/searchbox";
 import { applyNav, badge } from "./util/card";
 import { FilterControl, gateToggle, readFilterList, toggleBinder } from "./util/toolbar";
 import { feLocalize } from "./util/i18n";
-import { applyIconState } from "../src/previewdef/toolbaricons";
+import { applyIconState, iconClassOf } from "../src/previewdef/toolbaricons";
 import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 import { wireUpdateBody } from "./util/updatebody";
 import { buildGuiFrame } from "./util/guiframe";
@@ -472,6 +472,7 @@ function buildCollapseButton(categoryKey: string, collapsed: boolean): HTMLButto
 	button.className = "dec-collapse";
 	button.type = "button";
 	const icon = document.createElement("i");
+	icon.className = iconClassOf("collapseCategory", !collapsed);
 	button.appendChild(icon);
 	applyIconState(button, "collapseCategory", !collapsed, feLocalize);
 
