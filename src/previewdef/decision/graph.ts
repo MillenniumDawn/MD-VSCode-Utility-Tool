@@ -8,7 +8,7 @@ import { localize } from "../../util/i18n";
 import { formatModifiers } from "../../util/modifiers";
 import { renderStandaloneWindow } from "../../util/hoi4gui/window";
 import { HOIDecision, HOIDecisionCategoryRef } from "./schema";
-import { DecisionsLoaderResult, decisionSpriteName } from "./loader";
+import { DecisionsLoaderResult, categorySpriteName, decisionSpriteName } from "./loader";
 import { HOIDecisionCategory } from "./categories";
 import {
 	DecisionEffectRef,
@@ -136,7 +136,7 @@ async function buildCategoryNode(
 		name,
 		desc,
 		icon: definition?.icon
-			? await buildIcon(decisionSpriteName(definition.icon), loadResult, styleTable)
+			? await buildIcon(categorySpriteName(definition.icon), loadResult, styleTable)
 			: undefined,
 		// `picture` is always written as a full sprite name, so it is not run through the prefixer.
 		picture: definition?.picture
