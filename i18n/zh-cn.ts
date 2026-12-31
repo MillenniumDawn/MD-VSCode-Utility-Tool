@@ -402,6 +402,7 @@ const table: Partial<typeof __table> = {
     "worldmap.tooltip.impassable": "不可通行",
     "worldmap.tooltip.impassableignoredlinks": "不可通行的忽略连接",
     "worldmap.tooltip.manpower": "人力",
+    "worldmap.tooltip.more": "另有 {0} 个",
     "worldmap.tooltip.navalterrain": "海军地形",
     "worldmap.tooltip.owner": "控制者",
     "worldmap.tooltip.province": "地块",
