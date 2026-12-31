@@ -61,7 +61,7 @@ describe("loader preview rendering contracts", () => {
 				event: "645ea5311473a9ef81ded8881a0219d5de7842d6e5ffdabd625949c2655900ab",
 				idea: "7bae1f5353b78ed41145a23689bd8d2514331b092bc16de681f02b149e098531",
 				mio: "87578d5e109cad8811af5952e2ae6c0b72d5f28801795500f7ea294dae8e677a",
-				technology: "05333237802d55f5f050462a6d2b85a5145bbcdcf2664fd46967901d5bf4fe1f",
+				technology: "1b596575ccf1b402e253af2417f35a488b6f09a1e43cd81ea94fc75100b72d8f",
 			});
 		} finally {
 			contextContainer.current = previous;
