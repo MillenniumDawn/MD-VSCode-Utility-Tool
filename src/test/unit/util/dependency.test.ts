@@ -30,26 +30,26 @@ async function scanInChild(head: string, fill: string, count: number, tail: stri
 describe("util/dependency reference scan files", () => {
 	afterEach(() => mock.restoreAll());
 
-	it("reads scripts and localisation only, not documentation or backup files with matching content", async () => {
+	const source = "add_namespace = main country_event = { id = main.1 title = main.title immediate = { country_event = { id = linked.1 } } }";
+	const linked = "add_namespace = linked country_event = { id = linked.1 }";
+
+	// Scans an event file with `source` in a mod of these files.
+	async function scan(files: Record<string, string>, settings: Record<string, unknown> = {}) {
 		handOver({
-			workspace: { getConfiguration: () => ({}), getWorkspaceFolder: () => undefined },
+			workspace: { getConfiguration: () => settings as never, getWorkspaceFolder: () => undefined },
 			Position: class { constructor(public line: number, public character: number) {} },
 		});
-		const source = "add_namespace = main country_event = { id = main.1 title = main.title immediate = { country_event = { id = linked.1 } } }";
-		const linked = "add_namespace = linked country_event = { id = linked.1 }";
-		const text = "l_english:\n main.title: Title\n";
-		const files: Record<string, string> = {
-			"events/linked.txt": linked, "events/README.md": linked, "events/backup.txt.bak": linked,
-			"localisation/english.yml": text, "localisation/README.md": text, "localisation/english.yml~": text,
-		};
 		const reads: string[] = [];
 		const inserted: string[] = [];
 		const uri = (file: string): vscode.Uri => ({
 			scheme: "file", fsPath: file, path: file,
 			toString: () => file, with: () => uri(file),
 		}) as unknown as vscode.Uri;
-		mock.method(fileloader, "listFilesFromModOrHOI4", async (folder: string) =>
-			Object.keys(files).filter(file => file.startsWith(folder + "/")).map(file => file.slice(folder.length + 1)));
+		mock.method(fileloader, "listFilesFromModOrHOI4", async (folder: string, options?: fileloader.ListFilesOptions) =>
+			Object.keys(files)
+				.filter(file => file.startsWith(folder + "/"))
+				.map(file => file.slice(folder.length + 1))
+				.filter(file => options?.recursively || !file.includes("/")));
 		mock.method(fileloader, "readFileFromModOrHOI4", async (file: string) => {
 			reads.push(file);
 			return [Buffer.from(files[file]!), uri(file)];
@@ -63,8 +63,41 @@ describe("util/dependency reference scan files", () => {
 		} as unknown as vscode.TextEditor;
 
 		assert.strictEqual(await scanReferencesForEvents(editor), "done");
+		return { reads, inserted };
+	}
+
+	it("reads scripts and localisation only, not documentation or backup files with matching content", async () => {
+		const text = 'l_english:\n main.title: "Title"\n';
+		const { reads, inserted } = await scan({
+			"events/linked.txt": linked, "events/README.md": linked, "events/backup.txt.bak": linked,
+			"localisation/english.yml": text, "localisation/README.md": text, "localisation/english.yml~": text,
+		});
+
 		assert.deepStrictEqual(reads, ["events/linked.txt", "localisation/english.yml"]);
 		assert.deepStrictEqual(inserted, ["#!event:events/linked.txt\n#!localisation:localisation/english.yml\n"]);
+	});
+
+	describe("in the folders of localisation/", () => {
+		// The form the game's own files have: a version number between the key and its text.
+		const files = {
+			"localisation/english/events/main_l_english.yml": 'l_english:\n main.title:0 "Title"\n',
+			"localisation/english/other_l_english.yml": 'l_english:\n main.title.long:0 "Not asked for"\n # main.title:0 "Commented out"\n',
+			"localisation/german/main_l_german.yml": 'l_german:\n main.title:0 "Titel"\n',
+			"localisation/wrong_l_english.yml": 'l_german:\n main.title:0 "Titel"\n',
+		};
+
+		it("adds the file that has the title, without reading files named after another language", async () => {
+			const { reads, inserted } = await scan(files);
+
+			assert.deepStrictEqual(inserted, ["#!localisation:localisation/english/events/main_l_english.yml\n"]);
+			assert.deepStrictEqual(reads, Object.keys(files).filter(file => !file.includes("_l_german")));
+		});
+
+		it("adds the file of the preview language", async () => {
+			const { inserted } = await scan(files, { previewLocalisation: "German" });
+
+			assert.deepStrictEqual(inserted, ["#!localisation:localisation/german/main_l_german.yml\n"]);
+		});
 	});
 });
 
