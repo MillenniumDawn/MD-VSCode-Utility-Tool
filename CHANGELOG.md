@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] The lines that connect an event with its options and a category with its decisions are clearly visible in the default themes, and so are the dots in front of the options. The current search hit and the **Loop** badge are easier to read. Issue #1100.
+
 v1.1.57
 
   Functionality:

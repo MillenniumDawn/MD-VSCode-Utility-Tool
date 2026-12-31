@@ -141,8 +141,9 @@
 	border-style: dashed;
 }
 
+/* Half of it is the text color: on a light theme the hue alone is too pale to read. */
 .ev-badge-loop {
-	color: var(--ev-immediate);
+	color: color-mix(in srgb, var(--ev-immediate) 50%, var(--ev-fg));
 	border-color: var(--ev-immediate);
 }
 
