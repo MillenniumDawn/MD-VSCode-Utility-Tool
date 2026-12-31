@@ -19,6 +19,9 @@ const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
     virtualConsole,
 });
 
+// jsdom lays nothing out: every element measures zero, and a text range can't be measured at all.
+dom.window.Range.prototype.getBoundingClientRect = () => new dom.window.DOMRect();
+
 // global window (no ts-expect-error)
 (global as any).window = dom.window;
 (global as any).document = dom.window.document;
