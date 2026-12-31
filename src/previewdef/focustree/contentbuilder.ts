@@ -1142,7 +1142,7 @@ async function registerFocusIconAndLayerStyles(
 
     styleTable.style('focus-icon-' + normalizeForStyle('-empty'), () => 'background: grey;');
 
-    const ownImage = await getFocusTitlebarImage(focus.textIcon, titlebars.styles);
+    const ownImage = await getFocusTitlebarImage(focus.textIcon, titlebars.styles, gfxFiles);
     const titlebarObject = ownImage ?? titlebars.defaultImage;
     // `display` is stated both ways: a pushed rule only adds to the one already on the page.
     const titlebarClass = styleTable.style('focus-titlebar-' + normalizeForStyle((ownImage && focus.textIcon) || '-empty'), () =>

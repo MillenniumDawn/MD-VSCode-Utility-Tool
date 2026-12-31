@@ -159,7 +159,7 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
             layoutDependencies = [nationalFocusViewGuiFile, ...mergeInLoadResult(layoutGui, 'dependencies')];
         }
 
-        const overlayGfxFiles = await getFocusOverlayGfxFiles();
+        const overlayGfxFiles = uniq([...inlayGuiGfxFiles, ...await getFocusOverlayGfxFiles()]);
 
         const result: LoadResultOD<FocusTreeLoaderResult> = {
             result: {
