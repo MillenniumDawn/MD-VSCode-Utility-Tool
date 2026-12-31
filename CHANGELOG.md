@@ -14,6 +14,7 @@ Unreleased
 - [ Balance of Power Previewer ] Two costs of one decision are now set apart with a comma. Issue #1091.
 - [ Events Previewer ] A `#!localisation:` line in an event file works again. The cards show the titles and option names of the file it names, also with the localisation index off. **Scan references** now finds these files in subfolders such as `localisation/english` too. Issue #1092.
 - [ Decision Previewer ] The button on each category card that folds its decisions is visible now. It is an arrow at the end of the title. Issue #1093.
+- [ Decision Previewer ] A category whose icon is written with a short name, such as `icon = generic`, now shows its own icon instead of none or that of a decision. Issue #1094.
 
 v1.1.57
 
