@@ -1,1 +1,9 @@
-{ "tests": ["ubuntu-latest", "windows-latest", "macos-latest"], "desktop": [], "web": [] }
+{
+  "tests": ["ubuntu-latest", "windows-latest"],
+  "desktop": [
+    { "os": "ubuntu-latest", "build": "all", "scenes": "" },
+    { "os": "ubuntu-latest", "build": "main", "scenes": "" }
+  ],
+  "web": [],
+  "pictures": "shortcuts|narrow|korean|map-region"
+}

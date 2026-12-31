@@ -1,0 +1,9 @@
+﻿l_english:
+ t_category:0 "My category"
+ t_decision:0 "My decision"
+ t_cost:0 "£pol_power §Y25§!"
+ t_cost_two:0 "£GFX_treasury §Y1.5§!   £pol_power  §Y25§!"
+ t_cost_words:0 "Requires §Y10§! Suicide Drones"
+ t_cost_icon:0 "£trigger_yes"
+ t_cost_long:0 "£GFX_treasury §Y[?UKR_navy_58250_money|2]§!   £pol_power §Y[?UKR_navy_58250_pp|0]§!   £navy_experience §Y[?UKR_navy_58250_xp|0]§!"
+ t_plain:0 "Plain cost"

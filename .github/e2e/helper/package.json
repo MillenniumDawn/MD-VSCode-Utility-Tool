@@ -1,0 +1,12 @@
+{
+  "name": "e2e-helper",
+  "displayName": "Test helper",
+  "description": "Runs editor commands for the tests on every system",
+  "publisher": "e2e",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.74.0" },
+  "activationEvents": ["*"],
+  "main": "./extension.js",
+  "capabilities": { "untrustedWorkspaces": { "supported": true } }
+}

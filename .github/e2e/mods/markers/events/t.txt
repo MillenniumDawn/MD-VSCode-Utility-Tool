@@ -1,0 +1,3 @@
+#!localisation:localisation/english/t_l_english.yml
+add_namespace = t
+country_event = { id = t.1 title = t.1.t is_triggered_only = yes option = { name = t.1.a } }

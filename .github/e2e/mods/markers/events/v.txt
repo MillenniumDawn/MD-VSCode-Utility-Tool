@@ -1,0 +1,2 @@
+add_namespace = v
+country_event = { id = v.1 title = v.1.t is_triggered_only = yes option = { name = v.1.a } }

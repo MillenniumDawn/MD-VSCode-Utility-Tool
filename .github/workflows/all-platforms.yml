@@ -19,12 +19,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.read.outputs.tests }}
+      desktop: ${{ steps.read.outputs.desktop }}
+      web: ${{ steps.read.outputs.web }}
+      pictures: ${{ steps.read.outputs.pictures }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - id: read
-        run: echo "tests=$(jq -c .tests .github/e2e/run.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          for key in tests desktop web; do echo "$key=$(jq -c ".$key" .github/e2e/run.json)" >> "$GITHUB_OUTPUT"; done
+          for key in pictures; do echo "$key=$(jq -r ".$key" .github/e2e/run.json)" >> "$GITHUB_OUTPUT"; done
 
   tests:
     name: Tests (${{ matrix.os }})
@@ -35,7 +40,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.plan.outputs.tests) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -65,9 +70,84 @@ jobs:
       - name: In the web version
         if: ${{ !cancelled() }}
         run: npm run test:web
+
+  desktop:
+    name: Desktop (${{ matrix.os }}, ${{ matrix.build }})
+    needs: plan
+    if: needs.plan.outputs.desktop != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.desktop) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      DISPLAY_RUN: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a -s "-screen 0 1920x1200x24"' || '' }}
+      SCENES: ${{ matrix.scenes }}
+      BUILD: ${{ matrix.build }}
+      PICTURES: ${{ needs.plan.outputs.pictures }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: MillenniumDawn/Millennium-Dawn
+          ref: c165d23d0d66edb3781317aa9b00436aaf0a7c8e
+          path: md
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            common
+            events
+            history
+            interface
+            map
+            localisation/english
+            localisation/korean
+            gfx/interface
+            gfx/leaders
+            gfx/event_pictures
+            gfx/flags
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+      - run: npm ci
+      - name: Package both builds and the helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/b"
+          if [ "$BUILD" = main ]; then
+            gh release download v1.1.57 --repo "$GITHUB_REPOSITORY" --pattern "*.vsix" --output "$RUNNER_TEMP/b/main.vsix"
+          else
+            npm run package
+            mv ./*.vsix "$RUNNER_TEMP/b/$BUILD.vsix"
+          fi
+          (cd .github/e2e/helper && node ../../../node_modules/@vscode/vsce/vsce package --no-dependencies --skip-license --out "$RUNNER_TEMP/b/helper.vsix")
+          ls -l "$RUNNER_TEMP/b"
+      - name: A larger screen
+        if: startsWith(matrix.os, 'windows')
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Click through both builds
+        run: |
+          root="$RUNNER_TEMP/e2e"
+          node .github/e2e/prepare.mjs "$root" md
+          b="$RUNNER_TEMP/b"
+          eval "$DISPLAY_RUN node .github/e2e/run.mjs \"$root\" desktop \"$BUILD=$b/$BUILD.vsix\" --helper \"$b/helper.vsix\" --md md ${SCENES:+--only \"$SCENES\"}"
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: node .github/e2e/pictures.mjs "$RUNNER_TEMP/e2e/out/shots" "$PICTURES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: vsix-${{ matrix.os }}
-          path: "*.vsix"
+          name: desktop-${{ matrix.os }}-${{ matrix.build }}
+          path: ${{ runner.temp }}/e2e/out
           retention-days: 5

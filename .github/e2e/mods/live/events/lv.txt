@@ -1,0 +1,9 @@
+add_namespace = lv
+country_event = {
+	id = lv.1
+	title = lv.1.t
+	desc = lv.1.d
+	picture = GFX_lv_event
+	is_triggered_only = yes
+	option = { name = lv.1.a }
+}

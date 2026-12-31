@@ -1,0 +1,7 @@
+﻿l_english:
+ t.1.t:0 "My title"
+ t.1.a:0 "OK"
+ u.1.t:0 "§YThe§! first $u.name$"
+ u.name:0 "step"
+ u.1.a:0 "To the marked one"
+ u.1.b:0 "To another file"

@@ -1,0 +1,20 @@
+@tier_1 = 105
+add_namespace = t
+
+country_event = {
+	id = t.1
+	option = {
+		name = t.1.a
+		country_event = { id = t.2 days = @tier_1 }
+	}
+	option = {
+		name = t.1.b
+		country_event = { id = t.2 days = var:wait random_days = 10 hours = 5 }
+	}
+	option = {
+		name = t.1.c
+		country_event = { id = t.2 random_days = 30 }
+	}
+}
+
+country_event = { id = t.2 is_triggered_only = yes option = { name = t.2.a } }

@@ -1,0 +1,2 @@
+add_namespace = u
+country_event = { id = u.1 title = u.1.t is_triggered_only = yes option = { name = u.1.a country_event = { id = t.1 } } option = { name = u.1.b country_event = { id = v.1 days = 3 } } }
