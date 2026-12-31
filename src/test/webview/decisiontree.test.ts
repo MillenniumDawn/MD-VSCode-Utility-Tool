@@ -870,6 +870,16 @@ describe("webview/decisiontree rendering", () => {
 		assert.ok(cardFor("d:POL_start_sre"));
 	});
 
+	it("draws the chevron, pointing down while the tab is open and right once it is folded", () => {
+		const icon = () => cardFor("c:POL_state_controlled_economy_category").querySelector(".dec-collapse i")?.className;
+		assert.strictEqual(icon(), "codicon codicon-chevron-down");
+
+		press("collapse-all-categories");
+		assert.strictEqual(icon(), "codicon codicon-chevron-right");
+
+		press("expand-all-categories");
+	});
+
 	it("keeps Enter on the chevron from opening the file through the card", () => {
 		const category = "c:POL_state_controlled_economy_category";
 		const chevron = cardFor(category).querySelector(".dec-collapse") as HTMLButtonElement;
