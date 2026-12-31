@@ -1,0 +1,73 @@
+# Temporary, never merged: runs the open pull requests together on every system the extension runs
+# on, in the tests, in the desktop VS Code and in the web version. .github/e2e/run.json says what runs.
+name: All platforms
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-platforms
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.read.outputs.tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: echo "tests=$(jq -c .tests .github/e2e/run.json)" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.tests != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.tests) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      DISPLAY_RUN: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+      - run: npm ci
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: npm run package
+      - name: Smoke test of the preview pages
+        if: ${{ !cancelled() }}
+        run: npm run smoke:webviews
+      - name: In the desktop VS Code
+        if: ${{ !cancelled() }}
+        run: $DISPLAY_RUN npm run test:integration
+      - name: In the web version
+        if: ${{ !cancelled() }}
+        run: npm run test:web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vsix-${{ matrix.os }}
+          path: "*.vsix"
+          retention-days: 5
