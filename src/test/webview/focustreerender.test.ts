@@ -203,7 +203,7 @@ describe('webview/focustree rendering', () => {
             await rendered(placeholder);
             takePostedMessages();
 
-            assert.strictEqual(searchbox.value, 'navy');
+            assert.strictEqual(searchbox.value, 'NAVY');
             assert.strictEqual(count.textContent, '-/2');
             assert.strictEqual(placeholder.querySelectorAll('.focus.ev-hit').length, 2);
             searchbox.value = '';

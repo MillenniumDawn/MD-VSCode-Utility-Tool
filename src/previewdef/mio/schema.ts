@@ -322,7 +322,7 @@ function getMio(mioDefItem: { _key: string, _value: HOIPartial<MioDef> }, baseMi
         if (existingTrait) {
             warnings.push({
                 source: id,
-                text: localize('miopreview.warnings.traitConflict', 'There\'re more than one trait with ID {0} in military industrial organization {1} in files: {2}, {3}.', trait.id, id, existingTrait.file, filePath),
+                text: localize('miopreview.warnings.traitConflict', 'More than one trait has the ID {0} in military industrial organization {1} in files: {2}, {3}.', trait.id, id, existingTrait.file, filePath),
             });
         }
         traits[trait.id] = trait;
@@ -366,7 +366,7 @@ function validateRelativePositionId(traits: Record<string, MioTrait>, warnings: 
 
         if (!(trait.relativePositionId in traits)) {
             warnings.push({
-                text: localize('miopreview.warnings.relativepositionidnotexist', 'Relative position ID of trait {0} not exist: {1}.', trait.id, trait.relativePositionId),
+                text: localize('miopreview.warnings.relativepositionidnotexist', 'Relative position ID of trait {0} does not exist: {1}.', trait.id, trait.relativePositionId),
                 source: trait.id,
             });
             continue;
@@ -386,7 +386,7 @@ function validateRelativePositionId(traits: Record<string, MioTrait>, warnings: 
                 relativePositionIdChain.forEach(r => circularReported[r] = true);
                 relativePositionIdChain.push(nextFocus.id);
                 warnings.push({
-                    text: localize('miopreview.warnings.relativepositioncircularref', "There're circular reference in relative position ID of these traits: {0}.", relativePositionIdChain.join(' -> ')),
+                    text: localize('miopreview.warnings.relativepositioncircularref', "Circular reference in the relative position IDs of these traits: {0}.", relativePositionIdChain.join(' -> ')),
                     source: trait.id,
                 });
                 break;
@@ -514,7 +514,7 @@ function getTrait(traitDef: HOIPartial<MioTraitDef>, filePath: string, warnings:
 
     if (!traitDef.token) {
         warnings.push({
-            text: localize('miopreview.warnings.traitnoid', "A trait defined in this file don't have token property: {0}.", filePath),
+            text: localize('miopreview.warnings.traitnoid', "A trait in this file has no token: {0}.", filePath),
             source: id,
         });
     }
@@ -566,7 +566,7 @@ function overrideTrait(traitDef: HOIPartial<MioTraitDef>, traits: Record<string,
     const id = traitDef.token;
     if (!id) {
         warnings.push({
-            text: localize('miopreview.warnings.overridetraitnoid', "An override_trait defined in this file don't have token property: {0}.", filePath),
+            text: localize('miopreview.warnings.overridetraitnoid', "An override_trait in this file has no token: {0}.", filePath),
             source: `unknown`,
         });
         return;

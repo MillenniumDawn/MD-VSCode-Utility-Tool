@@ -2,6 +2,7 @@ import * as assert from "assert";
 import { JSDOM } from "jsdom";
 import type * as vscode from "vscode";
 import { refreshFeatureFlags } from "../../../util/featureflags";
+import { UserError } from "../../../util/common";
 import { errorPage, html, loadingShellHtml } from "../../../util/html";
 import { handOver } from "../host";
 
@@ -49,5 +50,12 @@ describe("util/html", () => {
 		} finally {
 			dom.window.close();
 		}
+	});
+
+	it("shows a problem in the reader's files as its text alone, and names any other error", () => {
+		const shown = (cause: Error) => new JSDOM(errorPage(webview, {} as vscode.Uri, cause)).window.document.querySelector("pre")?.textContent.replaceAll("\u00a0", " ");
+
+		assert.strictEqual(shown(new UserError("In file a.gui: missing }")), "In file a.gui: missing }");
+		assert.strictEqual(shown(new TypeError("x is undefined")), "TypeError: x is undefined");
 	});
 });

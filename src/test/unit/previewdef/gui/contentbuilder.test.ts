@@ -48,6 +48,20 @@ describe("previewdef/gui/contentbuilder", () => {
 		}
 	});
 
+	it("lists the file's own windows before those of a file it names", async () => {
+		const file = "interface/main.gui";
+		const guiFiles = [["interface/first.gui", "a"], ["interface/second.gui", "b"], [file, "own"]].map(([path, name]) => ({
+			file: path,
+			data: convertNodeToJson(parseHoi4File(`guiTypes = { containerWindowType = { name = ${name} } }`, path), guiFileSchema),
+		}));
+		const loader = { file, load: async () => ({ result: { guiFiles, gfxFiles: [] } }) } as unknown as GuiFileLoader;
+
+		const page = JSDOM.fragment(renderedHtml(normalizeRender(await renderGuiFile(loader, uri, webview))));
+
+		assert.deepStrictEqual([...page.querySelectorAll("#folderSelector option")].map((option) => option.textContent), ["own", "a", "b"]);
+		assert.deepStrictEqual(guiFiles.map((guiFile) => guiFile.file).at(-1), file);
+	});
+
 	it("hands the page the translation table ahead of its scripts", async () => {
 		const data = convertNodeToJson(parseHoi4File("guiTypes = { containerWindowType = { name = main } }", "main.gui"), guiFileSchema);
 		const loader = {

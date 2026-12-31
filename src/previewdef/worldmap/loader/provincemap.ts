@@ -292,7 +292,7 @@ function sortProvinces(
 				relatedFiles,
 				text: localize(
 					"worldmap.warnings.provinceidconflict",
-					"There're more than one rows for province id {0}. Set id to {1}.",
+					"More than one row has the province id {0}. Set id to {1}.",
 					newProvince.id,
 					badId,
 				),

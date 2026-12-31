@@ -503,11 +503,13 @@ export class TopBar extends Subscriber {
 	}
 
 	private search(text: string) {
-		const number = parseInt(text);
-		if (isNaN(number)) {
+		this.searchBox.setCustomValidity("");
+		text = text.trim();
+		if (text === "") {
 			return;
 		}
 
+		const number = /^[-+]?\d+$/.test(text) ? Number(text) : NaN;
 		const viewMode = this.viewMode$.value;
 		const [getRegionById, selectedId] =
 			viewMode === "province"
@@ -526,10 +528,16 @@ export class TopBar extends Subscriber {
 								]
 							: [() => undefined, undefined];
 
-		const region = getRegionById(number);
+		const region = Number.isSafeInteger(number) ? getRegionById(number) : undefined;
 		if (region) {
 			selectedId?.next(number);
 			this.viewPoint.centerZone(region.boundingBox);
+		} else if (!this.loader.loading$.value) {
+			// Until the map has loaded, the ID may only not be there yet.
+			this.searchBox.setCustomValidity(
+				feLocalize("worldmap.topbar.search.notfound", "ID {0} does not exist.", text),
+			);
+			this.searchBox.reportValidity();
 		}
 	}
 
