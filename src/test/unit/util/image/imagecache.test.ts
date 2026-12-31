@@ -3,10 +3,11 @@ import { mock, type Mock } from "node:test";
 import type * as vscode from "vscode";
 import { PNG } from "pngjs";
 import { UserError } from "../../../../util/common";
+import { refreshFeatureFlags } from "../../../../util/featureflags";
 import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as hoiparser from "../../../../hoiformat/hoiparser";
-import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName } from "../../../../util/image/imagecache";
+import { _clearImageCachesForTest, getImageByPath, getSpriteByGfxName, getSpriteSources, getTextureSource } from "../../../../util/image/imagecache";
 import * as decoder from "../../../../util/image/imagedecoder";
 import { handOver } from "../../host";
 
@@ -128,6 +129,57 @@ describe("util/image/imagecache", () => {
 		writeGfx("interface/other.gfx", "GFX_added", "gfx/new.png");
 		await new Promise(resolve => setTimeout(resolve, 500));
 		assert.strictEqual(await scan("GFX_added"), 5);
+	});
+
+	for (const gfxIndex of [true, false]) {
+		it(`names the file each sprite draws and its version, reading none of them, GFX index ${gfxIndex ? "on" : "off"}`, async () => {
+			handOver({ workspace: { getConfiguration: () => ({ gfxIndex }) } });
+			refreshFeatureFlags();
+			const reads = (fileloader.readFileFromModOrHOI4 as Mock<typeof fileloader.readFileFromModOrHOI4>).mock;
+			mock.method(fileloader, "getFilePathFromModOrHOI4", async (path: string) => files.has(path) ? { path } as vscode.Uri : undefined);
+			(fileloader.expiryToken as Mock<typeof fileloader.expiryToken>).mock.mockImplementation(
+				async (uri) => uri ? `${uri.path}@${files.get(uri.path)?.version}` : "");
+			const containers: Record<string, string> = {
+				GFX_first: "interface/first.gfx", GFX_twice: "interface/second.gfx", GFX_standin: "interface/second.gfx", GFX_gone: "interface/second.gfx",
+			};
+			(gfxindex.getGfxContainerFile as Mock<typeof gfxindex.getGfxContainerFile>).mock.mockImplementation(
+				async (name?: string) => gfxIndex && name ? containers[name] : undefined);
+			files.set("interface/first.gfx", { version: 1, content: Buffer.from(`spriteTypes = {
+				spriteType = { name = GFX_first texturefile = "gfx/first.png" }
+				spriteType = { name = GFX_twice texturefile = "gfx/nowhere.png" }
+			}`) });
+			files.set("interface/second.gfx", { version: 1, content: Buffer.from(`spriteTypes = {
+				spriteType = { name = GFX_first texturefile = "gfx/second.png" }
+				spriteType = { name = GFX_twice texturefile = "gfx/second.png" }
+				spriteType = { name = GFX_standin texturefile = "gfx/standin.tga" }
+				spriteType = { name = GFX_gone texturefile = "gfx/gone.png" }
+			}`) });
+			for (const texture of ["gfx/first.png", "gfx/second.png", "gfx/standin.dds"]) {
+				write(texture, 1);
+			}
+			writeGfx("custom/named.gfx", "GFX_named", "gfx/first.png");
+			const sources = () => getSpriteSources(
+				["GFX_first", "GFX_twice", "GFX_standin", "GFX_gone", "GFX_unknown", "GFX_named"],
+				["interface/first.gfx", "interface/second.gfx", "custom/named.gfx"]);
+			assert.deepStrictEqual(await sources(), ["gfx/first.png@1", "gfx/second.png@1", "gfx/standin.dds@1", "", "", "gfx/first.png@1"]);
+
+			write("gfx/first.png", 2);
+			write("gfx/gone.png", 2);
+			assert.deepStrictEqual(await sources(), ["gfx/first.png@2", "gfx/second.png@1", "gfx/standin.dds@1", "gfx/gone.png@1", "", "gfx/first.png@2"]);
+			assert.deepStrictEqual(reads.calls.map(call => call.arguments[0]).filter(path => !path.endsWith(".gfx")), []);
+		});
+	}
+
+	it("has no source for a texture that is missing, or deleted while it is looked at", async () => {
+		mock.method(fileloader, "getFilePathFromModOrHOI4", async (path: string) => path === "gfx/deleted.dds" ? { path } as vscode.Uri : undefined);
+		(fileloader.expiryToken as Mock<typeof fileloader.expiryToken>).mock.mockImplementation(async (uri) => {
+			if (uri) {
+				throw new Error("ENOENT " + uri.path);
+			}
+			return "";
+		});
+		assert.strictEqual(await getTextureSource("gfx/missing.dds"), "");
+		assert.strictEqual(await getTextureSource("gfx/deleted.dds"), "");
 	});
 
 	it("loads a sprite with its frames already cut, so the host never decodes the strip", async () => {

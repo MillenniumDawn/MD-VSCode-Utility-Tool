@@ -3,10 +3,12 @@ import { host } from '../util/host';
 import { focusTreePreviewDef } from './focustree';
 import { localize } from '../util/i18n';
 import { gfxPreviewDef } from './gfx';
-import { Commands, WebviewType, ContextName } from '../constants';
+import { Commands, ConfigurationKey, WebviewType, ContextName } from '../constants';
 import { technologyPreviewDef } from './technology';
 import { matchPathEnd } from '../util/nodecommon';
 import { invalidateFileDiscoveryCache } from '../util/fileloader';
+import { onDidSelectInstallPath } from '../util/installpath';
+import { onDidChangeParentMods } from '../util/parentmods';
 import { debounceByInput } from '../util/common';
 import { debug, error } from '../util/debug';
 import { PreviewBase } from './previewbase';
@@ -38,6 +40,10 @@ const previewDefs: Record<PreviewType, PreviewProviderDef> = {
     bop: bopPreviewDef,
 };
 
+// The settings that decide which copy of a file is read. The parent mods are not among them: they
+// report a change themselves, once the folders behind it are known.
+const sourceSettings = ['installPath', 'loadDlcContents', 'modFile'];
+
 export class PreviewManager implements vscode.WebviewPanelSerializer {
     private _previews: Record<string, PreviewBase> = {};
 
@@ -59,9 +65,24 @@ export class PreviewManager implements vscode.WebviewPanelSerializer {
         const files = host().workspace.createFileSystemWatcher('**/*.{txt,[gG][fF][xX]}', false, true, false);
         disposables.push(files, files.onDidCreate(uri => this.onFileAddedOrRemoved(uri)),
             files.onDidDelete(uri => this.onFileAddedOrRemoved(uri)));
+        disposables.push(host().workspace.onDidChangeConfiguration(e => {
+            if (sourceSettings.some(setting => e.affectsConfiguration(`${ConfigurationKey}.${setting}`))) {
+                this.refreshPreviews();
+            }
+        }));
+        disposables.push(host().workspace.onDidChangeWorkspaceFolders(() => this.refreshPreviews()));
+        disposables.push(onDidSelectInstallPath(() => this.refreshPreviews()));
+        disposables.push(onDidChangeParentMods(e => {
+            if (e.folders) {
+                this.refreshPreviews();
+            }
+        }));
         disposables.push(host().window.onDidChangeActiveTextEditor(this.updateHoi4PreviewContextValue, this));
         disposables.push(host().window.registerWebviewPanelSerializer(WebviewType.Preview, this));
-        disposables.push(new (host().Disposable)(() => this.refreshActiveEditorContext.cancel()));
+        disposables.push(new (host().Disposable)(() => {
+            this.refreshActiveEditorContext.cancel();
+            this.refreshPreviews.cancel();
+        }));
 
         // Trigger context value setting
         this.updateHoi4PreviewContextValue(host().window.activeTextEditor);
@@ -110,8 +131,27 @@ export class PreviewManager implements vscode.WebviewPanelSerializer {
 
     private onFileAddedOrRemoved(uri: vscode.Uri): void {
         invalidateFileDiscoveryCache();
-        this.updatePreviewItemsInSubscription(uri);
+        if (uri.path.toLowerCase().endsWith('.gfx')) {
+            // No preview can list a file it has not seen, and any of them may miss a sprite it brings.
+            this.refreshPreviews();
+        } else {
+            this.updatePreviewItemsInSubscription(uri);
+        }
     }
+
+    // Renders every open preview again, for a change that none of them lists as a dependency.
+    private refreshPreviews = debounce(
+        (): void => {
+            invalidateFileDiscoveryCache();
+            for (const preview of Object.values(this._previews)) {
+                const document = getDocumentByUri(preview.uri);
+                if (document) {
+                    void preview.onDocumentChange(document, true);
+                }
+            }
+        },
+        1000,
+        { trailing: true });
 
     private onChangeTextDocument(e: vscode.TextDocumentChangeEvent): void {
         const document = e.document;

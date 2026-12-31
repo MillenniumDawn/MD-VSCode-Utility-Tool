@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Focus Tree Previewer ] An open focus tree now shows new icons after you pick the game folder or another mod file, or add a .gfx file, instead of keeping blank or old ones until you reopen it. A picture replaced outside VS Code shows after the next edit of the tree. Issue #1086.
+
 v1.1.57
 
   Functionality:

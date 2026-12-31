@@ -39,9 +39,11 @@ const tree = (extra: Record<string, unknown> = {}) => ({
 describe("previewdef/focustree contentbuilder", () => {
 	beforeEach(() => {
 		configure({});
-		// Neither reads a file or an index here: the titlebar styles are empty and every sprite is 8 by 8.
+		// None reads a file or an index here: the titlebar styles are empty and every sprite is 8 by 8.
 		mock.method(titlebar, "loadFocusTitlebarStyles", async () => ({}));
 		mock.method(imagecache, "getSpriteByGfxName", async () => ({ width: 8, height: 8, frame: () => undefined }));
+		mock.method(imagecache, "getSpriteSources", async () => []);
+		mock.method(imagecache, "getTextureSource", async () => "");
 	});
 
 	afterEach(() => {

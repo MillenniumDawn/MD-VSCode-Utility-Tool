@@ -6,6 +6,7 @@ import { getDocumentByUri } from '../util/vsccommon';
 import isEqual from 'lodash/isEqual';
 import { isOffset, isOptionalOffset, isOptionalString, isRecord } from '../util/messageguards';
 import { loadingShellHtml } from '../util/html';
+import { flushIndexEdits } from '../util/indexFactory';
 import { openOrCopyHoiFile } from '../util/previewfileopener';
 import { setPreviewOption } from '../util/previewoptions';
 import { ConfigurationKey } from '../constants';
@@ -97,6 +98,7 @@ export abstract class PreviewBase {
         if (this.isDisposed) {
             return;
         }
+        flushIndexEdits();
         try {
             if (!this.panelInitialized) {
                 const html = await this.getContent(document, dependencyChanged);
