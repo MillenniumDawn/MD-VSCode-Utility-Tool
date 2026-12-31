@@ -43,6 +43,7 @@ describe("file dialogs", () => {
 				},
 			},
 			workspace: {
+				isTrusted: true,
 				workspaceFolders: [],
 				getConfiguration: () => ({ installPath: "", modFile: "", parentModPaths: [], inspect: () => undefined }) as any,
 				onDidChangeConfiguration: nothing as any,
