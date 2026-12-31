@@ -101,6 +101,9 @@ async function renderTechnologyFolders(technologyTrees: TechnologyTree[], folder
 
     const containerWindowTypes = flatMap(guiTypes, t => t.containerwindowtype);
     const techTreeViews = containerWindowTypes.filter(c => c.name?.toLowerCase() === techTreeViewName || c.name?.toLowerCase() === doctrineTreeViewName);
+    if (guiFiles.length === 0) {
+        throw new UserError(localize('techtree.noguifile', 'The technology preview needs interface/countrytechtreeview.gui from the game.\nRun the command "Select HOI4 Install Path" and pick your Hearts of Iron IV folder.'));
+    }
     if (techTreeViews.length === 0) {
         throw new UserError(localize('techtree.cantfindviewin', "Can't find {0} in {1}.", techTreeViewName + "," + doctrineTreeViewName, guiFiles));
     }

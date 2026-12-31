@@ -78,13 +78,7 @@ function renderSession(session: ProgressSession, force: boolean): void {
 		const [first] = [...session.members];
 		message =
 			session.members.size === 1 && first !== undefined
-				? localize(
-						"index.progress.one",
-						"{0} — {1} / {2} files",
-						first.label,
-						done,
-						total,
-					)
+				? describeBuild(first)
 				: localize(
 						"index.progress.many",
 						"{0} indexes — {1} / {2} files",
@@ -95,6 +89,14 @@ function renderSession(session: ProgressSession, force: boolean): void {
 	}
 
 	session.report?.report({ message });
+}
+
+/** Every build in flight, for the status command. */
+const runningBuilds = new Set<ProgressMember>();
+
+function describeBuild({ label, done, total }: ProgressMember): string {
+	// Without counts while the build is still listing its files.
+	return total > 0 ? localize("index.progress.one", "{0} — {1} / {2} files", label, done, total) : label;
 }
 
 function openSession(): Promise<ProgressSession> {
@@ -161,6 +163,7 @@ export async function withIndexProgress<T>(
 
 	const member: ProgressMember = { label, done: 0, total: 0 };
 	session.members.add(member);
+	runningBuilds.add(member);
 	renderSession(session, true);
 
 	try {
@@ -173,6 +176,7 @@ export async function withIndexProgress<T>(
 			},
 		});
 	} finally {
+		runningBuilds.delete(member);
 		session.members.delete(member);
 		if (session.members.size === 0) {
 			// Safe to clear unconditionally: the memo is only ever replaced by a session whose
@@ -308,12 +312,12 @@ export function createIndexBuilder<T>(
 
 /**
  * Answers "is it stuck, or is it working?" without waiting for a build to finish -- the question
- * every report of the extension hanging on indexing starts with. Writes the live phases to the log
- * and shows the same line, so a report can be pasted straight out of the output channel.
+ * every report of the extension hanging on indexing starts with. The log gets the same line and the
+ * phase of each build, so a report can be pasted straight out of the output channel.
  */
 export function registerIndexStatusCommand(): vscode.Disposable {
 	return host().commands.registerCommand(Commands.ShowIndexStatus, () => {
-		const live = describeLiveIndexBuilds();
+		const live = [...runningBuilds].map(describeBuild);
 		const summary =
 			live.length === 0
 				? localize("indexStatus.idle", "No index build is running.")
@@ -324,5 +328,9 @@ export function registerIndexStatusCommand(): vscode.Disposable {
 					);
 		Logger.info(`[Index] status: ${summary}`);
 		void host().window.showInformationMessage(summary);
+		// For the log only, because the phases name parts of the code.
+		for (const build of describeLiveIndexBuilds()) {
+			Logger.info(`[Index] ${build}`);
+		}
 	});
 }

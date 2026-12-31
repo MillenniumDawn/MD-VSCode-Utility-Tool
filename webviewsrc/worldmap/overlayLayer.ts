@@ -382,7 +382,7 @@ ${feLocalize("worldmap.tooltip.navalterrain", "Naval terrain")}=${strategicRegio
 }
 ${feLocalize("worldmap.tooltip.coastal", "Coastal")}=${province.coastal}
 ${feLocalize("worldmap.tooltip.continent", "Continent")}=${province.continent !== 0 ? `${worldMap.continents[province.continent]}(${province.continent})` : "0"}
-${feLocalize("worldmap.tooltip.adjacencies", "Adjecencies")}=${province.edges
+${feLocalize("worldmap.tooltip.adjacencies", "Adjacencies")}=${province.edges
 			.filter((e) => e.type !== "impassable" && e.to !== -1)
 			.map((e) => e.to)
 			.join(",")}

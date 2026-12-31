@@ -113,7 +113,7 @@ describe("previewdef/focustree warning report", () => {
 				[
 					"# Focus tree warnings",
 					"",
-					"Checked 3 focus tree files: 2 warnings in 2 files.",
+					"Focus tree files checked: 3. Files with warnings: 2. Warnings: 2.",
 					"",
 					"## common/national_focus/a.txt",
 					"",
@@ -130,7 +130,7 @@ describe("previewdef/focustree warning report", () => {
 		it("says so when nothing was found", () => {
 			assert.strictEqual(
 				formatFocusWarningReport([], 4),
-				"# Focus tree warnings\n\nChecked 4 focus tree files: 0 warnings in 0 files.\n\nNo warnings.\n",
+				"# Focus tree warnings\n\nFocus tree files checked: 4. Files with warnings: 0. Warnings: 0.\n\nNo warnings.\n",
 			);
 		});
 	});
@@ -165,7 +165,7 @@ describe("previewdef/focustree warning report", () => {
 			assert.deepStrictEqual(copied, [
 				"## common/national_focus/x.txt\n\n- `a` (`<Shared focuses>`): Something is wrong.\n",
 			]);
-			assert.deepStrictEqual(messages, ["Copied 1 warnings."]);
+			assert.deepStrictEqual(messages, ["Warnings copied: 1."]);
 		});
 
 		it("copies nothing for a tree without warnings", async () => {
@@ -293,7 +293,7 @@ describe("previewdef/focustree warning report", () => {
 			assert.strictEqual(opened.length, 1);
 			assert.strictEqual(opened[0].language, "markdown");
 			const report = opened[0].content!;
-			assert.ok(report.includes("Checked 2 focus tree files"), report);
+			assert.ok(report.includes("Focus tree files checked: 2."), report);
 			assert.ok(report.includes("## common/national_focus/mod_tree.txt"), report);
 			assert.ok(report.includes("## common/national_focus/broken.txt\n\n- Could not parse this file:"), report);
 			assert.ok(!report.includes("vanilla.txt"), report);
@@ -324,7 +324,7 @@ describe("previewdef/focustree warning report", () => {
 			await auditFocusTrees();
 
 			const report = opened[0].content!;
-			assert.ok(report.includes("Checked 3 focus tree files"), report);
+			assert.ok(report.includes("Focus tree files checked: 3."), report);
 			assert.ok(report.includes("## common/national_focus/vanilla.txt"), report);
 		});
 

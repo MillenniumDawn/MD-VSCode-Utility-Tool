@@ -79,7 +79,7 @@ function parseInlayNode(node: Node, file: string): ParsedInlayFile {
         if (duplicateIds[inlay.id]) {
             const other = duplicateIds[inlay.id]!;
             warnings.push({
-                text: localize("inlay.duplicateId", "There're more than one inlay windows with ID {0} in files: {1}, {2}.", inlay.id, other.file, inlay.file),
+                text: localize("inlay.duplicateId", "More than one inlay window has the ID {0} in files: {1}, {2}.", inlay.id, other.file, inlay.file),
                 source: inlay.id,
                 navigations: [
                     { file: other.file, start: other.token?.start ?? 0, end: other.token?.end ?? 0 },

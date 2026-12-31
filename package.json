@@ -525,6 +525,7 @@
 		"all": true,
 		"include": [
 			"out-test/src/**/*.js",
+			"out-test/webviewsrc/**/*.js",
 			"out-test-webview/webviewsrc/**/*.js"
 		],
 		"exclude": [
