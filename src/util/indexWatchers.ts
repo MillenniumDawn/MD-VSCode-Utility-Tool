@@ -55,6 +55,8 @@ export interface IndexWatcherSpec {
 export interface IndexWatchers {
 	register(): vscode.Disposable;
 	cancelPending(): void;
+	/** Hands over the edits still waiting for their delay to end, rather than when it does. */
+	flushPending(): void;
 	handlers: {
 		onChangeConfiguration(e: vscode.ConfigurationChangeEvent): void;
 		onChangeWorkspaceFolders(e: vscode.WorkspaceFoldersChangeEvent): void;
@@ -110,6 +112,7 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 		remove: boolean;
 		checkCreate: boolean;
 		firstEvent: number;
+		apply: () => void;
 		timer: ReturnType<typeof setTimeout>;
 	}
 	const pending = new Map<string, PendingFile>();
@@ -119,6 +122,13 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 			clearTimeout(entry.timer);
 		}
 		pending.clear();
+	}
+
+	function flushPending(): void {
+		for (const entry of [...pending.values()]) {
+			clearTimeout(entry.timer);
+			entry.apply();
+		}
 	}
 
 	// Editor and filesystem notifications share one queue; the last operation wins.
@@ -132,24 +142,26 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 			clearTimeout(previous.timer);
 		}
 		const firstEvent = previous?.firstEvent ?? Date.now();
+		const apply = () => {
+			gate.runAfterBuild(() => {
+				if (pending.get(key) !== entry) {
+					return;
+				}
+				pending.delete(key);
+				if (entry.remove) {
+					spec.removeFile(entry.file);
+				} else if (!entry.checkCreate || !handlesOperation("create", [entry.file])) {
+					spec.reindexFile(entry.file);
+				}
+			});
+		};
 		const entry: PendingFile = {
 			file,
 			remove,
 			checkCreate: checkCreate || previous?.checkCreate === true,
 			firstEvent,
-			timer: setTimeout(() => {
-				gate.runAfterBuild(() => {
-					if (pending.get(key) !== entry) {
-						return;
-					}
-					pending.delete(key);
-					if (entry.remove) {
-						spec.removeFile(entry.file);
-					} else if (!entry.checkCreate || !handlesOperation("create", [entry.file])) {
-						spec.reindexFile(entry.file);
-					}
-				});
-			}, Math.max(0, Math.min(1000, 3000 - (Date.now() - firstEvent)))),
+			apply,
+			timer: setTimeout(apply, Math.max(0, Math.min(1000, 3000 - (Date.now() - firstEvent)))),
 		};
 		pending.set(key, entry);
 	}
@@ -280,5 +292,6 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 		},
 		handlers,
 		cancelPending,
+		flushPending,
 	};
 }

@@ -384,7 +384,9 @@ describe("previewdef/previewmanager PreviewManager", function () {
 			});
 			const manager = new PreviewManager() as any;
 			const updated: string[] = [];
+			let refreshed = 0;
 			manager.updatePreviewItemsInSubscription = (uri: vscode.Uri) => updated.push(uri.toString());
+			manager.refreshPreviews = Object.assign(() => { refreshed++; }, { cancel: () => undefined });
 			const subscription = manager.register();
 			const file = vscode.Uri.parse('file:///mod/common/md_formats/new.txt');
 			const companion = vscode.Uri.parse('file:///mod/interface/window.gfx');
@@ -395,7 +397,8 @@ describe("previewdef/previewmanager PreviewManager", function () {
 			deleted!(companion);
 			created!(mixedCase);
 			deleted!(mixedCase);
-			assert.deepStrictEqual(updated, [file.toString(), file.toString(), companion.toString(), companion.toString(), mixedCase.toString(), mixedCase.toString()]);
+			assert.deepStrictEqual(updated, [file.toString(), file.toString()]);
+			assert.strictEqual(refreshed, 4);
 			subscription.dispose();
 			assert.strictEqual(disposed, true);
 		});

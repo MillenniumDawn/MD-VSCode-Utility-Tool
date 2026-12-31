@@ -108,6 +108,39 @@ export async function getSpriteTextureInfo(
 	return undefined;
 }
 
+/**
+ * Which file each of these sprites draws right now, and when that file was last written, looked up
+ * as getSpriteByGfxName does. Empty for a sprite without a picture. No picture is read for it, so it
+ * is cheap enough to ask after every edit whether a page still shows the right ones.
+ */
+export async function getSpriteSources(
+	names: readonly string[],
+	gfxFilePaths: string[],
+): Promise<string[]> {
+	const gfxMaps = getFlags().gfxIndex ? [] : await gfxMapsMemo(gfxFilePaths.join("\n"));
+	return Promise.all(names.map(async (name) => {
+		const indexed = await getGfxContainerFile(name);
+		for (const gfxMap of indexed ? [await gfxMapCache.get(indexed)] : gfxMaps) {
+			const texturefile = gfxMap[name]?.texturefile;
+			const source = texturefile && await getTextureSource(texturefile);
+			if (source) {
+				return source;
+			}
+		}
+		return "";
+	}));
+}
+
+/** The same for a texture named by path, as getImageByPath would load it. */
+export async function getTextureSource(texturefile: string): Promise<string> {
+	try {
+		return await expiryToken((await resolveTexture(texturefile))?.realPath);
+	} catch {
+		// Deleted between the two looks at it, so there is no picture.
+		return "";
+	}
+}
+
 /** The size and version of a texture named by path, as getImageByPath would load it. */
 export function getTextureInfo(texturefile: string): Promise<SpriteTextureInfo | undefined> {
 	return textureInfoCache.get(texturefile);
