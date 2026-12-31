@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] The search box of the Focus Icon Catalog and the number box of the balance of power preview are dark in dark themes. The Show localisation checkbox of the balance of power preview lines up with the buttons next to it. Issue #1101.
+
 v1.1.57
 
   Functionality:
