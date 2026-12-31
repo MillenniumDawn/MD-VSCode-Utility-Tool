@@ -82,6 +82,8 @@ export interface DecisionGraphDecisionNode extends GraphNodeBase {
 	isGood?: boolean;
 	selectableMission?: boolean;
 	fireOnlyOnce: boolean;
+	// Drawn in place of the cost, for a decision that is paid in something else than political power.
+	customCost?: LocText;
 	// Short facts drawn as badges: cost, timers, priority, target list.
 	badges: string[];
 	modifiers: ModifierLine[];

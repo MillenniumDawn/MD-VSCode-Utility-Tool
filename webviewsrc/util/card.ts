@@ -5,11 +5,12 @@
 import { ModifierGroup, ModifierLine, NavTarget } from "../../src/previewdef/sharedpayload";
 
 // One pill in a card's meta row. `className` is the tone on top of the base class, or "" for the
-// plain one.
-export function badge(container: HTMLElement, className: string, text: string): void {
+// plain one. `title` shows on hover.
+export function badge(container: HTMLElement, className: string, text: string, title = ""): void {
 	const element = document.createElement("span");
 	element.className = "ev-badge" + (className ? " " + className : "");
 	element.textContent = text;
+	element.title = title;
 	container.appendChild(element);
 }
 
