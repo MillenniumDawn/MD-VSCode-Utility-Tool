@@ -19,6 +19,7 @@ Unreleased
 - [ GUI Previewer ] Parts of a window above or left of its corner are shown. They were cut off or hidden under the toolbar, and some windows looked empty. Issue #1096.
 - [ Decision Previewer ] A category card shows the whole custom GUI. Parts outside the window's own size were cut off.
 - [ Events Previewer ] A `#!localisation:` line in an event file works again. The cards show the titles and option names of the file it names, also with the localisation index off. **Scan references** now finds these files in subfolders such as `localisation/english` too. Issue #1092.
+- [ Technology Previewer ] The technology folder, name and country selectors stay in one row in a narrow editor pane instead of covering the tree. The row scrolls sideways like the toolbars of the other previews when it does not fit. Issue #1099.
 
 v1.1.57
 

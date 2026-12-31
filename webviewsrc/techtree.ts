@@ -1,6 +1,7 @@
 import { setState, getState, scrollToState, tryRun, subscribeRefreshButton, subscribeNavigators, enableZoom, initCommon, restoredSelection } from "./util/common";
 import { vscode } from "./util/vscode";
 import { onUpdateBody } from "./util/updatebody";
+import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 
 initCommon();
 
@@ -184,5 +185,5 @@ window.addEventListener('load', tryRun(function() {
         });
     }
 
-    enableZoom(contentElement, 0, 40);
+    enableZoom(contentElement, 0, TOOLBAR_HEIGHT);
 }));
