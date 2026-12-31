@@ -493,6 +493,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.tooltip.impassable": "Impassable",
 	"worldmap.tooltip.impassableignoredlinks": "Impassable ignored links",
 	"worldmap.tooltip.manpower": "Manpower",
+	"worldmap.tooltip.more": "and {0} more",
 	"worldmap.tooltip.navalterrain": "Naval terrain",
 	"worldmap.tooltip.owner": "Owner",
 	"worldmap.tooltip.province": "Province",
