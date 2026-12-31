@@ -24,6 +24,7 @@ export const locales: readonly LocaleDef[] = [
 	{ settingName: "Polish", iso: "pl", ymlSuffix: "l_polish" },
 	{ settingName: "Russian", iso: "ru", ymlSuffix: "l_russian" },
 	{ settingName: "Japanese", iso: "ja", ymlSuffix: "l_japanese" },
+	{ settingName: "Korean", iso: "ko", ymlSuffix: "l_korean" },
 	{ settingName: "Simplified Chinese", iso: "zh-cn", ymlSuffix: "l_simp_chinese" },
 ];
 

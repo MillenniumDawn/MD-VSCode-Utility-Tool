@@ -26,9 +26,9 @@ interface LocalisationHalf {
 	unread: Map<string, string[]>;
 }
 
-// 5: only the languages a lookup can read, plus a null record for each other language of a file.
-// Version 4 holds every language.
-const LOC_CACHE_VERSION = 5;
+// 6: only the languages a lookup can read, plus a null record for each other language of a file.
+// Version 5 has no record for the Korean part of a file that holds several languages.
+const LOC_CACHE_VERSION = 6;
 const langSuffixPattern = ymlSuffixes.join("|");
 const localisationFileFilter = new RegExp(
 	`.*_(${langSuffixPattern})\\.yml$`,

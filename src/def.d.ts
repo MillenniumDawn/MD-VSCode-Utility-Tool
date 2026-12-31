@@ -20,7 +20,7 @@ declare module 'vscode' {
             readonly localisationIndex: boolean;
             readonly imageDecodeWorkers: number;
             readonly enableSupplyArea: boolean;
-            readonly previewLocalisation: 'Brazilian Portuguese' | 'English' | 'French' | 'German' | 'Japanese' | 'Polish' | 'Russian' | 'Simplified Chinese' | 'Spanish';
+            readonly previewLocalisation: 'Brazilian Portuguese' | 'English' | 'French' | 'German' | 'Japanese' | 'Korean' | 'Polish' | 'Russian' | 'Simplified Chinese' | 'Spanish';
             readonly inlayWindowGfxRoots: string[];
             readonly technologyGfxRoots: string[];
             readonly focusOverlayGfxFiles: string[];
