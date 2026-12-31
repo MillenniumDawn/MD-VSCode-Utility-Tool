@@ -15,7 +15,8 @@ import {
 } from "./locales";
 import { LocalisationUse, toPlainLocalisation } from "./localisationText";
 
-type LocalisationData = Record<string, Record<string, string>>;
+/** Language, such as `l_english`, to key to text as written in the file. */
+export type LocalisationData = Record<string, Record<string, string>>;
 
 interface LocalisationHalf {
 	/** The `l_*` languages this half holds. */

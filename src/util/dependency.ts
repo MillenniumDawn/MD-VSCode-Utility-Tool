@@ -18,7 +18,8 @@ import {
 } from "./vsccommon";
 import flatMap from "lodash/flatMap";
 import flatten from "lodash/flatten";
-import { parseYaml } from "./yaml";
+import { ymlSuffixes } from "./locales";
+import { parseLocalisation } from "./localisationIndex";
 import { indexParseQueue } from "./indexBuild";
 import {
 	noProgress,
@@ -275,8 +276,11 @@ export async function scanReferencesForEvents(
 	);
 	const wantedKeys = localisationKeysOf(searchedEvents);
 	const language = getLanguageIdInYml();
-	const localizationFiles = (await listFilesFromModOrHOI4("localisation"))
-		.filter(file => file.toLowerCase().endsWith(".yml"))
+	// Files that are named after another language are not read: they are most of a mod's localisation.
+	const otherLanguages = ymlSuffixes.filter((suffix) => suffix !== language).map((suffix) => `_${suffix}.yml`);
+	const localizationFiles = (await listFilesFromModOrHOI4("localisation", { recursively: true }))
+		.filter((file) => file.toLowerCase().endsWith(".yml"))
+		.filter((file) => !otherLanguages.some((ending) => file.toLowerCase().endsWith(ending)))
 		.map((file) => "localisation/" + file)
 		.filter((filePath) => !existingLocalizationDependency.has(filePath));
 	total += localizationFiles.length;
@@ -294,20 +298,8 @@ export async function scanReferencesForEvents(
 			if (isSameUri(document.uri, realPathUri)) {
 				return undefined;
 			}
-			const result: unknown = parseYaml(buffer.toString());
-			if (typeof result !== "object" || result === null) {
-				return undefined;
-			}
-			const section = (result as Record<string, unknown>)[language];
-			if (typeof section !== "object" || section === null || Array.isArray(section)) {
-				return undefined;
-			}
-			for (const key of wantedKeys) {
-				if (key in section) {
-					return filePath;
-				}
-			}
-			return undefined;
+			const texts = parseLocalisation(buffer.toString())[language] ?? {};
+			return [...wantedKeys].some((key) => Object.hasOwn(texts, key)) ? filePath : undefined;
 		},
 	);
 

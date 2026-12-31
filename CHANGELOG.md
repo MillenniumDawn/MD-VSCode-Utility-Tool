@@ -18,6 +18,7 @@ Unreleased
 - [ Previews ] With the GFX index off, which is the default, every preview now finds pictures in all .gfx files under `interface/`. Idea, decision, character, event, technology, balance of power and GUI previews only searched a few of them, so most of a mod's pictures were missing. Issue #1095.
 - [ GUI Previewer ] Parts of a window above or left of its corner are shown. They were cut off or hidden under the toolbar, and some windows looked empty. Issue #1096.
 - [ Decision Previewer ] A category card shows the whole custom GUI. Parts outside the window's own size were cut off.
+- [ Events Previewer ] A `#!localisation:` line in an event file works again. The cards show the titles and option names of the file it names, also with the localisation index off. **Scan references** now finds these files in subfolders such as `localisation/english` too. Issue #1092.
 
 v1.1.57
 
