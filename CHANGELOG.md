@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Events Previewer ] A `#!localisation:` line in an event file works again. The cards show the titles and option names of the file it names, also with the localisation index off. **Scan references** now finds these files in subfolders such as `localisation/english` too. Issue #1092.
+
 v1.1.57
 
   Functionality:
