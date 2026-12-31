@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Decision Previewer ] A category whose icon is written with a short name, such as `icon = generic`, now shows its own icon instead of none or that of a decision. Issue #1094.
+
 v1.1.57
 
   Functionality:
