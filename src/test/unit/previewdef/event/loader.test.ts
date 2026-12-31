@@ -35,4 +35,15 @@ describe("previewdef/event/loader gfx dependencies", () => {
 			assert.ok(dependencies.includes(gfx), `${gfx} is a dependency`);
 		}
 	});
+
+	it("reads the value of a constant the file sets", async () => {
+		const loader = new EventsLoader("events/TST.txt", async () => `
+			@tier_1 = 105
+			add_namespace = tst
+			country_event = { id = tst.1 option = { name = tst.1.a country_event = { id = tst.2 days = @tier_1 } } }
+		`);
+		const { result } = await loader.load(new LoaderSession(false));
+
+		assert.strictEqual(result.events.eventItemsByNamespace.tst?.[0]?.options[0]?.childEvents[0]?.days, 105);
+	});
 });

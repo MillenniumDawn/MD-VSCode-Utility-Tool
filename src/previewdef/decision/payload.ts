@@ -77,7 +77,7 @@ export interface DecisionGraphDecisionNode extends GraphNodeBase {
 	// trigger and the preview is showing the first.
 	iconCount: number;
 	isMission: boolean;
-	daysMissionTimeout?: number;
+	daysMissionTimeout?: number | string;
 	// Only meaningful on a mission: whether its timer bar reads as a goal or as a threat.
 	isGood?: boolean;
 	selectableMission?: boolean;

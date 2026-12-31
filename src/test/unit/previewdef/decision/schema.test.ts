@@ -434,6 +434,19 @@ describe("previewdef/decision/schema facts", () => {
 		assert.strictEqual(found.onMapMode, "map_only");
 	});
 
+	it("keeps the name of a variable a timer is read from", () => {
+		const input = `cat = {
+			d = { days_remove = var:t_days days_re_enable = t_times^0 }
+			m = { days_mission_timeout = ROOT.t_days }
+			a = { days_mission_timeout = t_times^1 }
+		}`;
+		assert.strictEqual(decision(input, "cat", "d").daysRemove, "var:t_days");
+		assert.strictEqual(decision(input, "cat", "d").daysReEnable, "t_times^0");
+		assert.strictEqual(decision(input, "cat", "m").daysMissionTimeout, "ROOT.t_days");
+		assert.strictEqual(decision(input, "cat", "a").daysMissionTimeout, "t_times^1");
+		assert.strictEqual(decision(input, "cat", "a").isMission, true);
+	});
+
 	it("reads a modifier block the way an idea's is read", () => {
 		const found = decision(
 			`cat = { d = { modifier = { stability_weekly = -0.001 war_support_weekly = 0.001 } } }`,

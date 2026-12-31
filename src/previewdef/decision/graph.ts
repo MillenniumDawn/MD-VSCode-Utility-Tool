@@ -277,10 +277,15 @@ function badgesOf(decision: HOIDecision): string[] {
 	} else if (decision.cost !== undefined) {
 		badges.push(localize("decisiontree.cost", "Cost {0}", decision.cost));
 	}
-	if (decision.daysRemove !== undefined) {
+	// A name gets the whole word: the short "d" would read as its last letter.
+	if (typeof decision.daysRemove === "string") {
+		badges.push(localize("decisiontree.daysremovevariable", "Runs {0} days", decision.daysRemove));
+	} else if (decision.daysRemove !== undefined) {
 		badges.push(localize("decisiontree.daysremove", "Runs {0}d", decision.daysRemove));
 	}
-	if (decision.daysReEnable !== undefined) {
+	if (typeof decision.daysReEnable === "string") {
+		badges.push(localize("decisiontree.daysreenablevariable", "Cooldown {0} days", decision.daysReEnable));
+	} else if (decision.daysReEnable !== undefined) {
 		badges.push(localize("decisiontree.daysreenable", "Cooldown {0}d", decision.daysReEnable));
 	}
 	if (decision.priority !== undefined) {

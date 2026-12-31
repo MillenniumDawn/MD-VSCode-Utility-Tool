@@ -39,6 +39,12 @@ export function readScalar(value: NodeValue): number | string | boolean | undefi
 	return undefined;
 }
 
+/** A number, or the name that stands in for one: a variable, whose value only the running game knows. */
+export function readNumberOrName(raw: Raw | undefined): number | string | undefined {
+	const scalar = raw ? readScalar(raw._raw.value) : undefined;
+	return typeof scalar === "boolean" ? undefined : scalar;
+}
+
 export function readBoolean(value: NodeValue): boolean | undefined {
 	const scalar = readScalar(value);
 	return typeof scalar === "boolean" ? scalar : undefined;
