@@ -209,6 +209,13 @@ export function pickedFirst(
 }
 
 async function selectModFile(): Promise<void> {
+	// The pick is stored as a workspace setting, and Restricted Mode ignores that one: the status bar
+	// would name a mod the previews do not use.
+	if (!host().workspace.isTrusted) {
+		await explainRestrictedModFile();
+		return;
+	}
+
 	const conf = getConfiguration();
 	const modFileInspect = conf.inspect<string>("modFile");
 	const globalValue = modFileInspect?.globalValue;
@@ -319,6 +326,20 @@ async function selectModFile(): Promise<void> {
 		void checkAndUpdateModFileStatus(
 			modPath ? fileOrUriStringToUri(modPath) : undefined,
 		);
+	}
+}
+
+async function explainRestrictedModFile(): Promise<void> {
+	const manageTrust = localize("modfile.managetrust", "Manage Workspace Trust");
+	const choice = await host().window.showInformationMessage(
+		localize(
+			"modfile.untrusted",
+			"You can't pick a mod file in Restricted Mode. The path settings of this folder are ignored until you trust it.",
+		),
+		manageTrust,
+	);
+	if (choice === manageTrust) {
+		await host().commands.executeCommand("workbench.trust.manage");
 	}
 }
 
