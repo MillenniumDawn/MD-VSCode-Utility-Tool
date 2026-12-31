@@ -19,6 +19,7 @@ Unreleased
 - [ GUI Previewer ] Parts of a window above or left of its corner are shown. They were cut off or hidden under the toolbar, and some windows looked empty. Issue #1096.
 - [ Decision Previewer ] A category card shows the whole custom GUI. Parts outside the window's own size were cut off.
 - [ Previews ] Icons from a .gfx file outside `interface/` are now also found with the GFX index on, when a setting, the `.mod` file or a `#!gfx:` marker names that file. Issue #1097.
+- [ World Map ] In a narrow editor pane the scrollbar of the toolbar no longer covers the boxes, and the boxes get narrower first, so the search box stays clear of the buttons on the right. Issue #1098.
 
 v1.1.57
 

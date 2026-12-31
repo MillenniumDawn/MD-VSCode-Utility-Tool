@@ -11,18 +11,19 @@ body {
     left: 0;
 }
 
+/* As high as TOOLBAR_HEIGHT in src/previewdef/toolbarparts.ts, so that the scrollbar of a narrow
+   pane has room below the boxes. #warnings-container starts at the same height. */
 .toolbar-outer {
-    height: 40px;
+    height: 52px;
     z-index: 10;
     box-sizing: border-box;
+    /* The width of the buttons at the right end, which would cover a box that is scrolled into view. */
+    scroll-padding-right: 120px;
 }
 
 label {
     margin-right: 5px;
-}
-
-select, input {
-    min-width: 100px;
+    white-space: pre;
 }
 
 #searchbox {
@@ -33,9 +34,28 @@ span.divider {
     margin-right: 10px;
 }
 
-.group {
-    display: inline-block;
+/* In a narrow pane the boxes give up width before the bar has to scroll, which keeps the search box
+   clear of the buttons at the right end. */
+.toolbar > .group {
+    display: grid;
+    grid-template-columns: auto minmax(80px, max-content) auto;
+    align-items: center;
+    flex-shrink: 1;
     margin-right: 10px;
+}
+
+/* The view mode and the color set say what the map shows, so they are cut last. */
+.toolbar > .group:nth-child(n + 3) {
+    flex-shrink: 10;
+}
+
+.group input, .group select, .group div.select {
+    width: 100%;
+    min-width: 0;
+}
+
+#search {
+    margin-left: 4px;
 }
 
 .gourp.hidden {
@@ -48,7 +68,7 @@ span.divider {
     position: fixed;
     top: 0;
     left: 0;
-    padding-top: 40px;
+    padding-top: 52px;
     background: var(--vscode-editor-background);
     box-sizing: border-box;
     display: none;
