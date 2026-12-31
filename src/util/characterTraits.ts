@@ -48,6 +48,8 @@ interface TraitModifierGroup {
 	// equipment bonus, the archetype.
 	title: string;
 	modifiers: ModifierPair[];
+	// Set when the pairs are equipment stats rather than modifiers.
+	equipment?: true;
 }
 
 export interface CharacterTrait {
@@ -353,7 +355,7 @@ function readTrait(
 		}
 
 		if (groupBlocks.includes(name)) {
-			pushGroup(trait.groups, name, readModifierPairsFromNode(child));
+			pushGroup(trait.groups, { title: name, modifiers: readModifierPairsFromNode(child) });
 			continue;
 		}
 
@@ -364,13 +366,13 @@ function readTrait(
 				if (!archetype.name || !Array.isArray(archetype.value)) {
 					continue;
 				}
-				pushGroup(
-					trait.groups,
-					archetype.name,
-					readModifierPairsFromNode(archetype).filter(
+				pushGroup(trait.groups, {
+					title: archetype.name,
+					modifiers: readModifierPairsFromNode(archetype).filter(
 						(pair) => pair.key.toLowerCase() !== "instant",
 					),
-				);
+					equipment: true,
+				});
 			}
 			continue;
 		}
@@ -383,7 +385,7 @@ function readTrait(
 				if (!subUnit.name || !Array.isArray(subUnit.value)) {
 					continue;
 				}
-				pushGroup(trait.groups, subUnit.name, readModifierPairsFromNode(subUnit));
+				pushGroup(trait.groups, { title: subUnit.name, modifiers: readModifierPairsFromNode(subUnit) });
 			}
 			continue;
 		}
@@ -442,13 +444,8 @@ function readTypes(node: Node): string[] {
 	return typeof value === "string" ? [value] : [];
 }
 
-function pushGroup(
-	groups: TraitModifierGroup[],
-	title: string,
-	modifiers: ModifierPair[],
-): void {
-	if (modifiers.length === 0) {
-		return;
+function pushGroup(groups: TraitModifierGroup[], group: TraitModifierGroup): void {
+	if (group.modifiers.length > 0) {
+		groups.push(group);
 	}
-	groups.push({ title, modifiers });
 }
