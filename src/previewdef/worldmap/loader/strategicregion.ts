@@ -58,7 +58,7 @@ const strategicRegionKind: RegionKind = {
 	],
 	idConflict: [
 		"worldmap.warnings.strategicregionidconflict",
-		"There're more than one strategic regions using ID {0}.",
+		"More than one strategic region uses the ID {0}.",
 	],
 	invalidId: [
 		"worldmap.warnings.strategicregionidinvalid",
@@ -375,7 +375,7 @@ function validateProvincesInStrategicRegions(
 				relatedFiles: [state.file],
 				text: localize(
 					"worldmap.warnings.stateinmultiplestrategicregions",
-					"In state {0}, province {1} are not belong to same strategic region as other provinces.",
+					"State {0} has provinces in a different strategic region from the rest: {1}.",
 					i,
 					badProvinces.join(", "),
 				),

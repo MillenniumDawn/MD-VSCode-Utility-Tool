@@ -345,7 +345,7 @@ describe("previewdef/worldmap/loader provincemap bitmap boundary targets", () =>
 		assert.deepStrictEqual(result.provinces[-1]?.edges.map((e) => e.to), [2]);
 		assert.strictEqual(result.badProvincesCount, 1);
 		assert.deepStrictEqual(warnings.map((w) => w.text), [
-			"There're more than one rows for province id 2. Set id to -1.",
+			"More than one row has the province id 2. Set id to -1.",
 		]);
 	});
 
@@ -523,7 +523,7 @@ describe("previewdef/worldmap/loader province warning sources", () => {
 			[11], [], [],
 		);
 		assert.deepStrictEqual(
-			warnings.filter((warning) => warning.text.includes("more than one rows")).map((warning) => warning.source),
+			warnings.filter((warning) => warning.text.includes("More than one row")).map((warning) => warning.source),
 			[
 				[{ type: "province", id: -1, color: 11 }],
 				[{ type: "province", id: -2, color: 11 }],

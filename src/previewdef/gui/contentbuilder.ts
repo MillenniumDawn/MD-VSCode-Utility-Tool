@@ -19,7 +19,8 @@ export async function renderGuiFile(loader: GuiFileLoader, uri: vscode.Uri, webv
         const loadedLoaders = session.loadedLoaderNames();
         debug('Loader session gui', loadedLoaders);
 
-        const guiFiles = loadResult.result.guiFiles;
+        // The page opens on the first window, so the file's own come before those of a `#!gui:` file.
+        const guiFiles = [...loadResult.result.guiFiles].sort((a, b) => Number(a.file !== loader.file) - Number(b.file !== loader.file));
         const containerWindows = guiFiles.flatMap(({ file, data }) => data.guitypes.flatMap(gt =>
             [...gt.containerwindowtype, ...gt.windowtype].map(window => ({ window, file: file === loader.file ? undefined : file }))));
         

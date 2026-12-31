@@ -30,6 +30,13 @@ Unreleased
 - [ Technology Previewer ] A technology with `force_use_small_tech_layout = yes` has the small box, and `sub_tech_index` picks the slot of a sub-technology, as in the game. Issue #1104.
 - [ Technology Previewer ] The slot for a sub-technology is only drawn where there is one. Before, every infantry weapon in Millennium Dawn had the picture of a vehicle next to it. Issue #1104.
 - [ Focus Tree Previewer ] Long names in the shortcut panel are no longer cut off. When the game's button picture is missing, the names get a plain background, so you can read them over the focus icons. Issue #1105.
+- [ World Map ] Searching for an ID that does not exist now says so instead of doing nothing. Issue #1106.
+- [ GUI Previewer ] A file with a `#!gui:` marker now opens on its own first window instead of on one of the other file. Issue #1106.
+- [ Technology Previewer ] When the interface files of the game cannot be found, the preview now says that it needs them and which command picks the game folder. Issue #1106.
+- [ Previews ] Text in a search box keeps its upper and lower case after the window is reloaded. Issue #1106.
+- [ Indexing ] Show Index Status now says what is being indexed and how many files are done, without internal names. Issue #1106.
+- [ Settings ] The file dialogs of Select HOI4 Install Path and Select Mod File now say what to pick. Issue #1106.
+- [ Previews ] Warnings, messages and setting descriptions are corrected: the grammar, counts such as "1 files", and file paths, which are no longer shown as `file:///` addresses. Issue #1106.
 
 v1.1.57
 

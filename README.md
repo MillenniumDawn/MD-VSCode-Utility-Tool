@@ -66,8 +66,9 @@ warnings view that points at invalid province crossings and other map file mista
 **Sprites and images.** `.dds` and `.tga` files open as images straight in the editor, and a
 `.gfx` file shows every sprite it defines.
 
-**In every preview.** Scroll with the mouse wheel or the trackpad, or drag the canvas; zoom with
-Ctrl+wheel, the zoom buttons or the +/- keys. Click an element to jump to its definition. Text comes from your
+**In every preview.** Scroll with the mouse wheel or the trackpad, or drag the canvas. Focus trees,
+events, decisions, technology trees and MIOs also zoom with Ctrl+wheel, the zoom buttons or the +/-
+keys, and the world map zooms with the wheel. Click an element to jump to its definition. Text comes from your
 localisation files, in the language you choose. Vanilla and DLC content is read from your game
 install, and the mod's `.mod` file is honoured for `replace_path`. A submod that only holds the
 files it overrides gets the mods it extends from the `dependencies` list in its `.mod` file, each
@@ -161,8 +162,8 @@ editing a file do not change that order.
 **Auditor**
 
 The **Check all focus trees** link in this section (also **Check All Focus Trees** in the command
-palette) checks every focus tree file for the problems the focus tree preview warns about, and
-lists them per file in one Markdown report you can paste into a GitHub issue.
+palette) checks every focus tree file for the problems the focus tree preview warns about, except
+those of inlay windows, and lists them per file in one Markdown report you can paste into a GitHub issue.
 
 | Setting | What it does |
 |---|---|
