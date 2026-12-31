@@ -3,6 +3,8 @@ import { host } from '../util/host';
 import { localize } from '../util/i18n';
 import { error, debug } from '../util/debug';
 import { getDocumentByUri } from '../util/vsccommon';
+import { onDidUpdateLocalisation } from '../util/localisationIndex';
+import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
 import { isOffset, isOptionalOffset, isOptionalString, isRecord } from '../util/messageguards';
 import { loadingShellHtml } from '../util/html';
@@ -265,6 +267,18 @@ export abstract class PreviewBase {
                     this.reload(this.configurationChangeForcesReload);
                 }
             }));
+        }
+
+        // A preview that shows localised text is stale once the text is edited, and no dependency says
+        // so: a lookup does not tell which file answered. What its loader read still stands. The wait
+        // is for files that change together, such as in a checkout.
+        if (keys.includes('localisationIndex')) {
+            this.subscriptions.push(onDidUpdateLocalisation(debounce(() => {
+                const document = getDocumentByUri(this.uri);
+                if (document !== undefined) {
+                    void this.onDocumentChange(document);
+                }
+            }, 100)));
         }
     }
 
