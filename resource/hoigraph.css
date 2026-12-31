@@ -7,6 +7,25 @@
  * the id of its content element, its card widths, and the hues its glyphs carry.
  */
 
+/*
+ * The line from one card to the next. It is not a border color: themes make those to be overlooked,
+ * and a line across the page has to be followed. High contrast borders are made to be seen.
+ */
+:root {
+	--ev-line: var(--ev-fg-muted);
+}
+
+@supports (color: color-mix(in srgb, red, red)) {
+	:root {
+		--ev-line: color-mix(in srgb, var(--ev-fg-muted) 80%, var(--vscode-editor-background));
+	}
+}
+
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+	--ev-line: var(--ev-border);
+}
+
 #dragger {
 	z-index: var(--ev-layer-dragger);
 	cursor: grab;
@@ -109,7 +128,7 @@ body.panning .ev-chip {
 
 .ev-edge {
 	fill: none;
-	stroke: var(--ev-border);
+	stroke: var(--ev-line);
 	stroke-width: 1.5;
 }
 

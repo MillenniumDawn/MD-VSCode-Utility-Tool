@@ -21,6 +21,7 @@ Unreleased
 - [ Previews ] Icons from a .gfx file outside `interface/` are now also found with the GFX index on, when a setting, the `.mod` file or a `#!gfx:` marker names that file. Issue #1097.
 - [ World Map ] In a narrow editor pane the scrollbar of the toolbar no longer covers the boxes, and the boxes get narrower first, so the search box stays clear of the buttons on the right. Issue #1098.
 - [ Technology Previewer ] The technology folder, name and country selectors stay in one row in a narrow editor pane instead of covering the tree. The row scrolls sideways like the toolbars of the other previews when it does not fit. Issue #1099.
+- [ Previews ] The lines that connect an event with its options and a category with its decisions are clearly visible in the default themes, and so are the dots in front of the options. The current search hit and the **Loop** badge are easier to read. Issue #1100.
 
 v1.1.57
 
