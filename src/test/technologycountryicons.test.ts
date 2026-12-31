@@ -39,7 +39,7 @@ function tree(folder: string, technologies: [string, string[]][]): TechnologyTre
 			leadsToTechs: [],
 			xor: [],
 			startYear: 0,
-			enableEquipments: false,
+			isSmall: true,
 			enableEquipmentNames: [],
 			categories: [],
 			isSpecialProject: false,

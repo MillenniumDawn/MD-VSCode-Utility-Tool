@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Technology Previewer ] A technology with `force_use_small_tech_layout = yes` has the small box, and `sub_tech_index` picks the slot of a sub-technology, as in the game. Issue #1104.
+
 v1.1.57
 
   Functionality:

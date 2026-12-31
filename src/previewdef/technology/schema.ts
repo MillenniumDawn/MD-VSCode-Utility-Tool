@@ -14,11 +14,13 @@ export interface Technology {
     leadsToTechs: string[];
     xor: string[];
     startYear: number;
-    enableEquipments: boolean;
+    /** Drawn as the small item of its folder, if the folder has one. */
+    isSmall: boolean;
     enableEquipmentNames: string[];
     categories: string[];
     isSpecialProject: boolean;
-    subTechnologies: Technology[];
+    /** By slot. There can be gaps. */
+    subTechnologies: (Technology | undefined)[];
     token: Token | undefined;
 }
 
@@ -32,11 +34,13 @@ type TechnologiesDef = CustomMap<TechnologyDef>;
 
 interface TechnologyDef {
     enable_equipments: Enum;
+    force_use_small_tech_layout: boolean;
     path: TechnologyPath[];
     folder: Folder[];
     start_year: number;
     xor: Enum;
     sub_technologies: Enum;
+    sub_tech_index: number;
     categories: Enum;
     _token: Token;
 }
@@ -56,6 +60,7 @@ interface TechnologyFile {
 
 const technologySchema: SchemaDef<TechnologyDef> = {
     enable_equipments: "enum",
+    force_use_small_tech_layout: "boolean",
     path: {
         _innerType: {
             leads_to_tech: "string",
@@ -72,6 +77,7 @@ const technologySchema: SchemaDef<TechnologyDef> = {
     start_year: "number",
     xor: "enum",
     sub_technologies: "enum",
+    sub_tech_index: "number",
     categories: "enum",
 };
 
@@ -177,6 +183,7 @@ export function isSpecialProjectTech(id: string, categories: string[]): boolean 
 
 function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Record<string, Technology> {
     const result: Record<string, Technology> = {};
+    const subTechIndexes: Record<string, number | undefined> = {};
 
     for (const { _key, _value } of Object.values(technologies)) {
         const id = _key;
@@ -186,7 +193,7 @@ function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Rec
         const leadsToTechs = technology.path.map(p => p.leads_to_tech).filter((p): p is string => p !== undefined);
         const xor = technology.xor._values;
         const enableEquipmentNames = technology.enable_equipments._values.filter((p): p is string => p !== undefined);
-        const enableEquipments = enableEquipmentNames.length > 0;
+        const isSmall = enableEquipmentNames.length === 0 || technology.force_use_small_tech_layout === true;
         const categories = technology.categories._values.filter((p): p is string => p !== undefined);
         const isSpecialProject = isSpecialProjectTech(id, categories);
         const folders: Record<string, TechnologyFolder> = {};
@@ -202,9 +209,10 @@ function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Rec
         }
 
         result[id] = {
-            id, token, startYear, leadsToTechs, xor, enableEquipments, enableEquipmentNames, categories, isSpecialProject, folders,
+            id, token, startYear, leadsToTechs, xor, isSmall, enableEquipmentNames, categories, isSpecialProject, folders,
             subTechnologies: [],
         };
+        subTechIndexes[id] = technology.sub_tech_index;
     }
 
     for (const { _key, _value } of Object.values(technologies)) {
@@ -215,12 +223,15 @@ function getTechnologies(technologies: HOIPartial<TechnologiesDef>['_map']): Rec
             continue;
         }
 
-        for (const subTechnologyName of technology.sub_technologies._values) {
-            const subTechnology = result[subTechnologyName];
-            if (subTechnology) {
-                techObject.subTechnologies.push(subTechnology);
+        const slots = techObject.subTechnologies;
+        technology.sub_technologies._values.filter(name => result[name]).forEach((name, place) => {
+            let slot = subTechIndexes[name] ?? place;
+            if (slots[slot]) {
+                // One would hide the other, so the second takes the first free slot.
+                slot = [...slots, undefined].indexOf(undefined);
             }
-        }
+            slots[slot] = result[name];
+        });
     }
 
     return result;
