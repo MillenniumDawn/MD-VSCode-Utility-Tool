@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ World Map ] In a narrow editor pane the scrollbar of the toolbar no longer covers the boxes, and the boxes get narrower first, so the search box stays clear of the buttons on the right. Issue #1098.
+
 v1.1.57
 
   Functionality:
