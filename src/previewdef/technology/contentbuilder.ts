@@ -411,7 +411,7 @@ async function renderTechnologyTreeGridBox(
                 if (!technologyFolder) {
                     return '';
                 }
-                const technologyItem = technology.enableEquipments ? folderItem : folderSmallItem;
+                const technologyItem = technology.isSmall ? folderSmallItem : folderItem;
                 return await renderTechnology(technologyItem, technology, technologyFolder, parent, commonOptions, guiFiles, gfxFiles, equipmentArchetypes, country);
             }
         },
@@ -592,11 +592,7 @@ async function renderTechnology(
                 if (subSlot) {
                     const slotIdString = subSlot[1];
                     const slotId = slotIdString === undefined ? -1 : parseInt(slotIdString);
-                    const subTechnology = technology.subTechnologies[slotId];
-                    if (subTechnology === undefined) {
-                        return undefined;
-                    }
-                    return await renderSubTechnology(child as HOIPartial<ContainerWindowType>, folder, subTechnology, parentInfo, commonOptions, gfxFiles);
+                    return await renderSubTechnology(child as HOIPartial<ContainerWindowType>, folder, technology.subTechnologies[slotId], parentInfo, commonOptions, gfxFiles);
                 }
             }
 
@@ -605,7 +601,7 @@ async function renderTechnology(
     });
 
     return `<div
-        data-tech-id="${escapeAttr(technology.id)}" data-tech-small="${technology.enableEquipments ? '0' : '1'}"
+        data-tech-id="${escapeAttr(technology.id)}" data-tech-small="${technology.isSmall ? '1' : '0'}"
         start="${technology.token?.start}"
         end="${technology.token?.end}"
         title="${escapeAttr(technology.id)}${escapeAttr(await localiseOptionalText(bestNameKey, '\n'))}\n(${folder.x}, ${folder.y})"
@@ -628,21 +624,21 @@ async function renderTechnology(
 async function getTechnologySprite(sprite: string, technology: Technology, folder: string, callerType: 'bg' | 'icon', _callerName: string | undefined, gfxFiles: string[], country: string | undefined): Promise<Sprite | undefined> {
     let imageTryList: string[] = [sprite];
     if (sprite === 'GFX_technology_unavailable_item_bg' && callerType === 'bg') {
-        imageTryList = technology.enableEquipments ? [
+        imageTryList = technology.isSmall ? [
+            `GFX_technology_${folder}_small_available_item_bg`,
+            `GFX_technology_small_available_item_bg`,
             `GFX_technology_${folder}_available_item_bg`,
             `GFX_technology_available_item_bg`,
         ] : [
-            `GFX_technology_${folder}_small_available_item_bg`,
-            `GFX_technology_small_available_item_bg`,
             `GFX_technology_${folder}_available_item_bg`,
             `GFX_technology_available_item_bg`,
         ];
         if (technology.isSpecialProject) {
             // SP techs use folder-specific `_special_project` backgrounds; prepend them so the SP art wins, keeping the regular backgrounds as fallback.
-            const specialProjectVariants = technology.enableEquipments ? [
+            const specialProjectVariants = technology.isSmall ? [
+                `GFX_technology_${folder}_special_project_small_available_item_bg`,
                 `GFX_technology_${folder}_special_project_available_item_bg`,
             ] : [
-                `GFX_technology_${folder}_special_project_small_available_item_bg`,
                 `GFX_technology_${folder}_special_project_available_item_bg`,
             ];
             imageTryList = [...specialProjectVariants, ...imageTryList];
