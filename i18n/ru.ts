@@ -262,6 +262,7 @@ const table: Partial<typeof __table> = {
     "index.progress.one": "{0} — файлов {1} / {2}",
     "index.progress.title": "Индексация рабочей области",
     "index.vanilla": "[Оригинал]",
+    "indexStatus.canceled": "Построение индексов отменено. Откройте предпросмотр, чтобы запустить его снова.",
     "indexStatus.idle": "Построение индексов не выполняется.",
     "indexStatus.running": "Выполняется построение индексов: {0}",
     "infile": "В файле {0}:\n",

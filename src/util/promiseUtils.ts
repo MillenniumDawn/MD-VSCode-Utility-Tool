@@ -1,4 +1,4 @@
-import { forceError } from "./common";
+import { CancelledError, forceError } from "./common";
 
 export type ErrorReporter = (message: string) => void;
 
@@ -13,7 +13,10 @@ export function attachTaskWithErrorLogging(
 	onSuccess?: () => void,
 ): void {
 	void task.then(onSuccess).catch((cause) => {
-		reportError(formatLogMessage(context, cause));
+		// The reader pressed Cancel, so nothing went wrong.
+		if (!(cause instanceof CancelledError)) {
+			reportError(formatLogMessage(context, cause));
+		}
 	});
 }
 

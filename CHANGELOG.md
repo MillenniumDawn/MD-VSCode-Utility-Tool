@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Indexing ] Cancel on the indexing notification now stops the indexing. Before, it started again at once. Opening a preview starts it again, and every open preview then shows its names and pictures. Issue #1087.
+
 v1.1.57
 
   Functionality:
