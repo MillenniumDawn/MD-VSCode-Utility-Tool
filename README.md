@@ -169,6 +169,9 @@ lists them per file in one Markdown report you can paste into a GitHub issue.
 | `mdHoi4Utilities.auditor.reportFolder` | Folder the report is saved to, as `focus-tree-audit.md`. Relative to the first workspace folder. Empty opens it in an unsaved editor tab. |
 | `mdHoi4Utilities.auditor.includeVanilla` | Also check the game's own focus tree files, not only the mod's. |
 
+In Restricted Mode, the paths and file lists in the folder's own `.vscode/settings.json` are ignored
+until you trust the folder. Your user settings still apply.
+
 Settings that say so in their description need a window reload, or the preview reopened,
 to take effect. **Show Index
 Status** in the command palette tells you what the indexes are doing.

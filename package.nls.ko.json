@@ -4,6 +4,7 @@
     "hoi4modutilities.dds.editorName": "DDS 미리보기",
     "hoi4modutilities.tga.editorName": "TGA 미리보기",
     "hoi4modutilities.displayName": "Millennium Dawn HOI4 모드 개발용 유틸리티",
+    "hoi4modutilities.untrustedWorkspaces.desc": "폴더를 신뢰하기 전까지는 그 폴더의 자체 설정에 있는 경로와 파일 목록(게임 폴더, 모드 파일, 상위 모드, 보고서 폴더 등)이 무시됩니다. 미리보기는 그대로 작동하고 사용자 설정도 적용됩니다.",
     "hoi4modutilities.useConditionInFocus.title": "중점에서 조건 표시",
     "hoi4modutilities.useConditionInFocus.desc": "중점 계통도 미리보기에서 조건을 표시합니다. 변경 후 다시 로드해야 합니다.",
     "hoi4modutilities.focusTreeLayout.title": "중점 계통도: 레이아웃",
