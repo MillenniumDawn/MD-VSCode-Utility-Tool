@@ -242,6 +242,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focustree.traceclear": "Stop tracing prerequisite lines",
 	"focustree.tracehint": "Shift+click: show only this focus's prerequisite lines",
 	"focustree.tracing": "Tracing: {0}",
+	"focustree.warnings.exclusivemissing": "Mutually exclusive focus {0} of focus {1} does not exist.",
 	"focustree.warnings.exclusivenotsamey":
 		"Mutually exclusive focuses {0} and {1} are not on the same row.",
 	"focustree.warnings.focusidconflict":
@@ -252,6 +253,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 		"A focus in this file has no ID: {0}.",
 	"focustree.warnings.overlap":
 		"Focuses {0} and {1} are less than 2 apart on the same row, so their icons overlap.",
+	"focustree.warnings.prerequisitemissing": "Prerequisite {0} of focus {1} does not exist.",
 	"focustree.warnings.prerequisitenotabove":
 		"Prerequisite {0} of focus {1} is not positioned above it.",
 	"focustree.warnings.relativepositioncircularref":
