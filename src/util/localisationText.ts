@@ -16,20 +16,34 @@ const maxReferencedCharacters = 64 * 1024;
 const iconGap = "\u{E000}";
 const iconGaps = / *(?:\u{E000} *)+/gu;
 
+// Mods set two costs apart with a few spaces, which a page would close up: `£treasury 1.2   £pol_power 35`.
+const betweenCosts = /(?<=[\p{L}\p{N}%\])]) {2,}\u{E000}/gu;
+
+/** In a cost, an icon says what the number after it is paid in. In a text it only decorates the words. */
+export type LocalisationUse = "text" | "cost";
+
 /** The value of `key` as a reader sees it. `lookup` answers the keys it refers to. */
-export function toPlainLocalisation(key: string, value: string, lookup: (key: string) => string | undefined): string {
+export function toPlainLocalisation(
+	key: string,
+	value: string,
+	lookup: (key: string) => string | undefined,
+	use: LocalisationUse = "text",
+): string {
 	if (!markupStart.test(value)) {
 		return value;
 	}
 	const text = closeIconGaps(expand(value, [key], lookup, () => iconGap));
-	if (text.trim() === "") {
-		return "";
-	}
-	if (hasWords(text)) {
-		return text;
+	if (use === "text") {
+		if (text.trim() === "") {
+			return "";
+		}
+		if (hasWords(text)) {
+			return text;
+		}
 	}
 	const named = expand(value, [key], lookup, iconWords);
-	return hasWords(named) ? named.replace(/ {2,}/g, " ").trim() : text;
+	const listed = use === "cost" ? named.replace(betweenCosts, ", ") : named;
+	return hasWords(listed) ? listed.replaceAll(iconGap, " ").replace(/ {2,}/g, " ").trim() : text;
 }
 
 function hasWords(text: string): boolean {
@@ -39,7 +53,7 @@ function hasWords(text: string): boolean {
 // `£command_power 10` would otherwise read `10`, with nothing left to say ten of what.
 function iconWords(icon: string): string {
 	const name = /^£(?:GFX_)?(\w+?)(?:_texticon|_icons?)?(?:\|.*)?£?$/.exec(icon)?.[1];
-	return name === undefined ? " " : ` ${name.replace(/_/g, " ")} `;
+	return name === undefined ? " " : iconGap + name.replace(/_/g, " ") + iconGap;
 }
 
 // `path` holds the keys being expanded, so a reference back into them stays as written. So does one

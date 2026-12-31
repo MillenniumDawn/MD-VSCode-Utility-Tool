@@ -327,6 +327,9 @@ export function matchesQuery(node: DecisionGraphNode, query: string): boolean {
 		for (const modifier of node.modifiers) {
 			fields.push(modifier.key, modifier.name);
 		}
+		if (node.customCost) {
+			fields.push(node.customCost.text, node.customCost.key);
+		}
 		for (const badge of node.badges) {
 			fields.push(badge);
 		}
@@ -538,6 +541,10 @@ function buildDecisionCard(node: DecisionGraphDecisionNode): HTMLDivElement {
 	}
 	if (node.iconCount > 1) {
 		badge(meta, "", feLocalize("decisiontree.moreicons", "{0} icons chosen by trigger", node.iconCount));
+	}
+	if (node.customCost) {
+		const { key, text } = node.customCost;
+		badge(meta, "", showLocalisation ? text : key, showLocalisation ? key : text);
 	}
 	for (const text of node.badges) {
 		badge(meta, "", text);

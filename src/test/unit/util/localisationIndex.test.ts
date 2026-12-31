@@ -5,6 +5,7 @@ import { refreshFeatureFlags } from "../../../util/featureflags";
 import {
 	parseLocalisation,
 	getLocalisedText,
+	getLocalisedTextQuick,
 	__resetLocalisationIndexForTests,
 	__testHandlers,
 } from "../../../util/localisationIndex";
@@ -208,6 +209,19 @@ describe("util/localisationIndex", () => {
 				it(name, async () => {
 					define({ KEY: written });
 					assert.strictEqual(await getLocalisedText("KEY", "en"), expected);
+				});
+			}
+
+			for (const [name, written, expected] of [
+				["sets two costs apart", "£command_power  §Y10§!   £GFX_treasury|2£ §Y1.5§!", "command power 10, treasury 1.5"],
+				["names an icon beside words as well", "£treasury 1.5% of GDP   £pol_power §Y25§!", "treasury 1.5% of GDP, pol power 25"],
+				["sets apart what a value, a percentage or a bracket ends", "£a [?b|2]   £c 1%   £d 1 (x)   £e 2", "a [?b|2], c 1%, d 1 (x), e 2"],
+				["puts no comma into a sentence", "Costs:   £pol_power 5 and £treasury  §Y1§!", "Costs: pol power 5 and treasury 1"],
+				["names a lone icon", "£trigger_yes", "trigger yes"],
+			]) {
+				it(`${name} in a cost`, async () => {
+					define({ KEY: written });
+					assert.strictEqual(await getLocalisedTextQuick("KEY", "cost"), expected);
 				});
 			}
 

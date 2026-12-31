@@ -1,5 +1,9 @@
 Unreleased
 
+  Bugfixes:
+- [ Decision Previewer ] A decision with a custom cost now shows what it costs, such as `treasury 1.5, pol power 25`, instead of the name of that text. Hovering shows the name, and the search box finds both. Issue #1091.
+- [ Balance of Power Previewer ] Two costs of one decision are now set apart with a comma. Issue #1091.
+
 v1.1.57
 
   Functionality:

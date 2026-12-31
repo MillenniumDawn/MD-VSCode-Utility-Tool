@@ -109,6 +109,7 @@ const integrationPayload: DecisionGraphPayload = {
 			isGood: false,
 			selectableMission: false,
 			effects: [{ name: "timeout_effect", ref: 0 }],
+			customCost: { key: "cost_1_5_pp_25", text: "treasury 1.5, pol power 25" },
 		}),
 		{
 			kind: "unresolved",
@@ -429,6 +430,12 @@ describe("webview/decisiontree matchesQuery", () => {
 	it("does not match something the card never says", () => {
 		assert.ok(!decisiontree.matchesQuery(node, "zzz"));
 	});
+
+	it("matches a custom cost by its text and by its key", () => {
+		const mission = integrationPayload.nodes.find((n) => n.id === "d:POL_sre_main_countdown_mission")!;
+		assert.ok(decisiontree.matchesQuery(mission, "pol power 25"));
+		assert.ok(decisiontree.matchesQuery(mission, "cost_1_5"));
+	});
 });
 
 describe("webview/decisiontree chipTextFor", () => {
@@ -735,6 +742,22 @@ describe("webview/decisiontree rendering", () => {
 		toggle.checked = false;
 		toggle.dispatchEvent(new Event("change"));
 		assert.strictEqual(title(), "POL_start_sre");
+
+		toggle.checked = true;
+		toggle.dispatchEvent(new Event("change"));
+	});
+
+	it("shows what a custom cost says, or its key when localisation is turned off, and the other on hover", () => {
+		const cost = () => {
+			const badges = cardFor("d:POL_sre_main_countdown_mission").querySelectorAll<HTMLElement>(".ev-badge");
+			return Array.from(badges, (b) => [b.textContent, b.title]).filter(([, title]) => title !== "");
+		};
+		assert.deepStrictEqual(cost(), [["treasury 1.5, pol power 25", "cost_1_5_pp_25"]]);
+
+		const toggle = document.getElementById("show-localisation") as HTMLInputElement;
+		toggle.checked = false;
+		toggle.dispatchEvent(new Event("change"));
+		assert.deepStrictEqual(cost(), [["cost_1_5_pp_25", "treasury 1.5, pol power 25"]]);
 
 		toggle.checked = true;
 		toggle.dispatchEvent(new Event("change"));
