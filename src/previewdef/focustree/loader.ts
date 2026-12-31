@@ -1,5 +1,5 @@
 import { ContentLoader, LoadResultOD, Dependency, LoaderSession, mergeInLoadResult } from "../../util/loader/loader";
-import { convertFocusFileNodeToJson, extractOrListIds, FocusTree, getFocusTreeWithFocusFile, holdsOnlySharedFocuses, importedPseudoTreesToShow } from "./schema";
+import { convertFocusFileNodeToJson, extractOrListIds, findForeignFocuses, FocusTree, getFocusTreeWithFocusFile, holdsOnlySharedFocuses, importedPseudoTreesToShow } from "./schema";
 import { parseHoi4File } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
@@ -11,6 +11,7 @@ import { focusTitlebarStylesFile, nationalFocusViewGfxFile, getFocusOverlayGfxFi
 import { GuiFileLoader } from "../gui/loader";
 import { buildFocusTreeLayout, findFocusNameBarSprite, findFocusShortcutGui, FocusShortcutGui, FocusTreeLayout, FocusTreeLayoutMode, nationalFocusViewGuiFile } from "./layout";
 import { addInlayGfxWarnings, listGuiGfxFiles, loadFocusInlayWindows, resolveInlayGfxFiles, resolveInlayGuiWindows, resolveInlaysForTree } from "./inlay";
+import { findUndefinedFocuses, focusFolder } from "./undefinedfocuses";
 
 export interface FocusTreeLoaderResult {
     focusTrees: FocusTree[];
@@ -81,7 +82,13 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
 
         const importedFocusTrees = focusTreeDepFiles.flatMap(f => f.result.focusTrees);
 
-        const focusTrees = getFocusTreeWithFocusFile(file, importedFocusTrees, this.file, constants);
+        const foreignFocuses = findForeignFocuses([file]);
+        for (const id of importedFocusTrees.flatMap(ft => Object.keys(ft.focuses))) {
+            foreignFocuses.delete(id);
+        }
+        const undefinedFocuses = await findUndefinedFocuses(foreignFocuses, [this.file, ...focusTreeDependencies]);
+
+        const focusTrees = getFocusTreeWithFocusFile(file, importedFocusTrees, this.file, constants, undefined, undefinedFocuses);
 
         // Include synthetic trees from dependent files (e.g., joint focus trees), unless already merged in
         focusTrees.push(...importedPseudoTreesToShow(focusTrees, importedFocusTrees));
@@ -180,6 +187,8 @@ export class FocusTreeLoader extends ContentLoader<FocusTreeLoaderResult> {
                 ...uniq(focusTrees.flatMap(ft => ft.inlayWindows).map(inlay => inlay.file)),
                 ...inlayGuiFiles,
                 ...focusTreeDependencies,
+                // Any focus file can define a focus that this one names but does not have.
+                ...(foreignFocuses.size > 0 ? [`${focusFolder}/*`] : []),
                 ...mergeInLoadResult(focusTreeDepFiles, 'dependencies'),
                 ...layoutDependencies,
             ]),

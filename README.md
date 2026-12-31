@@ -21,7 +21,8 @@ maintained by the Millennium Dawn team. Very big shoutout to AngriestBird for he
 prerequisite and mutually exclusive links, shared and joint focus trees merged into the tree that
 uses them, focus inlay windows and dynamic focus icons. The preview reports layout mistakes that
 would render wrong in game — overlapping focuses, misplaced shared focuses, broken relative
-positions — as a clickable list and as red markers on the tree itself. Shift+click a focus to
+positions — and prerequisites or mutually exclusive focuses that do not exist, as a clickable list
+and as red markers on the tree itself. Shift+click a focus to
 isolate its prerequisite lines, tick focuses off as completed to see which branches open up, and
 search a tree by focus ID or the translated name on its card.
 

@@ -8,6 +8,7 @@ import * as gfxindex from "../../../../util/gfxindex";
 import * as hoiparser from "../../../../hoiformat/hoiparser";
 import * as installpath from "../../../../util/installpath";
 import * as moddependencies from "../../../../util/moddependencies";
+import * as modfile from "../../../../util/modfile";
 import * as parentmods from "../../../../util/parentmods";
 import * as vsccommon from "../../../../util/vsccommon";
 import { LoaderSession } from "../../../../util/loader/loader";
@@ -202,6 +203,18 @@ describe("previewdef/mio/loader organization includes", () => {
 				assert.deepStrictEqual(missingWarnings(result.mios[0]!), []);
 			});
 		}
+
+		it("is reported without an install path when the mod replaces the folder", async () => {
+			game = undefined;
+			mock.method(modfile, "getSelectedModFileUri", async () => "/mod/my.mod");
+			mock.method(vsccommon, "isFile", async () => true);
+			mock.method(vsccommon, "getLastModifiedAsync", async () => 1);
+			mock.method(vsccommon, "readFile", async () => Buffer.from(`replace_path = "${folder}"`));
+			handOver({ Uri: { parse: (text: string) => text as never, joinPath: () => "/parent/descriptor.mod" as never }, workspace: { getConfiguration: () => ({}) } });
+			await write(`${folder}/A.txt`, "a = { include = typo_org }");
+			const { result } = await new MioLoader(`${folder}/A.txt`).load(new LoaderSession(false));
+			assert.strictEqual(missingWarnings(result.mios[0]!).length, 1);
+		});
 
 		it("is looked for in parent mods that are still being found", async () => {
 			let settle!: () => void;
