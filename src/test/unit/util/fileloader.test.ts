@@ -14,7 +14,7 @@ import { Logger } from "../../../util/logger";
 import { listIndexFiles } from "../../../util/indexListing";
 import { clearInstallPathCache } from "../../../util/installpath";
 import { openZipIndex } from "../../../util/nativezip";
-import { clearParentModCache } from "../../../util/parentmods";
+import { clearParentModCache, resetParentModsForTest, setResolvedDependencies } from "../../../util/parentmods";
 import { cacheNamespaceFor } from "../../../util/indexCache";
 
 // A copy of fileloader per test: openedDocumentUriFor keeps its map of open documents in module
@@ -831,4 +831,58 @@ describe("util/fileloader DLC zip directory listings", function () {
 			false,
 		);
 	});
+});
+
+describe("util/fileloader canSearchEverySource", () => {
+	const folder = "common/national_focus";
+	let folders: string[];
+	let installPath: string;
+	let descriptor: string;
+
+	beforeEach(() => {
+		folders = ["/game", "/parent"];
+		installPath = "/game";
+		descriptor = 'name = "Mod"';
+		handOver({
+			FileType: { File: 1, Directory: 2 },
+			Uri: { file: (p: string) => uri(p), parse: (p: string) => uri(p.replace(/^file:\/\//, "")), joinPath: (base: vscode.Uri, ...parts: string[]) => uri(path.posix.join(base.path, ...parts)) },
+			workspace: {
+				workspaceFolders: [{ uri: uri("/mod") }],
+				getConfiguration: () => ({ installPath, modFile: "/mod/my.mod", parentModPaths: ["/parent"] }),
+				fs: {
+					stat: async ({ path: p }: vscode.Uri) => {
+						if (p !== "/mod/my.mod" && !folders.includes(p)) {
+							throw new Error("ENOENT");
+						}
+						return { type: folders.includes(p) ? 2 : 1, mtime: 1 };
+					},
+					readFile: async () => Buffer.from(descriptor),
+				},
+			},
+		});
+		clearInstallPathCache();
+		resetParentModsForTest();
+	});
+
+	afterEach(() => {
+		clearInstallPathCache();
+		resetParentModsForTest();
+	});
+
+	const replaced = `replace_path = "${folder}"`;
+	for (const [expected, when, arrange] of [
+		[true, "the game and the parent mod are there", () => {}],
+		[false, "no game folder is set", () => { installPath = ""; }],
+		[false, "the game folder does not exist", () => { folders = ["/parent"]; }],
+		[false, "the parent mod's folder does not exist", () => { folders = ["/game"]; }],
+		[false, "a mod it depends on was not found", () => { setResolvedDependencies([], ["Millennium Dawn"]); }],
+		[true, "no game folder is set and the mod replaces the folder", () => { installPath = ""; descriptor = replaced; }],
+		[false, "no game folder is set and the mod replaces another folder", () => { installPath = ""; descriptor = 'replace_path = "events"'; }],
+		[false, "the mod replaces the folder and its parent mod's does not exist", () => { folders = ["/game"]; descriptor = replaced; }],
+	] as const) {
+		it(`is ${expected} when ${when}`, async () => {
+			arrange();
+			assert.strictEqual(await freshFileloader().canSearchEverySource(folder), expected);
+		});
+	}
 });

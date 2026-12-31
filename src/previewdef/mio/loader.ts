@@ -4,13 +4,10 @@ import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import { Mio, getMioDefinitions, getMiosFromFile } from "./schema";
 import { getGfxContainerFiles } from "../../util/gfxindex";
-import { listFilesFromModOrHOI4, readFileFromModOrHOI4 } from "../../util/fileloader";
+import { canSearchEverySource, listFilesFromModOrHOI4, readFileFromModOrHOI4 } from "../../util/fileloader";
 import { nationalFocusViewGfxFile } from "../../util/hoi4gui/exclusivelinkimages";
 import { error as logError } from "../../util/debug";
-import { getEffectiveInstallPathUri } from "../../util/installpath";
 import { whenModDependenciesSettled } from "../../util/moddependencies";
-import { getParentModUris, getUnresolvedDependencies } from "../../util/parentmods";
-import { isDirectory } from "../../util/vsccommon";
 
 export interface MioLoaderResult {
     mios: Mio[];
@@ -32,16 +29,6 @@ interface MioCandidate {
 }
 
 const mioPaths = (dependencies: Dependency[]) => dependencies.filter(d => d.type === 'mio').map(d => d.path);
-
-// Whether the game and every mod this one extends are there to search. If one is not, an organization
-// found nowhere may be defined in it.
-async function canSearchEverySource(): Promise<boolean> {
-    const game = getEffectiveInstallPathUri();
-    if (game === undefined || getUnresolvedDependencies().length > 0) {
-        return false;
-    }
-    return (await Promise.all([game, ...getParentModUris()].map(isDirectory))).every(Boolean);
-}
 
 // A discovery candidate is only parsed here. Recursing through MioLoader would manufacture
 // A -> B -> A whenever two organization files share the same discovery folder.
@@ -145,7 +132,7 @@ export class MioLoader extends ContentLoader<MioLoaderResult> {
         const mios = getMiosFromFile(root.node, this.file, {
             files: Array.from(sources.values(), source => ({ node: source.node, filePath: source.filePath, dependencies: lookupOrder(source) })),
             dependencies: lookupOrder(root),
-            searchedEverySource: includes.length > 0 && await canSearchEverySource(),
+            searchedEverySource: includes.length > 0 && await canSearchEverySource(mioOrgDir),
         });
         const gfxDependencies = [
             ...[root, ...sources.values()].flatMap(source => source.explicitDependencies).filter(d => d.type === 'gfx').map(d => d.path),

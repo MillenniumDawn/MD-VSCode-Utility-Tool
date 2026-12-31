@@ -338,6 +338,7 @@ export function getFocusTreeWithFocusFile(
 	filePath: string,
 	constants: {},
 	useConditionInFocus = getFlags().useConditionInFocus,
+	undefinedFocuses: ReadonlySet<string> = new Set(),
 ): FocusTree[] {
 	const focusTrees: FocusTree[] = [];
 	const sharedConditionExprs: ConditionItem[] = [];
@@ -348,6 +349,7 @@ export function getFocusTreeWithFocusFile(
 		filePath,
 		sharedWarnings,
 		constants,
+		undefinedFocuses,
 	);
 	const jointConditionExprs: ConditionItem[] = [];
 	const jointWarnings: FocusWarning[] = [];
@@ -357,6 +359,7 @@ export function getFocusTreeWithFocusFile(
 		filePath,
 		jointWarnings,
 		constants,
+		undefinedFocuses,
 	);
 	const hasSharedFocuses = file.shared_focus.length > 0;
 	const hasJointFocuses = file.joint_focus.length > 0;
@@ -426,6 +429,7 @@ export function getFocusTreeWithFocusFile(
 			filePath,
 			warnings,
 			constants,
+			undefinedFocuses,
 		);
 
 		if (useConditionInFocus) {
@@ -580,12 +584,28 @@ function flattenFocusGroups(
 	return result;
 }
 
+/** The focuses `files` name in a `prerequisite` or a `mutually_exclusive`, but do not define. */
+export function findForeignFocuses(files: HOIPartial<FocusFile>[]): Set<string> {
+	const focuses = files.flatMap((file) => [
+		...file.focus_tree.flatMap((tree) => tree.focus),
+		...flattenFocusGroups(file.shared_focus),
+		...flattenFocusGroups(file.joint_focus),
+	]);
+	const defined = new Set(focuses.map((focus) => focus.id));
+	return new Set(
+		focuses
+			.flatMap((focus) => [...flatten(prerequisiteIds(focus)), ...exclusiveIds(focus)])
+			.filter((id) => id !== "" && !defined.has(id)),
+	);
+}
+
 function getFocuses(
 	hoiFocuses: HOIPartial<FocusDef>[],
 	conditionExprs: ConditionItem[],
 	filePath: string,
 	warnings: FocusWarning[],
 	constants: {},
+	undefinedFocuses: ReadonlySet<string>,
 ): Record<string, Focus> {
 	const focuses: Record<string, Focus> = {};
 
@@ -596,6 +616,7 @@ function getFocuses(
 			filePath,
 			warnings,
 			constants,
+			undefinedFocuses,
 		);
 		if (focus !== null) {
 			if (focus.id in focuses) {
@@ -659,6 +680,7 @@ function getFocus(
 	filePath: string,
 	warnings: FocusWarning[],
 	constants: {},
+	undefinedFocuses: ReadonlySet<string>,
 ): Focus | null {
 	const id = hoiFocus.id ?? `[missing_id_${randomString(8)}]`;
 
@@ -677,14 +699,30 @@ function getFocus(
 	const y = hoiFocus.y ?? 0;
 	const relativePositionId = hoiFocus.relative_position_id;
 
-	const exclusive = hoiFocus.mutually_exclusive
-		.flatMap((f) => f.focus.concat(extractOrListIds(f.or)))
-		.filter((s): s is string => s !== undefined);
-	const prerequisite = hoiFocus.prerequisite.map((p) =>
-		p.focus
-			.concat(extractOrListIds(p.or))
-			.filter((s): s is string => s !== undefined),
-	);
+	const exclusive = exclusiveIds(hoiFocus);
+	const prerequisite = prerequisiteIds(hoiFocus);
+	for (const missing of uniq(flatten(prerequisite)).filter((p) => undefinedFocuses.has(p))) {
+		warnings.push({
+			text: localize(
+				"focustree.warnings.prerequisitemissing",
+				"Prerequisite {0} of focus {1} does not exist.",
+				missing,
+				id,
+			),
+			source: id,
+		});
+	}
+	for (const missing of uniq(exclusive).filter((e) => undefinedFocuses.has(e))) {
+		warnings.push({
+			text: localize(
+				"focustree.warnings.exclusivemissing",
+				"Mutually exclusive focus {0} of focus {1} does not exist.",
+				missing,
+				id,
+			),
+			source: id,
+		});
+	}
 	const icon = parseFocusIcon(
 		hoiFocus.icon.filter((v): v is Raw => v !== undefined).map((v) => v._raw),
 		constants,
@@ -734,6 +772,20 @@ function getFocus(
 		file: filePath,
 		text,
 	};
+}
+
+function exclusiveIds(focus: HOIPartial<FocusDef>): string[] {
+	return focus.mutually_exclusive
+		.flatMap((f) => f.focus.concat(extractOrListIds(f.or)))
+		.filter((s): s is string => s !== undefined);
+}
+
+function prerequisiteIds(focus: HOIPartial<FocusDef>): string[][] {
+	return focus.prerequisite.map((p) =>
+		p.focus
+			.concat(extractOrListIds(p.or))
+			.filter((s): s is string => s !== undefined),
+	);
 }
 
 function focusDependents(focuses: Record<string, Focus>): Map<string, Focus[]> {
