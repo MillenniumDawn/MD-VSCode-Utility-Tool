@@ -4,6 +4,8 @@ Unreleased
 - In Restricted Mode, the paths and file lists in the opened folder's own `.vscode/settings.json` are now ignored until you trust the folder. Before, a folder from somebody else could choose where the extension reads files and where it saves the focus tree report. Issue #1085.
 - [ Focus Tree Previewer ] An open focus tree now shows new icons after you pick the game folder or another mod file, or add a .gfx file, instead of keeping blank or old ones until you reopen it. A picture replaced outside VS Code shows after the next edit of the tree. Issue #1086.
 - [ Previews ] An open preview now shows a localisation text about a second after you edit it, instead of keeping the old one until you also edit the previewed file. Issue #1088.
+- [ Previews ] Percentages such as `attack_bonus_against`, `send_volunteer_divisions_required` and everything in an `equipment_bonus` read as `+5%`, no longer as `+0.05`. Issue #1089.
+- [ Previews ] Modifiers are now green when they help you: less division training time, fewer air accidents, cheaper equipment, more recruitable population. Many were colored the wrong way round. Issue #1089.
 
 v1.1.57
 
