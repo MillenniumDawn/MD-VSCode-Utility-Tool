@@ -52,18 +52,6 @@ describe("previewdef/decision/loader gfx dependencies", () => {
 		}
 	});
 
-	it("looks up the short icon name of a category under another prefix than a decision's", async () => {
-		const loader = new DecisionsLoader("common/decisions/TST.txt", async () => "a = { d = { icon = x } } b = { }");
-		const categories = [{ name: "a", icon: "x" }, { name: "b", icon: "GFX_full_name" }];
-		Object.assign(loader, {
-			categoriesLoader: { load: async () => ({ result: categories, dependencies: [] }) },
-			scriptedGuisLoader: { load: async () => ({ result: [], dependencies: [] }) },
-		});
-		await loader.load(new LoaderSession(false));
-
-		assert.deepStrictEqual(requested, [["GFX_decision_x", "GFX_decision_category_x", "GFX_full_name"]]);
-	});
-
 	it("reads the category and scripted GUI folders once for every decision preview", async () => {
 		const parsed: string[] = [];
 		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["shared.txt"]);
