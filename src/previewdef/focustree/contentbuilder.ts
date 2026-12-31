@@ -831,28 +831,32 @@ async function renderShortcut(
             pointer-events: none;
         `)}"></div>`;
     };
+    let width: number;
+    let height: number;
     // Its own box rather than the shared textbox renderer: that one centres a single line by its
-    // line height, and a shortcut name wraps onto two.
-    const text = (x: number, y: number, width: number, height: number, fontSize: number) =>
-        `<div class="${styleTable.oneTimeStyle('shortcut-name', () => `
+    // line height, and a shortcut name wraps. The box takes the height the button has left above and
+    // below it as well, so that a name of four or five lines is not cut.
+    const text = (x: number, y: number, boxWidth: number, boxHeight: number, fontSize: number) => {
+        const free = Math.max(0, Math.min(y, height - y - boxHeight));
+        return `<div class="${styleTable.oneTimeStyle('shortcut-name', () => `
             position: absolute;
             left: ${x}px;
-            top: ${y}px;
-            width: ${width}px;
-            height: ${height}px;
+            top: ${y - free}px;
+            width: ${boxWidth}px;
+            height: ${boxHeight + 2 * free}px;
             font-size: ${fontSize}px;
         `)} ${styleTable.style('shortcut-name-common', () => `
             display: flex;
             align-items: center;
             justify-content: center;
             text-align: center;
+            line-height: 1.05;
             overflow: hidden;
             overflow-wrap: anywhere;
             pointer-events: none;
         `)}">${escapeAttr(label)}</div>`;
+    };
 
-    let width: number;
-    let height: number;
     let content: string;
     let hasArt = false;
     if (item) {
@@ -891,23 +895,24 @@ async function renderShortcut(
     } else {
         const fallback = fallbackShortcutItem;
         ({ width, height } = fallback.size);
-        content = `<div class="${styleTable.style('shortcut-item-plain', () => `
-                position: absolute;
-                inset: 0;
-                box-sizing: border-box;
-                border: 1px solid var(--vscode-panel-border);
-                border-radius: 4px;
-                background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-            `)}"></div>` +
-            icon(fallback.icon.x, fallback.icon.y, fallback.icon.scale, true) +
+        content = icon(fallback.icon.x, fallback.icon.y, fallback.icon.scale, true) +
             text(fallback.name.x, fallback.name.y, fallback.name.width, fallback.name.height, fallback.name.fontSize);
     }
 
-    // White on the game's button art. With none behind it, the label follows the theme.
+    // White on the game's button art. With none behind it, the label follows the theme on a plain
+    // box, since the panel lies over the focuses.
     const artClass = !hasArt ? '' : styleTable.style('shortcut-item-art', () => `
         color: white;
         text-shadow: 0 0 3px black, 0px 0px 5px black;
     `);
+    const plainBox = hasArt ? '' : `<div class="${styleTable.style('shortcut-item-plain', () => `
+        position: absolute;
+        inset: 0;
+        box-sizing: border-box;
+        border: 1px solid var(--vscode-panel-border);
+        border-radius: 4px;
+        background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    `)}"></div>`;
 
     return `<div data-shortcut-index="${index}" title="${escapeAttr(shortcut.target)}" class="${styleTable.oneTimeStyle('shortcut-item', () => `
         position: relative;
@@ -915,7 +920,7 @@ async function renderShortcut(
         width: ${width}px;
         height: ${height}px;
         cursor: pointer;
-    `)} ${artClass}">${content}</div>`;
+    `)} ${artClass}">${plainBox}${content}</div>`;
 }
 
 // The button that folds the shortcuts away: toggle_shortcuts from nationalfocusview.gui, or a
