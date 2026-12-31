@@ -164,9 +164,10 @@ async function buildDecisionNode(
 	effectBlocks: EffectTreeNode[][],
 	effectIndex: Map<string, number>,
 ): Promise<DecisionGraphDecisionNode> {
-	const [name, desc, modifiers] = await Promise.all([
+	const [name, desc, customCost, modifiers] = await Promise.all([
 		localise(decision.nameKey),
 		localise(decision.descKey),
+		decision.customCostText ? localise(decision.customCostText, "cost") : undefined,
 		formatModifiers(decision.modifiers, loadResult.modifierDefinitions),
 	]);
 
@@ -199,6 +200,7 @@ async function buildDecisionNode(
 		isGood: decision.isGood,
 		selectableMission: decision.selectableMission,
 		fireOnlyOnce: decision.fireOnlyOnce,
+		customCost,
 		badges: badgesOf(decision),
 		modifiers,
 		allowed: decision.allowed,
@@ -272,9 +274,7 @@ async function buildIcon(
 function badgesOf(decision: HOIDecision): string[] {
 	const badges: string[] = [];
 
-	if (decision.customCostText) {
-		badges.push(decision.customCostText);
-	} else if (decision.cost !== undefined) {
+	if (!decision.customCostText && decision.cost !== undefined) {
 		badges.push(localize("decisiontree.cost", "Cost {0}", decision.cost));
 	}
 	// A name gets the whole word: the short "d" would read as its last letter.
