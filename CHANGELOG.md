@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ World Map ] The hover box of a big strategic region no longer runs off the top of the map. It lists the first 50 provinces and counts the rest, and it always starts where you can read it. The hover box of a state with resources no longer runs off the bottom. Issue #1102.
+
 v1.1.57
 
   Functionality:

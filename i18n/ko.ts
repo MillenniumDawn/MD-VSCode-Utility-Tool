@@ -397,6 +397,7 @@ const table: Partial<typeof __table> = {
     "worldmap.tooltip.impassable": "통행불가",
     "worldmap.tooltip.impassableignoredlinks": "통행불가 무시 연결",
     "worldmap.tooltip.manpower": "인력",
+    "worldmap.tooltip.more": "외 {0}개",
     "worldmap.tooltip.navalterrain": "해상 지형",
     "worldmap.tooltip.owner": "소유자",
     "worldmap.tooltip.province": "프로빈스",

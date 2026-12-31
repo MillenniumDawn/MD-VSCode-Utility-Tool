@@ -428,6 +428,7 @@ const table: Partial<typeof __table> = {
     "worldmap.tooltip.impassable": "Impassable",
     "worldmap.tooltip.impassableignoredlinks": "Impassable ignored links",
     "worldmap.tooltip.manpower": "Manpower",
+    "worldmap.tooltip.more": "and {0} more",
     "worldmap.tooltip.navalterrain": "Naval terrain",
     "worldmap.tooltip.owner": "Owner",
     "worldmap.tooltip.province": "Province",

@@ -527,7 +527,7 @@ ${feLocalize("worldmap.tooltip.supplyvalue", "Supply value")}=${supplyArea.value
 `
 		: ""
 }
-${feLocalize("worldmap.tooltip.provinces", "Provinces")}=${state.provinces.join(",")}
+${feLocalize("worldmap.tooltip.provinces", "Provinces")}=${listIds(state.provinces)}
 ${worldMap
 	.getStateWarnings(state, supplyArea)
 	.map((v) => "|r|" + v)
@@ -558,7 +558,7 @@ ${feLocalize("worldmap.tooltip.navalterrain", "Naval terrain")}=${strategicRegio
 `
 		: ""
 }
-${feLocalize("worldmap.tooltip.provinces", "Provinces")}=${strategicRegion.provinces.join(",")}
+${feLocalize("worldmap.tooltip.provinces", "Provinces")}=${listIds(strategicRegion.provinces)}
 ${worldMap
 	.getStrategicRegionWarnings(strategicRegion)
 	.map((v) => "|r|" + v)
@@ -576,12 +576,21 @@ function renderSupplyAreaTooltip(
 		`
 ${feLocalize("worldmap.tooltip.supplyarea", "Supply area")}=${supplyArea.id}
 ${feLocalize("worldmap.tooltip.supplyvalue", "Supply value")}=${supplyArea.value}
-${feLocalize("worldmap.tooltip.states", "States")}=${supplyArea.states.join(",")}
+${feLocalize("worldmap.tooltip.states", "States")}=${listIds(supplyArea.states)}
 ${worldMap
 	.getSupplyAreaWarnings(supplyArea)
 	.map((v) => "|r|" + v)
 	.join("\n")}`,
 	);
+}
+
+// A strategic region can have hundreds of provinces, more than fit on the map.
+const maxListedIds = 50;
+
+function listIds(ids: number[]): string {
+	const rest = ids.length - maxListedIds;
+	const listed = ids.slice(0, maxListedIds).join(",");
+	return rest > 0 ? `${listed}\n${feLocalize("worldmap.tooltip.more", "and {0} more", rest)}` : listed;
 }
 
 // Splits a tooltip into rendered lines, carrying a |r| colour prefix onto every wrapped piece of
@@ -678,22 +687,24 @@ function renderTooltip(
 	);
 	let height = fontSize * text.length + linePadding * (text.length - 1);
 
-	if (cursorX + toolTipOffsetX + width + 2 * marginX > session.canvasWidth) {
-		toolTipOffsetX = -10 - (width + 2 * marginX);
-	}
-
-	if (cursorY + toolTipOffsetY + height + 2 * marginY > session.canvasHeight) {
-		toolTipOffsetY = -10 - (height + 2 * marginY);
-	}
-	backCanvasContext.strokeStyle = "#7F7F7F";
-	backCanvasContext.fillStyle = "white";
-	backCanvasContext.textBaseline = "top";
-
 	if (sizeCallback) {
 		const result = sizeCallback(width, height);
 		width = result.width;
 		height = result.height;
 	}
+
+	// On the other side of the cursor where it would not fit, but never past the edge there: the box
+	// starts with what the reader looks for.
+	if (cursorX + toolTipOffsetX + width + 2 * marginX > session.canvasWidth) {
+		toolTipOffsetX = Math.max(-10 - (width + 2 * marginX), -cursorX);
+	}
+
+	if (cursorY + toolTipOffsetY + height + 2 * marginY > session.canvasHeight) {
+		toolTipOffsetY = Math.max(-10 - (height + 2 * marginY), topBarHeight - cursorY);
+	}
+	backCanvasContext.strokeStyle = "#7F7F7F";
+	backCanvasContext.fillStyle = "white";
+	backCanvasContext.textBaseline = "top";
 
 	backCanvasContext.fillRect(
 		cursorX + toolTipOffsetX,
