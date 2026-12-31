@@ -1,5 +1,8 @@
 Unreleased
 
+  Functionality:
+- [ Previews ] Preview Localization offers Korean, so the previews can show the texts from `localisation/korean`. Issue #1103.
+
 v1.1.57
 
   Functionality:
