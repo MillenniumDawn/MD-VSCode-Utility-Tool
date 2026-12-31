@@ -89,6 +89,15 @@ const textureInfoCache = new PromiseCache<SpriteTextureInfo | undefined>({
 });
 
 /**
+ * The files that may define a sprite the gfx index does not know. The index holds every .gfx file
+ * under interface/, so with it on only the others are left: those that a setting, the .mod file or a
+ * `#!gfx:` marker names by hand.
+ */
+function filesToSearch(gfxFilePaths: string[]): string[] {
+	return getFlags().gfxIndex ? gfxFilePaths.filter((path) => !/^interface[\\/]/i.test(path)) : gfxFilePaths;
+}
+
+/**
  * The size and version of the texture behind a sprite, looked up as getSpriteByGfxName does.
  * Undefined when the sprite or its texture is missing, or the texture's header is unreadable.
  */
@@ -97,7 +106,7 @@ export async function getSpriteTextureInfo(
 	gfxFilePaths: string[],
 ): Promise<SpriteTextureInfo | undefined> {
 	const indexed = await getGfxContainerFile(name);
-	const candidates = indexed ? [indexed] : getFlags().gfxIndex ? [] : gfxFilePaths;
+	const candidates = indexed ? [indexed] : filesToSearch(gfxFilePaths);
 	for (const gfxFilePath of candidates) {
 		const sprite = (await gfxMapCache.get(gfxFilePath))[name];
 		const info = sprite && (await textureInfoCache.get(sprite.texturefile));
@@ -249,17 +258,10 @@ export async function getSpriteByGfxName(
 
 	iconResolveStats.indexMiss++;
 
-	// When the gfx index is enabled it is authoritative: a miss means the sprite is defined in no
-	// indexed gfx file. The `gfxFilePath` fallback list is itself derived from index hits, so
-	// scanning it cannot find the sprite either. Return undefined immediately instead of re-parsing
-	// every gfx file for each unresolved focus icon.
-	if (getFlags().gfxIndex) {
-		return undefined;
-	}
-
 	if (Array.isArray(gfxFilePath)) {
-		const gfxMaps = await gfxMapsMemo(gfxFilePath.join("\n"));
-		for (const [i, path] of gfxFilePath.entries()) {
+		const candidates = filesToSearch(gfxFilePath);
+		const gfxMaps = await gfxMapsMemo(candidates.join("\n"));
+		for (const [i, path] of candidates.entries()) {
 			iconResolveStats.scanIterations++;
 			// A sprite whose texture is missing does not end the scan: a later file may define it too.
 			if (gfxMaps[i]?.[name] !== undefined) {
@@ -269,10 +271,10 @@ export async function getSpriteByGfxName(
 				}
 			}
 		}
-		return undefined;
-	} else {
+	} else if (filesToSearch([gfxFilePath]).length > 0) {
 		return await spriteCache.get(gfxFilePath + "?" + name);
 	}
+	return undefined;
 }
 
 // The file that was read can be a .dds standing in for a missing .png or .tga, so the token covers it

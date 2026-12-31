@@ -14,6 +14,7 @@ Unreleased
 - [ Balance of Power Previewer ] Two costs of one decision are now set apart with a comma. Issue #1091.
 - [ Decision Previewer ] The button on each category card that folds its decisions is visible now. It is an arrow at the end of the title. Issue #1093.
 - [ Decision Previewer ] A category whose icon is written with a short name, such as `icon = generic`, now shows its own icon instead of none or that of a decision. Issue #1094.
+- [ Previews ] Icons from a .gfx file outside `interface/` are now also found with the GFX index on, when a setting, the `.mod` file or a `#!gfx:` marker names that file. Issue #1097.
 
 v1.1.57
 
