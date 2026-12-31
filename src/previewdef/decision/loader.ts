@@ -5,7 +5,7 @@ import {
 	LoaderSession,
 	mergeInLoadResult,
 } from "../../util/loader/loader";
-import { parseHoi4File } from "../../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import flatten from "lodash/flatten";
@@ -99,7 +99,9 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 		);
 
 		const decisions = getDecisionsFromFile(
-			parseHoi4File(content, localize("infile", "In file {0}:\n", this.file)),
+			resolveScriptVariables(
+				parseHoi4File(content, localize("infile", "In file {0}:\n", this.file)),
+			),
 			this.file,
 		);
 

@@ -27,4 +27,24 @@ describe("previewdef/decision/graph payload", () => {
 		assert.strictEqual(calls[0]!.repeated, true);
 		assert.strictEqual(conditionToString(calls[0]!.condition), "has_war = yes");
 	});
+
+	it("writes a timer as days, by number or by the name of its variable", async () => {
+		handOver({ workspace: { getConfiguration: () => ({}) } });
+		const decisions = getDecisionsFromFile(parse(`
+			cat = {
+				number = { days_remove = 90 days_re_enable = 0 }
+				variable = { days_remove = var:t_days days_re_enable = ROOT.t_days }
+				neither = { }
+			}
+		`), "test.txt");
+		const payload = await buildDecisionGraphPayload({
+			decisions, categories: {}, scriptedGuis: {}, guiWindows: {},
+			modifierDefinitions: {}, gfxFiles: [],
+		}, new StyleTable());
+
+		assert.deepStrictEqual(
+			payload.nodes.flatMap((node) => (node.kind === "decision" ? [node.badges] : [])),
+			[["Runs 90d", "Cooldown 0d"], ["Runs var:t_days days", "Cooldown ROOT.t_days days"], []],
+		);
+	});
 });
