@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Focus Tree Previewer ] Long names in the shortcut panel are no longer cut off. When the game's button picture is missing, the names get a plain background, so you can read them over the focus icons. Issue #1105.
+
 v1.1.57
 
   Functionality:
