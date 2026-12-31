@@ -4,6 +4,7 @@
     "hoi4modutilities.dds.editorName": "Предпросмотр DDS",
     "hoi4modutilities.tga.editorName": "Предпросмотр TGA",
     "hoi4modutilities.displayName": "Millennium Dawn HOI4 Полезные расширения для VSC",
+    "hoi4modutilities.untrustedWorkspaces.desc": "Пока вы не доверяете папке, пути и списки файлов из её собственных настроек не учитываются: например, папка игры, файл мода, родительские моды и папка отчёта. Предпросмотр работает, и ваши пользовательские настройки действуют.",
     "hoi4modutilities.useConditionInFocus.title": "Показать условия в фокусах",
     "hoi4modutilities.useConditionInFocus.desc": "Отображать условия в предпросмотре дерева фокусов. Требуется перезагрузка после изменения.",
     "hoi4modutilities.focusTreeLayout.title": "Дерево фокусов: макет",

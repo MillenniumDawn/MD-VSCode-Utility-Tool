@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- In Restricted Mode, the paths and file lists in the opened folder's own `.vscode/settings.json` are now ignored until you trust the folder. Before, a folder from somebody else could choose where the extension reads files and where it saves the focus tree report. Issue #1085.
+
 v1.1.57
 
   Functionality:
