@@ -16,6 +16,8 @@ Unreleased
 - [ Decision Previewer ] A category whose icon is written with a short name, such as `icon = generic`, now shows its own icon instead of none or that of a decision. Issue #1094.
 - [ Previews ] Icons from a .gfx file outside `interface/` are now also found with the GFX index on, when a setting, the `.mod` file or a `#!gfx:` marker names that file. Issue #1097.
 - [ Previews ] With the GFX index off, which is the default, every preview now finds pictures in all .gfx files under `interface/`. Idea, decision, character, event, technology, balance of power and GUI previews only searched a few of them, so most of a mod's pictures were missing. Issue #1095.
+- [ GUI Previewer ] Parts of a window above or left of its corner are shown. They were cut off or hidden under the toolbar, and some windows looked empty. Issue #1096.
+- [ Decision Previewer ] A category card shows the whole custom GUI. Parts outside the window's own size were cut off.
 
 v1.1.57
 

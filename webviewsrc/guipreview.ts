@@ -1,6 +1,7 @@
 import { applyIconState } from "../src/previewdef/toolbaricons";
 import { Checkbox } from "./util/checkbox";
 import { feLocalize } from "./util/i18n";
+import { overhang } from "./util/overhang";
 import {
 	setState,
 	getState,
@@ -16,6 +17,8 @@ const existingCheckboxes: Checkbox[] = [];
 initCommon();
 
 let toggleVisibilityContentVisible = getState().toggleVisibilityContentVisible;
+// How far the shown window is moved for the parts that stick out at its left and its top.
+let room = { left: 0, top: 0 };
 
 function folderChange(folder: string) {
 	const elements = document.getElementsByClassName("containerwindow");
@@ -41,6 +44,11 @@ function setupContainerWindowToggles(folder: string) {
 	toggleVisibilityContentInner.replaceChildren();
 	const root = document.getElementById(folder)?.firstElementChild;
 	const windows = Array.from(root?.querySelectorAll<HTMLElement>("[data-window-name]") ?? []);
+	// Measured with every window shown, so that hiding one leaves the others where they are.
+	windows.forEach((win) => {
+		win.style.display = "block";
+	});
+	makeRoom();
 
 	const toggleVisibility = document.getElementById(
 		"toggleVisibility",
@@ -91,6 +99,18 @@ function setupContainerWindowToggles(folder: string) {
 	}
 }
 
+function makeRoom() {
+	const mainContent = document.getElementById("mainContent") as HTMLDivElement;
+	room = overhang(mainContent);
+	mainContent.style.left = `${room.left}px`;
+	mainContent.style.top = `${room.top}px`;
+}
+
+// The view starts with the window's corner in its first third, however far parts stick out.
+function scrollToWindow() {
+	window.scroll(room.left - window.innerWidth / 3, room.top - window.innerHeight / 3);
+}
+
 function refreshToggleVisibilityContent() {
 	const mainContent = document.getElementById("mainContent") as HTMLDivElement;
 	const toggleVisibilityContent = document.getElementById(
@@ -125,6 +145,7 @@ window.addEventListener(
 		folderSelector.addEventListener("change", function () {
 			setState({ containerWindowVisibilities: {} });
 			folderChange(this.value);
+			scrollToWindow();
 		});
 
 		refreshToggleVisibilityContent();
@@ -137,7 +158,12 @@ window.addEventListener(
 			setState({ toggleVisibilityContentVisible });
 		});
 
-		scrollToState();
+		const { xOffset, yOffset } = getState();
+		if (xOffset === undefined && yOffset === undefined) {
+			scrollToWindow();
+		} else {
+			scrollToState();
+		}
 		subscribeRefreshButton();
 	}),
 );

@@ -699,9 +699,9 @@ describe("webview/decisiontree rendering", () => {
 		) as HTMLElement;
 		assert.ok(frame, "the window must be drawn when the toggle is on");
 		const window_ = frame.querySelector(".dec-gui-window") as HTMLElement;
-		// 800px wide, scaled into a 300px card.
+		// 800px wide, scaled into a 264px card with a border of its own.
 		assert.ok(window_.style.transform.startsWith("scale("));
-		assert.strictEqual(frame.style.width, "300px");
+		assert.strictEqual(frame.style.width, "262px");
 
 		toggle.checked = false;
 		toggle.dispatchEvent(new Event("change"));
