@@ -4,6 +4,7 @@
     "hoi4modutilities.dds.editorName": "DDS预览",
     "hoi4modutilities.tga.editorName": "TGA预览",
     "hoi4modutilities.displayName": "千年黎明 钢四模组工具",
+    "hoi4modutilities.untrustedWorkspaces.desc": "在你信任该文件夹之前，其自身设置中的路径和文件列表（例如游戏文件夹、模组定义文件、父模组和报告文件夹）会被忽略。预览仍可使用，你的用户设置仍然有效。",
     "hoi4modutilities.useConditionInFocus.title": "在国策中显示条件",
     "hoi4modutilities.useConditionInFocus.desc": "在国策树预览中显示条件。更改后需要重启。",
     "hoi4modutilities.focusTreeLayout.title": "国策树：布局",

@@ -51,7 +51,8 @@
 	"browser": "./dist/web-extension.js",
 	"capabilities": {
 		"untrustedWorkspaces": {
-			"supported": true,
+			"supported": "limited",
+			"description": "%hoi4modutilities.untrustedWorkspaces.desc%",
 			"restrictedConfigurations": [
 				"mdHoi4Utilities.installPath",
 				"mdHoi4Utilities.modFile",
