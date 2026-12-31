@@ -1,18 +1,19 @@
 import type * as vscode from 'vscode';
 import { FocusTree, Focus, FocusTreeShortcut, focusTreesToDisplay } from './schema';
-import { getSpriteByGfxName, Image, getImageByPath, iconResolveStats, resetIconResolveStats } from '../../util/image/imagecache';
+import { getSpriteByGfxName, getSpriteSources, getTextureSource, Image, getImageByPath, iconResolveStats, resetIconResolveStats } from '../../util/image/imagecache';
 import { localize, i18nTableAsScript } from '../../util/i18n';
 import { randomString, mapLimit, jsonForScript, CancelledError, CancellationLike, UserError, throwIfCancelled } from '../../util/common';
 import { HOIPartial, toNumberLike, toStringAsSymbolIgnoreCase } from '../../hoiformat/schema';
 import { HoiSyntaxError } from '../../hoiformat/hoiparser';
 import { errorPage, escapeAttr, html, htmlEscape, previewedFileUriScript } from '../../util/html';
 import { GridBoxType, IconType, ButtonType, ContainerWindowType, InstantTextBoxType } from '../../hoiformat/gui';
-import { FocusTreeLoader, ProgressCallback } from './loader';
+import { FocusTreeLoader, FocusTreeLoaderResult, ProgressCallback } from './loader';
 import { LoaderSession } from '../../util/loader/loader';
 import { debug, error } from '../../util/debug';
 import { StyleTable, normalizeForStyle } from '../../util/styletable';
 import { getFlags } from '../../util/featureflags';
 import flatMap from 'lodash/flatMap';
+import uniq from 'lodash/uniq';
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
 import { getDefaultTitlebarImage, getFocusTitlebarImage, getFocusOverlayImage, loadFocusTitlebarStyles } from "./titlebar";
 import { renderContainerWindow, RenderChildTypeMap } from "../../util/hoi4gui/containerwindow";
@@ -236,6 +237,8 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
  */
 export interface FocusTreeIconStyles {
     styleTable: StyleTable;
+    /** Whether a picture these styles were made from is another one by now. */
+    sourcesChanged: () => Promise<boolean>;
 }
 
 export async function buildFocusTreeIconStyles(
@@ -262,6 +265,9 @@ export async function buildFocusTreeIconStyles(
 
         const titlebars = await loadTitlebars(loadResult.result);
         const allFocuses = flatMap(focusTrees, tree => Object.values(tree.focuses));
+        const readSources = () => readPictureSources(focusTrees, loadResult.result, titlebars);
+        // Before the pictures themselves, so that one replaced meanwhile counts as changed.
+        const sources = await readSources();
         await mapLimit(allFocuses, renderConcurrency, async (focus) => {
             throwIfCancelled(token);
             await registerFocusIconAndLayerStyles(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, titlebars, true);
@@ -287,7 +293,7 @@ export async function buildFocusTreeIconStyles(
         debug(`[focustree] icon style pass: load=${Date.now() - tStart}ms | focuses=${focusTrees.length} ` +
             `imageDecodes=${iconResolveStats.imageDecodes} decodeTime=${iconResolveStats.imageDecodeMs}ms`);
 
-        return { styleTable };
+        return { styleTable, sourcesChanged: async () => await readSources() !== sources };
     } catch (e) {
         // Mirrors buildFocusTreePayload: a cancelled pass rethrows so the caller's guards hold, and
         // any other failure keeps whatever CSS is already on the page.
@@ -300,6 +306,25 @@ export async function buildFocusTreeIconStyles(
         error(e);
         return null;
     }
+}
+
+// Where the pictures named in the trees come from right now, one entry per sprite. It costs a look at
+// each file rather than a read, so an edit can afford it.
+async function readPictureSources(focusTrees: FocusTree[], result: FocusTreeLoaderResult, titlebars: Titlebars): Promise<string> {
+    const focuses = focusTrees.flatMap(tree => Object.values(tree.focuses));
+    const sources = (names: (string | undefined)[], gfxFiles: string[]) =>
+        getSpriteSources(uniq(names.filter(name => name !== undefined)), gfxFiles);
+    const inlayOptions = focusTrees.flatMap(tree => tree.inlayWindows)
+        .flatMap(inlay => inlay.scriptedImages)
+        .flatMap(slot => slot.gfxOptions);
+    return JSON.stringify(await Promise.all([
+        getTextureSource(defaultFocusIcon),
+        sources(focuses.flatMap(focus => focus.icon.map(icon => icon.icon)), result.gfxFiles),
+        sources(focuses.map(focus => focus.textIcon && titlebars.styles[focus.textIcon]), [nationalFocusViewGfxFile, ...result.gfxFiles]),
+        sources([result.defaultTitlebarSprite], [nationalFocusViewGfxFile, ...result.gfxFiles]),
+        sources(focuses.map(focus => focus.overlay), result.overlayGfxFiles),
+        ...inlayOptions.map(option => sources([option.gfxName], option.gfxFile ? [option.gfxFile] : [])),
+    ]));
 }
 
 /**

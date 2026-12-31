@@ -4,6 +4,7 @@ import type * as vscode from "vscode";
 import { host } from "../../../util/host";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import * as gfxindex from "../../../util/gfxindex";
+import { flushIndexEdits } from "../../../util/indexFactory";
 import * as ideaSwapIndex from "../../../util/ideaSwapIndex";
 import * as localisationIndex from "../../../util/localisationIndex";
 import * as sharedFocusIndex from "../../../util/sharedFocusIndex";
@@ -190,6 +191,34 @@ for (const index of cases) {
 		it("applies an event after the debounce once the build has already settled", async () => {
 			assert.deepStrictEqual(await index.lookup(), index.found);
 			deleteFile();
+			assert.deepStrictEqual(await index.lookup(), index.missing);
+		});
+
+		it("answers from an edit made just before, once a preview is about to render", async () => {
+			assert.deepStrictEqual(await index.lookup(), index.found);
+			const reads = world.reads;
+			world.read = () => Buffer.from("");
+			index.handlers.onChangeTextDocument({ document: { uri: workspaceFile(path) } } as vscode.TextDocumentChangeEvent);
+			assert.deepStrictEqual(await index.lookup(), index.found);
+
+			flushIndexEdits();
+			assert.deepStrictEqual(await index.lookup(), index.missing);
+			mock.timers.tick(3000);
+			await settle();
+			assert.strictEqual(world.reads, reads + 1);
+		});
+
+		it("answers from an edit made during the build, once a preview is about to render", async () => {
+			const read = deferred<Buffer>();
+			world.read = () => read.promise;
+			const building = index.lookup();
+			await settle();
+			index.handlers.onDeleteFiles({ files: [workspaceFile(path)] });
+			flushIndexEdits();
+			flushIndexEdits();
+
+			read.resolve(Buffer.from(index.content));
+			await building;
 			assert.deepStrictEqual(await index.lookup(), index.missing);
 		});
 
