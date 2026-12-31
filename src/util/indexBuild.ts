@@ -193,7 +193,6 @@ export async function withIndexProgress<T>(
 		// Its last member left while we were awaiting it, taking the notification with it. The memo
 		// was cleared at the same time, so asking again opens a fresh one -- which cannot already be
 		// closed, since only a member can close a session and this one has none yet.
-		throwIfCancelled(lastToken);
 		session = await (sessionPromise ??= openSession());
 	}
 

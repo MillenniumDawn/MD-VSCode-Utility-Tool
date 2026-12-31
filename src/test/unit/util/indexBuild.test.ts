@@ -128,6 +128,22 @@ describe("util/indexBuild after a Cancel", () => {
 		assert.strictEqual(resumed, 1);
 	});
 
+	it("ends only the Cancel it was asked to end, not the next one", async () => {
+		const stopped = deferred();
+		const running = assert.rejects(build(stopped.promise), CancelledError);
+		await settle();
+		cancel();
+		resumeIndexing();
+		stopped.resolve();
+		await running;
+		mock.timers.tick(0);
+		assert.strictEqual(isIndexingStopped(), false);
+
+		await cancelledBuild();
+		mock.timers.tick(0);
+		assert.strictEqual(isIndexingStopped(), true);
+	});
+
 	it("says nothing to anyone when there is nothing to end", async () => {
 		await build(Promise.resolve());
 		resumeIndexing();
