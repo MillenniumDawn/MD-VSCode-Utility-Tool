@@ -1,0 +1,27 @@
+technologies = {
+	start = {
+		enable_equipments = { t_gun_1 }
+		path = { leads_to_tech = t_forced research_cost_coeff = 1 }
+		path = { leads_to_tech = t_plain research_cost_coeff = 1 }
+		sub_technologies = { t_sub_a t_sub_b }
+		folder = { name = infantry_folder position = { x = 0 y = 0 } }
+	}
+	t_sub_a = { sub_tech_index = 1 }
+	t_sub_b = { sub_tech_index = 0 }
+	t_forced = {
+		enable_equipments = { t_gun_1 }
+		force_use_small_tech_layout = yes
+		folder = { name = infantry_folder position = { x = 0 y = 1 } }
+	}
+	t_plain = {
+		enable_equipments = { t_gun_1 }
+		folder = { name = infantry_folder position = { x = 1 y = 1 } }
+	}
+	gap = {
+		enable_equipments = { t_gun_1 }
+		sub_technologies = { t_sub_c t_sub_d }
+		folder = { name = infantry_folder position = { x = 0 y = 0 } }
+	}
+	t_sub_c = { sub_tech_index = 0 }
+	t_sub_d = { sub_tech_index = 2 }
+}

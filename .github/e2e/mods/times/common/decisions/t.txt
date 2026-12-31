@@ -1,0 +1,13 @@
+@cooldown = 20
+
+t_category = {
+	t_decision = {
+		cost = 50
+		days_remove = var:t_days
+		days_re_enable = @cooldown
+	}
+	t_mission = {
+		activation = { always = no }
+		days_mission_timeout = ROOT.t_days
+	}
+}

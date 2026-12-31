@@ -1,0 +1,7 @@
+leader_traits = {
+	lv_trait = {
+		type = land
+		trait_type = personality_trait
+		modifier = { max_planning = 0.1 }
+	}
+}

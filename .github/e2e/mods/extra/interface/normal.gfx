@@ -1,0 +1,3 @@
+spriteTypes = {
+	spriteType = { name = "GFX_t_normal" texturefile = "gfx/a.dds" }
+}

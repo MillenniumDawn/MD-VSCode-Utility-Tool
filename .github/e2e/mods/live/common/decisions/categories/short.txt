@@ -1,0 +1,4 @@
+lv_short = {
+	icon = generic
+	priority = 1
+}

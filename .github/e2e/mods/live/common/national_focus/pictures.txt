@@ -1,0 +1,8 @@
+focus_tree = {
+	id = lv_pictures
+	country = { factor = 0 }
+	focus = { id = lv_p_new icon = GFX_lv_new x = 1 y = 0 cost = 1 }
+	focus = { id = lv_p_game icon = GFX_goal_game x = 3 y = 0 cost = 1 }
+	focus = { id = lv_p_parent icon = GFX_lv_parent x = 5 y = 0 cost = 1 }
+	focus = { id = lv_p_own icon = GFX_lv_focus x = 7 y = 0 cost = 1 }
+}

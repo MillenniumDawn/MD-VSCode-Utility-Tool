@@ -1,0 +1,15 @@
+guiTypes = {
+	containerWindowType = {
+		name = "powerbalanceview"
+		size = { width = 540 height = 500 }
+		instantTextboxType = { name = "balance_of_power_title" position = { x = 20 y = 10 } font = "hoi_16mbs" text = "" maxWidth = 330 maxHeight = 32 }
+		gridboxType = { name = "decision_grid" position = { x = 20 y = 60 } size = { width = 502 height = 400 } slotsize = { width = 502 height = 40 } max_slots_horizontal = 1 format = "UPPER_LEFT" }
+	}
+	containerWindowType = {
+		name = "decision_item"
+		position = { x=6 y=0 }
+		size = { width=100% height=41 }
+		instantTextboxType = { name = "name_text" position = { x = 63 y = 2 } font = "hoi_16mbs" text = "" maxWidth = 330 maxHeight = 32 }
+		instantTextboxType = { name = "cost_and_timer_text" position = { x = 112 y = 9 } font = "hoi_16mbs" text = "999" maxWidth = 320 maxHeight = 32 format = right }
+	}
+}

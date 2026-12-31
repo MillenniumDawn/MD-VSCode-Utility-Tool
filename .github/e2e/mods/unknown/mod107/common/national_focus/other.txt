@@ -1,0 +1,12 @@
+focus_tree = {
+	id = other
+	focus = { id = o_a x = 1 y = 0 }
+#	focus = { id = o_gone x = 3 y = 0 }
+	focus = {
+		id = o_b
+		x = 1
+		y = 1
+		prerequisite = { focus = o_a }
+		mutually_exclusive = { focus = o_gone }
+	}
+}

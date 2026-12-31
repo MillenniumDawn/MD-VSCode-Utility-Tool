@@ -1,0 +1,14 @@
+spriteTypes = {
+	spriteType = { name = "GFX_lv_focus" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_lv_event" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_decision_lv" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_decision_category_lv" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_idea_lv" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_portrait_lv" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_infantry_weapons_1_medium" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_lv_mio" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_lv_bopl" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_lv_bopr" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_lv_gui" texturefile = "gfx/lv/a.dds" }
+	spriteType = { name = "GFX_trait_lv" texturefile = "gfx/lv/a.dds" }
+}

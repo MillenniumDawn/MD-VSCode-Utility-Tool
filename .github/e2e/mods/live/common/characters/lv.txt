@@ -1,0 +1,7 @@
+characters = {
+	lv_char = {
+		name = lv_char
+		portraits = { army = { large = GFX_portrait_lv } }
+		corps_commander = { traits = { lv_trait } skill = 3 attack_skill = 2 defense_skill = 2 planning_skill = 2 logistics_skill = 2 }
+	}
+}

@@ -1,0 +1,7 @@
+technologies = {
+	my_tech = {
+		research_cost = 1
+		start_year = 2000
+		folder = { name = infantry_folder position = { x = 0 y = 0 } }
+	}
+}

@@ -1,0 +1,9 @@
+t_bop = {
+	initial_value = 0
+	left_side = t_left
+	right_side = t_right
+	decision_category = t_category
+	range = { id = t_mid min = -0.1 max = 0.1 }
+	side = { id = t_left icon = GFX_a range = { id = t_l min = -1 max = -0.1 } }
+	side = { id = t_right icon = GFX_b range = { id = t_r min = 0.1 max = 1 } }
+}

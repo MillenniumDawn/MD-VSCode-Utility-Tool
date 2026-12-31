@@ -1,0 +1,5 @@
+focus_tree = {
+	id = broken
+	focus = { id = b_lost x = 1 y = 0 }
+}
+}

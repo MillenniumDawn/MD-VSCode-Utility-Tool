@@ -1,0 +1,5 @@
+lv_short = {
+	lv_short_dec = {
+		cost = 10
+	}
+}

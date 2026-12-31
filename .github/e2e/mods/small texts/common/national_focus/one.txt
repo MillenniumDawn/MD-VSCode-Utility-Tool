@@ -1,0 +1,6 @@
+focus_tree = {
+	id = one_tree
+	country = { factor = 0 modifier = { add = 10 tag = UKR } }
+	focus = { id = UKR_Navy icon = GFX_a x = 1 y = 0 cost = 5 relative_position_id = UKR_gone completion_reward = { } }
+	focus = { id = UKR_Army icon = GFX_a x = 3 y = 0 cost = 5 completion_reward = { } }
+}

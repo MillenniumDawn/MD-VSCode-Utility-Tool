@@ -1,0 +1,11 @@
+spriteTypes = {
+spriteType = { name = GFX_technology_available_item_bg texturefile = "gfx/regular.png" }
+spriteType = { name = GFX_technology_small_available_item_bg texturefile = "gfx/small.png" }
+spriteType = { name = GFX_technology_unavailable_item_bg texturefile = "gfx/regular.png" }
+spriteType = { name = GFX_subtechnology_available_item_bg texturefile = "gfx/sub.png" }
+spriteType = { name = GFX_subtechnology_unavailable_item_bg texturefile = "gfx/sub.png" }
+spriteType = { name = GFX_t_sub_a_medium texturefile = "gfx/sub_a.png" }
+spriteType = { name = GFX_t_sub_b_medium texturefile = "gfx/sub_b.png" }
+spriteType = { name = GFX_t_sub_c_medium texturefile = "gfx/sub_c.png" }
+spriteType = { name = GFX_t_sub_d_medium texturefile = "gfx/sub_d.png" }
+}

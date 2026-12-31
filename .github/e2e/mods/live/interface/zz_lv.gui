@@ -1,0 +1,9 @@
+guiTypes = {
+	containerWindowType = {
+		name = "lv_win"
+		position = { x = 20 y = 20 }
+		size = { width = 400 height = 300 }
+		iconType = { name = "lv_ic" spriteType = "GFX_lv_gui" position = { x = 10 y = 10 } }
+		instantTextBoxType = { name = "lv_tx" position = { x = 10 y = 150 } font = "hoi_18mbs" text = "LV_GUI_TEXT" maxWidth = 300 maxHeight = 30 }
+	}
+}

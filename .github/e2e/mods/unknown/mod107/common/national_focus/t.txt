@@ -1,0 +1,5 @@
+focus_tree = {
+	id = t
+	focus = { id = t_a x = 1 y = 0 }
+	focus = { id = t_b x = 1 y = 1 prerequisite = { focus = t_aa } }
+}

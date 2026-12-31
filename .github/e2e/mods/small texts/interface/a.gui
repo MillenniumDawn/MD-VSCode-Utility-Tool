@@ -1,0 +1,12 @@
+#!gui:interface/0_other.gui
+guiTypes = {
+	containerWindowType = {
+		name = "own_window"
+		size = { width = 300 height = 100 }
+		instantTextBoxType = { name = "t" font = "hoi_18mbs" text = "THIS IS THE OWN WINDOW" position = { x = 10 y = 10 } maxWidth = 280 maxHeight = 30 }
+	}
+	containerWindowType = {
+		name = "own_second"
+		size = { width = 300 height = 100 }
+	}
+}

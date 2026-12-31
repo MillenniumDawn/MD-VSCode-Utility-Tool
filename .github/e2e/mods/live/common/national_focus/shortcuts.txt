@@ -1,0 +1,14 @@
+focus_tree = {
+	id = lv_shortcuts
+	country = { factor = 0 }
+	shortcut = { name = lv_sc_one target = lv_s_one scroll_wheel_factor = 0.5 }
+	shortcut = { name = lv_sc_two target = lv_s_two scroll_wheel_factor = 0.5 }
+	shortcut = { name = lv_sc_three target = lv_s_three scroll_wheel_factor = 0.5 }
+	shortcut = { name = lv_sc_four target = lv_s_four scroll_wheel_factor = 0.5 }
+	shortcut = { name = lv_sc_five target = lv_s_five scroll_wheel_factor = 0.5 }
+	focus = { id = lv_s_one icon = GFX_lv_focus x = 4 y = 0 cost = 1 }
+	focus = { id = lv_s_two icon = GFX_lv_focus x = 6 y = 0 cost = 1 }
+	focus = { id = lv_s_three icon = GFX_lv_focus x = 8 y = 0 cost = 1 }
+	focus = { id = lv_s_four icon = GFX_lv_focus x = 10 y = 0 cost = 1 }
+	focus = { id = lv_s_five icon = GFX_lv_focus x = 12 y = 0 cost = 1 }
+}

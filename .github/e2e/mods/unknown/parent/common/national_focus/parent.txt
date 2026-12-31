@@ -1,0 +1,4 @@
+focus_tree = {
+	id = parent
+	focus = { id = p_a x = 1 y = 0 }
+}

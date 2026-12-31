@@ -1,0 +1,4 @@
+lv_cat = {
+	icon = GFX_decision_category_lv
+	priority = 5
+}

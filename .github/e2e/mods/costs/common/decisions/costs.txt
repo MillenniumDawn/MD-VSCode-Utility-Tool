@@ -1,0 +1,30 @@
+t_category = {
+	t_decision = {
+		custom_cost_trigger = { has_political_power > 24 }
+		custom_cost_text = t_cost
+	}
+	t_two = {
+		custom_cost_trigger = { has_political_power > 24 }
+		custom_cost_text = t_cost_two
+		days_remove = 30
+	}
+	t_words = {
+		custom_cost_trigger = { always = yes }
+		custom_cost_text = t_cost_words
+	}
+	t_icon = {
+		custom_cost_trigger = { always = yes }
+		custom_cost_text = t_cost_icon
+	}
+	t_missing = {
+		custom_cost_trigger = { always = yes }
+		custom_cost_text = t_cost_missing
+	}
+	t_long = {
+		custom_cost_trigger = { always = yes }
+		custom_cost_text = t_cost_long
+	}
+	t_plain = {
+		cost = 25
+	}
+}

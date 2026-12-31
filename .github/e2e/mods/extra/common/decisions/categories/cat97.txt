@@ -1,0 +1,1 @@
+t_cat = { icon = GFX_t_normal }

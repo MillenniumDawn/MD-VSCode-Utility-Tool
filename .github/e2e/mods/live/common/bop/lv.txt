@@ -1,0 +1,9 @@
+lv_bop = {
+	initial_value = 0
+	left_side = lv_l
+	right_side = lv_r
+	decision_category = lv_cat
+	range = { id = lv_mid min = -0.1 max = 0.1 modifier = { stability_factor = 0.05 } }
+	side = { id = lv_l icon = GFX_lv_bopl range = { id = lv_l1 min = -1 max = -0.1 } }
+	side = { id = lv_r icon = GFX_lv_bopr range = { id = lv_r1 min = 0.1 max = 1 } }
+}

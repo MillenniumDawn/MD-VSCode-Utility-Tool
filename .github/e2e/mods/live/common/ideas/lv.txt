@@ -1,0 +1,8 @@
+ideas = {
+	country = {
+		lv_idea = {
+			picture = lv
+			modifier = { stability_factor = 0.05 }
+		}
+	}
+}

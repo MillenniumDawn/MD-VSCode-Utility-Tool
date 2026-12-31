@@ -1,0 +1,5 @@
+focus_tree = {
+	id = lv_tree
+	country = { factor = 0 modifier = { add = 10 tag = AAA } }
+	focus = { id = lv_focus icon = GFX_lv_focus x = 4 y = 0 cost = 10 }
+}

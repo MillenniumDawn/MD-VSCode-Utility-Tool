@@ -1,0 +1,6 @@
+focus_tree = {
+	id = country
+	shared_focus = s_root
+	focus = { id = c_a x = 1 y = 0 }
+	focus = { id = c_b x = 1 y = 1 prerequisite = { focus = c_a focus = s_next } mutually_exclusive = { focus = b_lost } }
+}

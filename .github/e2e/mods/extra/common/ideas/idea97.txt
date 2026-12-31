@@ -1,0 +1,6 @@
+#!gfx:custom/idea.gfx
+ideas = {
+	country = {
+		t_idea = { picture = t_marker modifier = { stability_factor = 0.1 } }
+	}
+}

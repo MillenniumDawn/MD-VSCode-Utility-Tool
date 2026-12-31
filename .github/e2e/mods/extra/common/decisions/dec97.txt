@@ -1,0 +1,4 @@
+t_cat = {
+	t_setting = { icon = t_setting cost = 1 }
+	t_mod = { icon = t_mod cost = 1 }
+}

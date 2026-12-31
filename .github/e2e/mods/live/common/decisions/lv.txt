@@ -1,0 +1,7 @@
+lv_cat = {
+	lv_dec = {
+		icon = GFX_decision_lv
+		cost = 50
+		available = { has_war = no }
+	}
+}

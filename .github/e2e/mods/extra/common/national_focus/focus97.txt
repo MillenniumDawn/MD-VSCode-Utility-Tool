@@ -1,0 +1,10 @@
+#!gfx:custom/marker.gfx
+focus_tree = {
+	id = t
+	country = { factor = 1 }
+	inlay_window = { id = t_inlay position = { x = 700 y = 40 } }
+	focus = { id = t_a icon = GFX_t_marker x = 1 y = 0 cost = 1 }
+	focus = { id = t_b icon = GFX_t_normal overlay = GFX_t_overlay_setting x = 3 y = 0 cost = 1 }
+	focus = { id = t_c icon = GFX_t_normal overlay = GFX_t_overlay_mod x = 5 y = 0 cost = 1 }
+	focus = { id = t_d icon = GFX_t_nowhere x = 1 y = 1 cost = 1 }
+}

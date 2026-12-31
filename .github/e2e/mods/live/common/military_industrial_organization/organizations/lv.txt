@@ -1,0 +1,13 @@
+lv_org = {
+	icon = GFX_lv_mio
+	equipment_type = { infantry_equipment }
+	research_categories = { infantry_weapons }
+	initial_trait = { name = lv_mio_trait equipment_bonus = { reliability = 0.05 } }
+	trait = {
+		token = lv_mio_trait
+		name = lv_mio_trait
+		icon = GFX_lv_mio
+		position = { x = 1 y = 0 }
+		equipment_bonus = { reliability = 0.05 }
+	}
+}

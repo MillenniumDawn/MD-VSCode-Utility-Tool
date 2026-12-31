@@ -1,0 +1,9 @@
+t_inlay = {
+	window_name = "t_inlay_window"
+	internal = no
+	visible = { always = yes }
+	scripted_images = {
+		t_one = { GFX_t_inlay_setting = yes }
+		t_two = { GFX_t_inlay_mod = yes }
+	}
+}

@@ -1,0 +1,7 @@
+guiTypes = {
+	containerWindowType = {
+		name = "other_window"
+		size = { width = 300 height = 100 }
+		instantTextBoxType = { name = "t" font = "hoi_18mbs" text = "THIS IS THE OTHER FILE" position = { x = 10 y = 10 } maxWidth = 280 maxHeight = 30 }
+	}
+}
