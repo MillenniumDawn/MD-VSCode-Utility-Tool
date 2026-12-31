@@ -5,7 +5,7 @@ import { host } from "./host";
 import { pathIdentity } from "./nodecommon";
 import { getConfiguration } from "./vsccommon";
 import * as path from "path";
-import { IndexProgress, isIndexingStopped, withIndexProgress } from "./indexBuild";
+import { IndexProgress, withIndexProgress } from "./indexBuild";
 import { attachTaskWithErrorLogging, BuildGate } from "./promiseUtils";
 import { CancelledError } from "./common";
 import { Logger } from "./logger";
@@ -151,10 +151,6 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 						return;
 					}
 					pending.delete(key);
-					if (isIndexingStopped() && !hasStarted()) {
-						// The build this waited for was cancelled, so there is no index to keep up to date.
-						return;
-					}
 					if (entry.remove) {
 						spec.removeFile(entry.file);
 					} else if (!entry.checkCreate || !handlesOperation("create", [entry.file])) {

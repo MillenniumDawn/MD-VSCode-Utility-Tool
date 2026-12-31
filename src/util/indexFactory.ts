@@ -69,10 +69,7 @@ export interface ThreeHalfIndexSpec<H, R> {
 }
 
 export interface ThreeHalfIndex<H> {
-	/**
-	 * Starts the build on the first call; every later call awaits the same one. After a Cancel it
-	 * starts nothing, and a lookup answers from the halves that are complete.
-	 */
+	/** Starts the build on the first call; every later call awaits the same one. */
 	ensureBuilt(): Promise<unknown>;
 	halves(): { global: H; parents: readonly H[]; workspace: H };
 	/** The game's order: the working mod, then the mods it extends, then vanilla. */
@@ -403,6 +400,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 
 	function ensureBuilt(): Promise<void> {
 		if (lookupTask) { return lookupTask; }
+		// Nothing is built after a Cancel, so a lookup answers from the halves that are complete.
 		if (isIndexingStopped()) { return Promise.resolve(); }
 		const task = (async () => {
 			await builder.ensureBuilt();
@@ -484,6 +482,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			discardCancelledBuild();
 		},
 		reindexFile: (file) => {
+			// An edit made during the build waits for it, and a cancelled one leaves no index to edit.
+			if (isIndexingStopped() && !builder.hasStarted()) { return; }
 			attachTaskWithErrorLogging(reindexFile(file), `Re-indexing ${file.toString()} failed`, Logger.error);
 		},
 		removeFile: (file) => {
