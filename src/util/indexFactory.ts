@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 import * as path from "path";
 import { host } from "./host";
-import { createIndexBuilder, IndexProgress, withIndexProgress } from "./indexBuild";
+import { createIndexBuilder, IndexProgress, isIndexingStopped, withIndexProgress } from "./indexBuild";
 import { buildIndexHalf, captureIndexBuildContext, IndexBuildContext } from "./indexHalf";
 import { IndexFile, listIndexFiles } from "./indexListing";
 import { clearDlcZipCache, FileSourceOptions, getFilePathFromModOrHOI4, ListFilesOptions } from "./fileloader";
@@ -106,10 +106,11 @@ async function finishHalves(tasks: Promise<void>[]): Promise<void> {
 }
 
 export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): ThreeHalfIndex<H> {
-	// The variant the halves were last built for. Empty until then, so nothing is read on load.
-	let builtVariant = "";
+	// The variant the halves were last built for. Undefined while they are not complete, so that the
+	// next lookup builds every one of them, and until the first build, so nothing is read on load.
+	let builtVariant: string | undefined;
 	let variantTask: Promise<unknown> | undefined;
-	const newHalf = (source: IndexSource) => spec.newHalf(source, builtVariant);
+	const newHalf = (source: IndexSource) => spec.newHalf(source, builtVariant ?? "");
 	const currentVariant = () => spec.variant?.() ?? "";
 	let global = newHalf("global");
 	let parents: H[] = [];
@@ -238,6 +239,21 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 		);
 	}
 
+	function emptyHalves(): void {
+		global = newHalf("global");
+		parents = [];
+		workspace = newHalf("workspace");
+	}
+
+	/**
+	 * Drops what a cancelled build has read. Lookups go on without a build after a Cancel, and from
+	 * part of the files they would give the game's text for one the mod replaces in a file not read.
+	 */
+	function discardCancelledBuild(): void {
+		emptyHalves();
+		spec.changed?.();
+	}
+
 	let attempted = false;
 	async function buildAll(progress: IndexProgress): Promise<void> {
 		pendingParses.clear();
@@ -245,19 +261,24 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 		builtVariant = currentVariant();
 		// A rejected or cancelled attempt can have populated any subset of the files.
 		// Reusing those halves would retain entries absent from the retry's listing.
-		global = newHalf("global");
-		parents = [];
-		workspace = newHalf("workspace");
+		emptyHalves();
 		if (attempted) {
 			spec.changed?.();
 		}
 		attempted = true;
 		const context = await captureIndexBuildContext();
-		return finishHalves([
-			buildGlobal(progress, context),
-			buildParents(progress, context),
-			buildWorkspace(progress, context),
-		]);
+		try {
+			await finishHalves([
+				buildGlobal(progress, context),
+				buildParents(progress, context),
+				buildWorkspace(progress, context),
+			]);
+		} catch (cause) {
+			if (progress.token.isCancellationRequested) {
+				discardCancelledBuild();
+			}
+			throw cause;
+		}
 	}
 	const builder = createIndexBuilder({
 		name: spec.name,
@@ -270,7 +291,7 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			try {
 				await buildAll(progress);
 			} catch (cause) {
-				builtVariant = "";
+				builtVariant = undefined;
 				throw cause;
 			}
 			// The cache holds what is on disk; unsaved edits have to be read from their buffers again.
@@ -394,6 +415,8 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 
 	function ensureBuilt(): Promise<void> {
 		if (lookupTask) { return lookupTask; }
+		// Nothing is built after a Cancel, so a lookup answers from the halves that are complete.
+		if (isIndexingStopped()) { return Promise.resolve(); }
 		const task = (async () => {
 			await builder.ensureBuilt();
 			for (;;) {
@@ -472,7 +495,13 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 		acceptsFile: (file) => toWorkspaceRelativePath(file, rootPrefixes) !== undefined,
 		hasStarted: () => builder.hasStarted(),
 		gate: builder.gate,
+		rebuildCancelled: () => {
+			builtVariant = undefined;
+			discardCancelledBuild();
+		},
 		reindexFile: (file) => {
+			// An edit made during the build waits for it, and a cancelled one leaves no index to edit.
+			if (isIndexingStopped() && !builder.hasStarted()) { return; }
 			attachTaskWithErrorLogging(reindexFile(file), `Re-indexing ${file.toString()} failed`, Logger.error);
 		},
 		removeFile: (file) => {
@@ -541,11 +570,9 @@ export function createThreeHalfIndex<H, R>(spec: ThreeHalfIndexSpec<H, R>): Thre
 			builtSource = undefined;
 			globalTask = undefined;
 			lookupTask = undefined;
-			builtVariant = "";
+			builtVariant = undefined;
 			variantTask = undefined;
-			global = newHalf("global");
-			parents = [];
-			workspace = newHalf("workspace");
+			emptyHalves();
 			spec.changed?.();
 		},
 	};

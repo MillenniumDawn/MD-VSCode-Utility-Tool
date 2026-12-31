@@ -7,6 +7,7 @@ import { getConfiguration } from "./vsccommon";
 import * as path from "path";
 import { IndexProgress, withIndexProgress } from "./indexBuild";
 import { attachTaskWithErrorLogging, BuildGate } from "./promiseUtils";
+import { CancelledError } from "./common";
 import { Logger } from "./logger";
 import { onDidChangeParentMods, ParentModsChangeEvent } from "./parentmods";
 
@@ -33,6 +34,8 @@ export interface IndexWatcherSpec {
 	acceptsFile?: (file: vscode.Uri) => boolean;
 	hasStarted: () => boolean;
 	gate: BuildGate;
+	/** Runs when a rebuild below was cancelled, which leaves its half incomplete. */
+	rebuildCancelled?: () => void;
 	reindexFile: (file: vscode.Uri) => void;
 	globalSourceChanged?: (forceReparse?: boolean) => void;
 	externalRoots?: () => { uri: vscode.Uri; kind: "parent" | "global" }[];
@@ -86,6 +89,11 @@ export function createIndexWatchers(spec: IndexWatcherSpec): IndexWatchers {
 			}
 			return withIndexProgress(spec.rebuildWorkspace.message, (progress) =>
 				Promise.all(halves.map((half) => forceReparse ? half.build(progress, true) : half.build(progress))).then(() => undefined));
+		});
+		void task.catch((cause: unknown) => {
+			if (cause instanceof CancelledError) {
+				spec.rebuildCancelled?.();
+			}
 		});
 		attachTaskWithErrorLogging(task, spec.rebuildWorkspace.failureMessage, Logger.error);
 	}

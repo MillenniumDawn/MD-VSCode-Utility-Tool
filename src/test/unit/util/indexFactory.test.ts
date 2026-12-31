@@ -4,6 +4,7 @@ import type * as vscode from "vscode";
 import { CancelledError } from "../../../util/common";
 import { refreshFeatureFlags } from "../../../util/featureflags";
 import * as fileloader from "../../../util/fileloader";
+import { resumeIndexing, withIndexProgress } from "../../../util/indexBuild";
 import { createThreeHalfIndex, ThreeHalfIndex, ThreeHalfIndexSpec } from "../../../util/indexFactory";
 import { reportIndexParseFailure } from "../../../util/indexHalf";
 import * as indexCache from "../../../util/indexCache";
@@ -782,27 +783,188 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 		await rejection;
 	});
 
-	it("drops partial records when a cancelled build is retried after files were deleted", async () => {
-		let cancelled = false;
-		mock.method(host().window, "withProgress", (_options: unknown, task: (progress: unknown, token: unknown) => unknown) => task(
-			{ report: () => undefined },
-			{ get isCancellationRequested() { return cancelled; } },
-		));
-		world.list = (_root, half) => half === "workspace"
-			? listed(Array.from({ length: 8 }, (_, i) => `${i}.txt`)) : [];
-		const built = create({
-			parseFile: async (half, file) => {
-				half.files.set(file.path, "partial");
-				cancelled = true;
-				return true;
-			},
+	describe("cancelled from its notification", () => {
+		// The half in which the next file read presses Cancel.
+		let cancelIn: string | undefined;
+		let cancel: () => void;
+		let errors: string[];
+
+		beforeEach(() => {
+			cancelIn = undefined;
+			errors = [];
+			mock.method(Logger, "error", (message: string) => {
+				errors.push(message);
+			});
+			mock.method(host().window, "withProgress", (_options: unknown, task: (progress: unknown, token: unknown) => unknown) => {
+				const token = { isCancellationRequested: false };
+				cancel = () => { token.isCancellationRequested = true; };
+				return task({ report: () => undefined }, token);
+			});
+			world.list = (_root, half) => listed(["1.txt", "2.txt", "3.txt"].map((name) => `${half}${name}`));
 		});
-		await assert.rejects(built.ensureBuilt(), /cancel/i);
-		assert.ok(built.halves().workspace.files.size > 0);
-		cancelled = false;
-		world.list = () => [];
-		await built.ensureBuilt();
-		assert.deepStrictEqual(built.inPrecedence().map(files), [[], []]);
+
+		function cancellable(overrides: Partial<FakeSpec> = {}): ThreeHalfIndex<FakeHalf> {
+			return create({
+				parseFile: async (half, file) => {
+					half.files.set(file.path, "indexed");
+					if (half.source === cancelIn) {
+						cancelIn = undefined;
+						cancel();
+					}
+					return true;
+				},
+				...overrides,
+			});
+		}
+
+		/** How many files a lookup made now can answer from, half by half. */
+		async function answers(built: ThreeHalfIndex<FakeHalf>): Promise<number[]> {
+			await built.ensureBuilt();
+			return built.inPrecedence().map((half) => half.files.size);
+		}
+
+		it("answers from nothing rather than from the files it got to, and builds again only when asked", async () => {
+			useParents("/mods/first");
+			const built = cancellable();
+			cancelIn = "workspace";
+			await assert.rejects(built.ensureBuilt(), CancelledError);
+			assert.strictEqual(calls.at(-1), "changed");
+
+			world.listings = 0;
+			assert.deepStrictEqual(await answers(built), [0, 0]);
+			assert.strictEqual(world.listings, 0);
+
+			// Two of the three files were deleted in the meantime.
+			world.list = (_root, half) => listed([`${half}1.txt`]);
+			resumeIndexing();
+			assert.deepStrictEqual(await answers(built), [1, 1, 1]);
+			assert.deepStrictEqual(errors, []);
+		});
+
+		it("keeps the mod's half when the rebuild for another game folder is cancelled", async () => {
+			world.settings = { installPath: "/games/A" };
+			const built = cancellable();
+			await built.ensureBuilt();
+			world.settings = { installPath: "/games/B" };
+			cancelIn = "global";
+			built.handlers.onChangeConfiguration({
+				affectsConfiguration: (setting: string) => setting === "mdHoi4Utilities.installPath",
+			} as vscode.ConfigurationChangeEvent);
+			await assert.rejects(built.ensureBuilt(), CancelledError);
+			assert.deepStrictEqual(await answers(built), [3, 0]);
+
+			resumeIndexing();
+			assert.deepStrictEqual(await answers(built), [3, 3]);
+			assert.deepStrictEqual(errors, []);
+		});
+
+		it("keeps the mod's half as it was when the rebuild for a deleted folder is cancelled", async () => {
+			const built = cancellable();
+			await built.ensureBuilt();
+			world.list = () => listed(["left1.txt", "left2.txt"]);
+			cancelIn = "workspace";
+			built.handlers.onDeleteFiles({ files: [workspaceFile(`${ROOT}/old`)] });
+			await assert.rejects(built.ensureBuilt(), CancelledError);
+			assert.deepStrictEqual(await answers(built), [3, 3]);
+
+			resumeIndexing();
+			assert.deepStrictEqual(await answers(built), [2, 3]);
+			assert.deepStrictEqual(errors, []);
+		});
+
+		for (const [source, change] of [
+			["workspace", (built: ThreeHalfIndex<FakeHalf>) => built.handlers.onChangeWorkspaceFolders({ added: [], removed: [] })],
+			["parent", (built: ThreeHalfIndex<FakeHalf>) => built.handlers.onChangeParentMods({ folders: true, unresolved: false })],
+		] as const) {
+			it(`builds every half when asked, after the rebuild for a changed ${source} folder is cancelled`, async () => {
+				useParents("/mods/first");
+				const built = cancellable();
+				await built.ensureBuilt();
+				cancelIn = source;
+				change(built);
+				while (cancelIn !== undefined) {
+					await settle();
+				}
+				await settle();
+				assert.deepStrictEqual(await answers(built), [0, 0]);
+
+				resumeIndexing();
+				assert.deepStrictEqual(await answers(built), [3, 3, 3]);
+				assert.deepStrictEqual(errors, []);
+			});
+		}
+
+		it("builds every half when asked, after the rebuild for another variant is cancelled", async () => {
+			let variant = "a";
+			const built = cancellable({ variant: () => variant });
+			await built.ensureBuilt();
+			variant = "b";
+			cancelIn = "global";
+			await assert.rejects(built.ensureBuilt(), CancelledError);
+			assert.deepStrictEqual(await answers(built), [0, 0]);
+
+			resumeIndexing();
+			assert.deepStrictEqual(await answers(built), [3, 3]);
+		});
+
+		it("does not take in an edit that waited for the cancelled build", async () => {
+			mock.timers.enable({ apis: ["setTimeout", "Date"] });
+			try {
+				const built = cancellable();
+				cancelIn = "workspace";
+				const lookup = assert.rejects(built.ensureBuilt(), CancelledError);
+				built.handlers.onChangeTextDocument({ document: { uri: workspaceFile(`${ROOT}/workspace1.txt`) } } as vscode.TextDocumentChangeEvent);
+				mock.timers.tick(1000);
+				await lookup;
+				await settle();
+				assert.deepStrictEqual(await answers(built), [0, 0]);
+			} finally {
+				mock.timers.reset();
+			}
+		});
+
+		it("goes on following edits when it was complete before the Cancel", async () => {
+			mock.timers.enable({ apis: ["setTimeout", "Date"] });
+			try {
+				const built = cancellable();
+				await built.ensureBuilt();
+				await assert.rejects(withIndexProgress("Building another index", () => {
+					cancel();
+					return Promise.reject(new CancelledError());
+				}), CancelledError);
+				built.handlers.onChangeTextDocument({ document: { uri: workspaceFile(`${ROOT}/new.txt`) } } as vscode.TextDocumentChangeEvent);
+				mock.timers.tick(1000);
+				await settle();
+				assert.deepStrictEqual(await answers(built), [4, 3]);
+			} finally {
+				mock.timers.reset();
+			}
+		});
+
+		it("empties nothing for a build or rebuild that fails without a Cancel", async () => {
+			let unreadable = "global";
+			const built = cancellable({
+				parseFile: async (half, file) => {
+					if (half.source === unreadable) {
+						throw new Error("unreadable");
+					}
+					half.files.set(file.path, "indexed");
+					return true;
+				},
+			});
+			await assert.rejects(built.ensureBuilt(), /unreadable/);
+			assert.deepStrictEqual(built.inPrecedence().map((half) => half.files.size), [3, 0]);
+
+			unreadable = "none";
+			assert.deepStrictEqual(await answers(built), [3, 3]);
+			unreadable = "workspace";
+			errors = [];
+			built.handlers.onChangeWorkspaceFolders({ added: [], removed: [] });
+			while (errors.length === 0) {
+				await settle();
+			}
+			assert.deepStrictEqual(await answers(built), [0, 3]);
+		});
 	});
 
 	it("names the half a file came from when it fails to parse", async () => {

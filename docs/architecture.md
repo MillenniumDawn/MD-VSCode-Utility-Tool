@@ -68,8 +68,9 @@ Always go through it. A path joined by hand misses parent mods and DLC.
 - The parse cache holds 64 files. A scan over more files than that must keep its own smaller result
   and parse with `parseHoi4FileUncached`, or it pushes out everything the previews use.
 - The four indexes (sprites, localisation, shared focuses, idea swaps) share one implementation:
-  `indexFactory.ts` for the lifecycle, `indexHalf.ts` for a build, `indexCache.ts` for the copy on
-  disk, `indexWatchers.ts` for changes. [Performance and troubleshooting](performance-troubleshooting.md)
+  `indexFactory.ts` for the lifecycle, `indexBuild.ts` for the progress and its Cancel, `indexHalf.ts`
+  for a build, `indexCache.ts` for the copy on disk, `indexWatchers.ts` for changes.
+  [Performance and troubleshooting](performance-troubleshooting.md)
   describes how they behave for a user.
 
 ## Images

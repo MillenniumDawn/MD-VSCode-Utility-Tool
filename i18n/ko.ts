@@ -262,6 +262,7 @@ const table: Partial<typeof __table> = {
     "index.progress.one": "{0} — 파일 {1} / {2}",
     "index.progress.title": "워크스페이스 색인 작업 중",
     "index.vanilla": "[원본]",
+    "indexStatus.canceled": "색인 작업이 취소되었습니다. 미리보기를 열면 다시 시작합니다.",
     "indexStatus.idle": "실행 중인 색인 작업이 없습니다.",
     "indexStatus.running": "실행 중인 색인 작업: {0}",
     "infile": "{0} 파일 내:\n",
