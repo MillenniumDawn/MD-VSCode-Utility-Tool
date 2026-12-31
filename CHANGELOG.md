@@ -1,5 +1,8 @@
 Unreleased
 
+  Bugfixes:
+- [ Previews ] An open preview now shows a localisation text about a second after you edit it, instead of keeping the old one until you also edit the previewed file. Issue #1088.
+
 v1.1.57
 
   Functionality:

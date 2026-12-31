@@ -959,6 +959,88 @@ describe("util/indexFactory createThreeHalfIndex", () => {
 		});
 	});
 
+	describe("tells its listeners about an update", () => {
+		const file = workspaceFile(`${ROOT}/workspace.txt`);
+		let built: ThreeHalfIndex<FakeHalf>;
+		// What the halves held each time the listener was called, the working mod's first.
+		let heard: string[][];
+
+		beforeEach(async () => {
+			mock.timers.enable({ apis: ["setTimeout", "Date"] });
+			useParents("/mods/parent");
+			world.settings = { ...world.settings, installPath: "/games/A" };
+			world.read = () => Buffer.from("old");
+			heard = [];
+			built = create();
+			built.onDidUpdate(() => heard.push(built.inPrecedence().map((half) => [...half.files.values()].join())));
+			await built.ensureBuilt();
+			assert.deepStrictEqual(heard, []);
+			world.read = () => Buffer.from("new");
+		});
+		afterEach(() => mock.timers.reset());
+
+		async function settleAll(): Promise<void> {
+			mock.timers.tick(1000);
+			for (let i = 0; i < 20; i++) {
+				await settle();
+			}
+		}
+
+		const changes: Record<string, [change: () => void, held: string[]]> = {
+			"a file is edited": [
+				() => built.handlers.onChangeTextDocument({ document: { uri: file } } as vscode.TextDocumentChangeEvent),
+				["new", "old", "old"],
+			],
+			"a file is deleted": [() => built.handlers.onDeleteFiles({ files: [file] }), ["", "old", "old"]],
+			"a folder is deleted": [() => built.handlers.onDeleteFiles({ files: [workspaceFile(ROOT)] }), ["new", "old", "old"]],
+			"the workspace folders change": [
+				() => built.handlers.onChangeWorkspaceFolders({ added: [], removed: [] }),
+				["new", "old", "old"],
+			],
+			"the parent mods change": [
+				() => built.handlers.onChangeParentMods({ folders: true, unresolved: false }),
+				["old", "new", "old"],
+			],
+			"the game folder changes": [
+				() => {
+					world.settings = { ...world.settings, installPath: "/games/B" };
+					built.handlers.onChangeConfiguration({
+						affectsConfiguration: (setting: string) => setting === "mdHoi4Utilities.installPath",
+					} as vscode.ConfigurationChangeEvent);
+				},
+				["old", "old", "new"],
+			],
+		};
+		for (const [name, [change, held]] of Object.entries(changes)) {
+			it(`once, with the new data in place, when ${name}`, async () => {
+				change();
+				await settleAll();
+				assert.deepStrictEqual(heard, [held]);
+			});
+		}
+
+		it("not when the new data cannot be read", async () => {
+			mock.method(Logger, "error", () => undefined);
+			world.list = () => { throw new Error("listing failed"); };
+			world.read = () => { throw new Error("read failed"); };
+			for (const [change] of Object.values(changes).filter(([, held]) => held[0] !== "")) {
+				change();
+				await settleAll();
+			}
+			assert.deepStrictEqual(heard, []);
+		});
+
+		it("not when a lookup builds again after a failure, because it waits for the answer", async () => {
+			built = create();
+			built.onDidUpdate(() => heard.push(["retried"]));
+			world.cancelled = true;
+			await assert.rejects(built.ensureBuilt());
+			world.cancelled = false;
+			await built.ensureBuilt();
+			assert.deepStrictEqual(heard, []);
+		});
+	});
+
 	it("serializes nothing when the build has no cache namespace", async () => {
 		// Without a storage root the capture returns a null scope, which cannot be written to; the
 		// build still parses, but it must not pay the copy the serialize makes of every live record.
