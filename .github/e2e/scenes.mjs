@@ -183,15 +183,19 @@ export function scenes(root, md) {
 	const extraPictures = async vs => {
 		const got = {};
 		for (const [file, expected] of extraFiles) {
-			await vs.preview(file);
-			await vs.see(() => {
-				for (const box of ["show-focus-overlays", "show-inlay-windows"].map(id => document.getElementById(id))) {
-					if (box && !box.checked) {
-						box.click();
+			const focusTree = file.startsWith("common/national_focus/");
+			// The shell has the checkboxes before the webview installs their listeners.
+			await vs.preview(file, focusTree ? { ready: "#focustreeplaceholder [id^=focus_]" } : undefined);
+			if (focusTree) {
+				await vs.see(() => {
+					for (const box of ["show-focus-overlays", "show-inlay-windows"].map(id => document.getElementById(id))) {
+						if (box && !box.checked) {
+							box.click();
+						}
 					}
-				}
-				return true;
-			});
+					return true;
+				});
+			}
 			await until(async () => ((await vs.see(pictureColors))?.yellow ?? 0) >= expected, 5000);
 			got[file.split("/").pop()] = (await vs.see(pictureColors))?.yellow ?? 0;
 		}
