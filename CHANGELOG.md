@@ -2,6 +2,7 @@ Unreleased
 
   Functionality:
 - [ Previews ] Preview Localization offers Korean, so the previews can show the texts from `localisation/korean`. Issue #1103.
+- [ Focus Tree Previewer ] The preview and Check All Focus Trees now warn when a `prerequisite` or `mutually_exclusive` names a focus that does not exist. They stay quiet while the game folder or a mod yours depends on cannot be found, since the focus may be in there. Issue #1107.
 
   Bugfixes:
 - In Restricted Mode, the paths and file lists in the opened folder's own `.vscode/settings.json` are now ignored until you trust the folder. Before, a folder from somebody else could choose where the extension reads files and where it saves the focus tree report. Issue #1085.
