@@ -5,7 +5,7 @@ import {
 	LoaderSession,
 	mergeInLoadResult,
 } from "../../util/loader/loader";
-import { parseHoi4File } from "../../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import flatten from "lodash/flatten";
@@ -67,6 +67,11 @@ export function decisionSpriteName(icon: string): string {
 	return /^gfx_/i.test(icon) ? icon : `GFX_decision_${icon}`;
 }
 
+// The same for the tab of a category: `icon = generic` is `GFX_decision_category_generic`.
+export function categorySpriteName(icon: string): string {
+	return /^gfx_/i.test(icon) ? icon : `GFX_decision_category_${icon}`;
+}
+
 // One of each for every decision preview: both read a whole folder (190 files in Millennium Dawn) to
 // look up a few names, and a loader rereads only the files that changed since it last did.
 const sharedCategoriesLoader = new DecisionCategoriesLoader();
@@ -99,7 +104,9 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 		);
 
 		const decisions = getDecisionsFromFile(
-			parseHoi4File(content, localize("infile", "In file {0}:\n", this.file)),
+			resolveScriptVariables(
+				parseHoi4File(content, localize("infile", "In file {0}:\n", this.file)),
+			),
 			this.file,
 		);
 
@@ -157,7 +164,7 @@ export class DecisionsLoader extends LanguageAwareContentLoader<DecisionsLoaderR
 				.map(decisionSpriteName),
 		);
 		const categoryIcons = Object.values(categories)
-			.flatMap((c) => [c.icon ? decisionSpriteName(c.icon) : undefined, c.picture])
+			.flatMap((c) => [c.icon ? categorySpriteName(c.icon) : undefined, c.picture])
 			.filter((n): n is string => n !== undefined);
 
 		const gfxDependencies = [

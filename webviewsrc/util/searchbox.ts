@@ -50,11 +50,18 @@ export class SearchBox<T> {
 		if (!box) {
 			return;
 		}
-		this.query = (getState()[this.options.stateKey] ?? "").trim().toLowerCase();
-		box.value = this.query;
+		// Kept as typed. Only the comparison ignores the case.
+		let typed: string = (getState()[this.options.stateKey] ?? "").trim();
+		this.query = typed.toLowerCase();
+		box.value = typed;
 
 		const onEdit = () => {
-			const next = box.value.trim().toLowerCase();
+			if (box.value.trim() === typed) {
+				return;
+			}
+			typed = box.value.trim();
+			setState({ [this.options.stateKey]: typed });
+			const next = typed.toLowerCase();
 			if (next === this.query) {
 				return;
 			}
@@ -62,7 +69,6 @@ export class SearchBox<T> {
 			// Typing highlights; Enter is what jumps. Starting over from the top on every edit keeps
 			// the cursor from landing somewhere arbitrary in the new set of hits.
 			this.currentId = undefined;
-			setState({ [this.options.stateKey]: next });
 			this.apply(this.options.navigateOnEdit ?? false);
 		};
 

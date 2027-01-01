@@ -554,6 +554,11 @@ export class UserError extends Error {
 		super(message, options);
 		this.name = "UserError";
 	}
+
+	/** What the reader is shown. The name is for the code. */
+	override toString(): string {
+		return this.message;
+	}
 }
 
 export function forceError(e: unknown): Error {

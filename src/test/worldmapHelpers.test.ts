@@ -245,7 +245,7 @@ describe("previewdef/worldmap/loader/regionloader", () => {
 		],
 		idConflict: [
 			"worldmap.warnings.supplyareaidconflict",
-			"There're more than one supply areas using ID {0}.",
+			"More than one supply area uses the ID {0}.",
 		],
 		invalidId: [
 			"worldmap.warnings.supplyareaidinvalid",
@@ -286,7 +286,7 @@ describe("previewdef/worldmap/loader/regionloader", () => {
 			{
 				source: [{ type: "supplyarea", id: -1 }],
 				relatedFiles: ["dup.txt", "map/supplyareas/1.txt"],
-				text: "There're more than one supply areas using ID 1.",
+				text: "More than one supply area uses the ID 1.",
 			},
 			{
 				source: [{ type: "supplyarea", id: 2 }],
@@ -338,7 +338,7 @@ describe("previewdef/worldmap/loader states sortStates", () => {
 		);
 
 		assert.deepStrictEqual(texts(warnings), [
-			"There're more than one states using state id 1.",
+			"More than one state uses the state id 1.",
 			"State with id 2-3 doesn't exist.",
 		]);
 		assert.deepStrictEqual(warnings[0]?.source, [{ type: "state", id: -1 }]);

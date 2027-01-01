@@ -1,7 +1,8 @@
 import type * as vscode from "vscode";
 import { host } from "./host";
 import { Commands } from "../constants";
-import { createWorkQueue, TimeoutError, withTimeout } from "./common";
+import { CancelledError, createWorkQueue, throwIfCancelled, TimeoutError, withTimeout } from "./common";
+import { createEmitter } from "./emitter";
 import { describeLiveIndexBuilds } from "./indexCache";
 import { localize } from "./i18n";
 import { Logger } from "./logger";
@@ -57,6 +58,40 @@ const progressRenderInterval = 100;
 
 let sessionPromise: Promise<ProgressSession> | undefined;
 
+/** The last notification's token. Once cancelled it stays so, also after the notification is gone. */
+let lastToken = uncancelledToken;
+let resumeOnceClosed = false;
+const resumes = createEmitter<undefined>();
+
+/** Fires when indexes may be built again after a Cancel. What was drawn since lacks what they know. */
+export const onDidResumeIndexing = resumes.event;
+
+/**
+ * Whether the reader cancelled the indexing and has not asked for anything since. No build starts
+ * meanwhile: a page makes thousands of lookups, and the next one would bring the notification back
+ * the moment it was cancelled.
+ */
+export function isIndexingStopped(): boolean {
+	return lastToken.isCancellationRequested;
+}
+
+/**
+ * Ends what a Cancel started. For when the reader opens or refreshes something an index answers for,
+ * and not for a page that updates itself.
+ */
+export function resumeIndexing(): void {
+	if (!isIndexingStopped()) {
+		return;
+	}
+	if (sessionPromise) {
+		// The cancelled builds are still stopping, and a lookup made now would join one of those.
+		resumeOnceClosed = true;
+		return;
+	}
+	lastToken = uncancelledToken;
+	resumes.fire(undefined);
+}
+
 function renderSession(session: ProgressSession, force: boolean): void {
 	const now = Date.now();
 	if (!force && now - session.lastRenderAt < progressRenderInterval) {
@@ -78,13 +113,7 @@ function renderSession(session: ProgressSession, force: boolean): void {
 		const [first] = [...session.members];
 		message =
 			session.members.size === 1 && first !== undefined
-				? localize(
-						"index.progress.one",
-						"{0} — {1} / {2} files",
-						first.label,
-						done,
-						total,
-					)
+				? describeBuild(first)
 				: localize(
 						"index.progress.many",
 						"{0} indexes — {1} / {2} files",
@@ -95,6 +124,14 @@ function renderSession(session: ProgressSession, force: boolean): void {
 	}
 
 	session.report?.report({ message });
+}
+
+/** Every build in flight, for the status command. */
+const runningBuilds = new Set<ProgressMember>();
+
+function describeBuild({ label, done, total }: ProgressMember): string {
+	// Without counts while the build is still listing its files.
+	return total > 0 ? localize("index.progress.one", "{0} — {1} / {2} files", label, done, total) : label;
 }
 
 function openSession(): Promise<ProgressSession> {
@@ -129,6 +166,7 @@ function openSession(): Promise<ProgressSession> {
 		(report, token) => {
 			session.report = report;
 			session.token = token;
+			lastToken = token;
 			markReady(session);
 			return finished;
 		},
@@ -151,6 +189,7 @@ export async function withIndexProgress<T>(
 	label: string,
 	work: (progress: IndexProgress) => Promise<T>,
 ): Promise<T> {
+	throwIfCancelled(lastToken);
 	let session = await (sessionPromise ??= openSession());
 	if (session.closed) {
 		// Its last member left while we were awaiting it, taking the notification with it. The memo
@@ -161,6 +200,7 @@ export async function withIndexProgress<T>(
 
 	const member: ProgressMember = { label, done: 0, total: 0 };
 	session.members.add(member);
+	runningBuilds.add(member);
 	renderSession(session, true);
 
 	try {
@@ -173,21 +213,29 @@ export async function withIndexProgress<T>(
 			},
 		});
 	} finally {
+		runningBuilds.delete(member);
 		session.members.delete(member);
 		if (session.members.size === 0) {
 			// Safe to clear unconditionally: the memo is only ever replaced by a session whose
 			// predecessor had already emptied, so it cannot be pointing at anyone else's yet.
 			sessionPromise = undefined;
 			session.close();
+			if (resumeOnceClosed) {
+				resumeOnceClosed = false;
+				// Later, because whoever waits for the cancelled build has to hear of it first.
+				setTimeout(resumeIndexing, 0);
+			}
 		} else {
 			renderSession(session, true);
 		}
 	}
 }
 
-/** Test-only: drops a session a build that never settles would otherwise hold open for good. */
+/** Test-only: drops a session a build that never settles would otherwise hold open for good, and a Cancel. */
 export function __resetIndexProgressForTests(): void {
 	sessionPromise = undefined;
+	lastToken = uncancelledToken;
+	resumeOnceClosed = false;
 }
 
 export interface IndexBuilder<T> {
@@ -283,7 +331,11 @@ export function createIndexBuilder<T>(
 				Logger.info(`[Index] ${name}: build done`);
 			},
 			(cause: unknown) => {
-				Logger.error(`[Index] ${name}: build failed: ${cause}`);
+				if (cause instanceof CancelledError) {
+					Logger.info(`[Index] ${name}: build canceled`);
+				} else {
+					Logger.error(`[Index] ${name}: build failed: ${cause}`);
+				}
 			},
 		);
 
@@ -308,21 +360,30 @@ export function createIndexBuilder<T>(
 
 /**
  * Answers "is it stuck, or is it working?" without waiting for a build to finish -- the question
- * every report of the extension hanging on indexing starts with. Writes the live phases to the log
- * and shows the same line, so a report can be pasted straight out of the output channel.
+ * every report of the extension hanging on indexing starts with. The log gets the same line and the
+ * phase of each build, so a report can be pasted straight out of the output channel.
  */
 export function registerIndexStatusCommand(): vscode.Disposable {
 	return host().commands.registerCommand(Commands.ShowIndexStatus, () => {
-		const live = describeLiveIndexBuilds();
+		const live = [...runningBuilds].map(describeBuild);
 		const summary =
-			live.length === 0
-				? localize("indexStatus.idle", "No index build is running.")
-				: localize(
+			live.length > 0
+				? localize(
 						"indexStatus.running",
 						"Index builds running: {0}",
 						live.join("; "),
-					);
+					)
+				: isIndexingStopped()
+					? localize(
+							"indexStatus.canceled",
+							"Indexing was canceled. Open a preview to start it again.",
+						)
+					: localize("indexStatus.idle", "No index build is running.");
 		Logger.info(`[Index] status: ${summary}`);
 		void host().window.showInformationMessage(summary);
+		// For the log only, because the phases name parts of the code.
+		for (const build of describeLiveIndexBuilds()) {
+			Logger.info(`[Index] ${build}`);
+		}
 	});
 }

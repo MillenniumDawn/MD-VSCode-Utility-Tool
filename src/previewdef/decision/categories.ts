@@ -23,7 +23,7 @@ export const decisionCategoriesFolder = "common/decisions/categories";
 
 export interface HOIDecisionCategory {
 	name: string;
-	// The tab sprite. `GFX_decision_*` or a bare token the game prefixes, same as a decision's icon.
+	// The tab sprite: its `GFX_` name, or a bare token the game puts `GFX_decision_category_` before.
 	icon: string | undefined;
 	// The large art in the category header, always a full `GFX_` name where it is written at all.
 	picture: string | undefined;
@@ -107,7 +107,7 @@ function readIconToken(def: HOIPartial<CategoryDef>): string | undefined {
 class DecisionCategoryFileLoader extends FileLoader<HOIDecisionCategory[]> {
 	protected async loadFromFile(): Promise<LoadResultOD<HOIDecisionCategory[]>> {
 		try {
-			const node = await parseHoi4FileUncached(this.file);
+			const node = await parseHoi4FileUncached(this.file, { resolve: true });
 			return { result: getDecisionCategoriesFromFile(node, this.file) };
 		} catch (e) {
 			// One unparseable category file must not cost the preview every other category, so it is

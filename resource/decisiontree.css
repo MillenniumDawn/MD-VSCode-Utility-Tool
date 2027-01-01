@@ -207,14 +207,8 @@
 
 /* ---------- Edges ---------- */
 
-/* The category holding its decisions -- the structure of the file, not something one decision does
-   to another. Faint, so the calls between decisions are what stands out. */
-.dec-edge-structural {
-	stroke: var(--ev-border);
-	opacity: 0.55;
-}
-
-/* One decision starting or unlocking another. */
+/* One decision starting or unlocking another. It stands out from the plain lines, which only say
+   which category holds which decisions. */
 .dec-edge-call {
 	stroke: var(--ev-immediate);
 	stroke-width: 2;

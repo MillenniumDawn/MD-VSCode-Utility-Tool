@@ -3,10 +3,14 @@ import { host } from '../util/host';
 import { localize } from '../util/i18n';
 import { error, debug } from '../util/debug';
 import { getDocumentByUri } from '../util/vsccommon';
+import { onDidUpdateLocalisation } from '../util/localisationIndex';
+import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
 import { isOffset, isOptionalOffset, isOptionalString, isRecord } from '../util/messageguards';
 import { loadingShellHtml } from '../util/html';
+import { flushIndexEdits } from '../util/indexFactory';
 import { openOrCopyHoiFile } from '../util/previewfileopener';
+import { onDidResumeIndexing, resumeIndexing } from '../util/indexBuild';
 import { setPreviewOption } from '../util/previewoptions';
 import { ConfigurationKey } from '../constants';
 import { waitForRenderAck } from './renderack';
@@ -97,6 +101,7 @@ export abstract class PreviewBase {
         if (this.isDisposed) {
             return;
         }
+        flushIndexEdits();
         try {
             if (!this.panelInitialized) {
                 const html = await this.getContent(document, dependencyChanged);
@@ -238,6 +243,7 @@ export abstract class PreviewBase {
                     break;
                 case 'reload':
                     this.reload();
+                    resumeIndexing();
                     break;
                 // A toolbar toggle the reader flipped. Held on this side because the webview's own
                 // state dies with the panel; see previewoptions.ts.
@@ -255,6 +261,15 @@ export abstract class PreviewBase {
             this.dispose();
         }));
 
+        // What was drawn after a Cancel shows ids and placeholder pictures, and no dependency says that
+        // the indexes are being built again. The page the reader refreshed joins its own full render.
+        this.subscriptions.push(onDidResumeIndexing(() => {
+            const document = getDocumentByUri(this.uri);
+            if (document !== undefined) {
+                void this.onDocumentChange(document, true);
+            }
+        }));
+
         // registerFeatureFlags subscribes to this same event during activation, long before any
         // preview exists, and VS Code fires listeners in subscription order -- so the module flags
         // a render reads are already refreshed by the time this runs.
@@ -265,6 +280,19 @@ export abstract class PreviewBase {
                     this.reload(this.configurationChangeForcesReload);
                 }
             }));
+        }
+
+        // A preview that shows localised text is stale once the text is edited, and no dependency says
+        // so: a lookup does not tell which file answered. What its loader read still stands. The wait
+        // is for files that change together, such as in a checkout.
+        if (keys.includes('localisationIndex')) {
+            const refresh = debounce(() => {
+                const document = getDocumentByUri(this.uri);
+                if (document !== undefined) {
+                    void this.onDocumentChange(document);
+                }
+            }, 100);
+            this.subscriptions.push(onDidUpdateLocalisation(refresh), { dispose: () => refresh.cancel() });
         }
     }
 

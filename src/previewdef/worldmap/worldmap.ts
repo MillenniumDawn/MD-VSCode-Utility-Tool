@@ -4,6 +4,7 @@ import worldmapview from "./worldmapview.html";
 import worldmapviewstyles from "./worldmapview.css";
 import { localize, localizeText, i18nTableAsScript } from "../../util/i18n";
 import { html } from "../../util/html";
+import { resumeIndexing } from "../../util/indexBuild";
 import { error, debug } from "../../util/debug";
 import {
 	WorldMapMessage,
@@ -235,6 +236,9 @@ export class WorldMap {
 						// The restored page still needs a full map to apply future differences to.
 						this.cachedWorldMap = undefined;
 						this.wasHidden = false;
+					}
+					if (msg.force) {
+						resumeIndexing();
 					}
 					await this.sendProvinceMapSummaryToWebview(msg.force);
 					break;

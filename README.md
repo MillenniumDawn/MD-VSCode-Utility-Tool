@@ -21,7 +21,8 @@ maintained by the Millennium Dawn team. Very big shoutout to AngriestBird for he
 prerequisite and mutually exclusive links, shared and joint focus trees merged into the tree that
 uses them, focus inlay windows and dynamic focus icons. The preview reports layout mistakes that
 would render wrong in game — overlapping focuses, misplaced shared focuses, broken relative
-positions — as a clickable list and as red markers on the tree itself. Shift+click a focus to
+positions — and prerequisites or mutually exclusive focuses that do not exist, as a clickable list
+and as red markers on the tree itself. Shift+click a focus to
 isolate its prerequisite lines, tick focuses off as completed to see which branches open up, and
 search a tree by focus ID or the translated name on its card.
 
@@ -66,8 +67,9 @@ warnings view that points at invalid province crossings and other map file mista
 **Sprites and images.** `.dds` and `.tga` files open as images straight in the editor, and a
 `.gfx` file shows every sprite it defines.
 
-**In every preview.** Scroll with the mouse wheel or the trackpad, or drag the canvas; zoom with
-Ctrl+wheel, the zoom buttons or the +/- keys. Click an element to jump to its definition. Text comes from your
+**In every preview.** Scroll with the mouse wheel or the trackpad, or drag the canvas. Focus trees,
+events, decisions, technology trees and MIOs also zoom with Ctrl+wheel, the zoom buttons or the +/-
+keys, and the world map zooms with the wheel. Click an element to jump to its definition. Text comes from your
 localisation files, in the language you choose. Vanilla and DLC content is read from your game
 install, and the mod's `.mod` file is honoured for `replace_path`. A submod that only holds the
 files it overrides gets the mods it extends from the `dependencies` list in its `.mod` file, each
@@ -125,12 +127,12 @@ The Settings editor lists them under the extension in these sections.
 | `mdHoi4Utilities.focusTreePrerequisiteLines` | Colour of the prerequisite lines: `available` (default) is the blue the game draws for focuses not yet completed, `completed` is the green of completed ones. |
 | `mdHoi4Utilities.focusIconCatalogGfxFiles` | More `.gfx` files (or folders of them) whose sprites the Focus Icon Catalog shows, besides `interface/goals.gfx` and every `.gfx` under `interface/` with "goal" or "focus" in its name. A `focus_icon_gfx = { ... }` list in the mod's `.mod` file adds to this. |
 | `mdHoi4Utilities.inlayWindowGfxRoots` | Folders scanned first for the `.gfx` files that focus inlay windows use, before the whole `interface/` folder. Empty by default. An `inlay_window_gfx_roots = { "interface/scripted_gui" }` list in the mod's `.mod` file does the same. |
-| `mdHoi4Utilities.focusOverlayGfxFiles` | The mod's `.gfx` files (or folders of them) that define focus overlays, searched after the game's `interface/goals.gfx`. A `focus_overlay_gfx = { "interface/goals_overlays.gfx" }` list in the mod's `.mod` file does the same. |
-| `mdHoi4Utilities.decisionGfxFiles` | The mod's `.gfx` files (or folders of them) that define decision sprites, searched after the game's `interface/decisions.gfx`. A `decision_gfx = { "interface/MD_decisions.gfx" }` list in the mod's `.mod` file does the same. |
+| `mdHoi4Utilities.focusOverlayGfxFiles` | `.gfx` files (or folders of them) to look focus overlays up in. Only needed for files outside `interface/`, which is always searched first. A `focus_overlay_gfx = { "gfx/my_overlays.gfx" }` list in the mod's `.mod` file does the same. |
+| `mdHoi4Utilities.decisionGfxFiles` | `.gfx` files (or folders of them) to look decision sprites up in. Only needed for files outside `interface/`, which is always searched first. A `decision_gfx = { "gfx/my_decisions.gfx" }` list in the mod's `.mod` file does the same. |
 | `mdHoi4Utilities.ideaPlaceholderIcon` | The image drawn for an idea whose picture does not resolve, used when the mod's `.mod` file has no `idea_placeholder_icon = "gfx/interface/ideas/WIP_idea.dds"` line. Without either, the game's `gfx/interface/ideas/idea_PLACEHOLDER.dds` is drawn. |
 | `mdHoi4Utilities.characterTraitStructuralKeys` | Keys the mod writes flat on its character traits that are not modifiers, so the character preview leaves them off the trait cards. The base game's own keys are always recognised. A `character_trait_structural_keys = { my_key }` list in the mod's `.mod` file does the same. |
 | `mdHoi4Utilities.modifierFormatFiles` | Files (or folders of them) in the `common/modifier_definitions` syntax that set how the idea, decision and character previews show a modifier the game defines internally, for a mod that needs a different format than the built-in one. Only the fields an entry writes change. Keep them outside `common/modifier_definitions`, which the game loads. A `modifier_format_files = { "common/my_modifier_formats.txt" }` list in the mod's `.mod` file does the same. |
-| `mdHoi4Utilities.technologyGfxRoots` | Folders scanned for `.gfx` files used by the technology tree, including country-specific icons. |
+| `mdHoi4Utilities.technologyGfxRoots` | Folders scanned for `.gfx` files used by the technology tree, including country-specific icons. Only needed for folders outside `interface/`, which is always searched first. |
 | `mdHoi4Utilities.technologyCountryIcons` | Add a country selector to the technology tree preview and prefer that country's icons. |
 
 **World map**
@@ -161,13 +163,16 @@ editing a file do not change that order.
 **Auditor**
 
 The **Check all focus trees** link in this section (also **Check All Focus Trees** in the command
-palette) checks every focus tree file for the problems the focus tree preview warns about, and
-lists them per file in one Markdown report you can paste into a GitHub issue.
+palette) checks every focus tree file for the problems the focus tree preview warns about, except
+those of inlay windows, and lists them per file in one Markdown report you can paste into a GitHub issue.
 
 | Setting | What it does |
 |---|---|
 | `mdHoi4Utilities.auditor.reportFolder` | Folder the report is saved to, as `focus-tree-audit.md`. Relative to the first workspace folder. Empty opens it in an unsaved editor tab. |
 | `mdHoi4Utilities.auditor.includeVanilla` | Also check the game's own focus tree files, not only the mod's. |
+
+In Restricted Mode, the paths and file lists in the folder's own `.vscode/settings.json` are ignored
+until you trust the folder. Your user settings still apply.
 
 Settings that say so in their description need a window reload, or the preview reopened,
 to take effect. **Show Index

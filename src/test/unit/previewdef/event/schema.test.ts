@@ -582,7 +582,7 @@ describe('previewdef/event/schema child event conditions', () => {
         `);
 
         const children = childrenOf(byId(events, 'test.1'), 'test.1.a');
-        assert.deepStrictEqual(children.map(c => c.days).sort((a, b) => a - b), [1, 30]);
+        assert.deepStrictEqual(children.map(c => c.days), [1, 30]);
     });
 });
 
@@ -715,6 +715,50 @@ describe('previewdef/event/schema event-call months', () => {
                 { days: 32, hours: 3, randomDays: 4, randomHours: 5 },
             ],
         );
+    });
+});
+
+describe('previewdef/event/schema event-call delays from a variable', () => {
+    const delaysOf = (call: string) => {
+        const events = eventsOf(`
+            add_namespace = test
+            country_event = { id = test.1 immediate = { ${call} } }
+        `);
+        const child = byId(events, 'test.1').immediate.childEvents[0];
+        assert.ok(child, `expected a call in ${call}`);
+        return [child.days, child.hours, child.randomDays, child.randomHours];
+    };
+
+    it('keeps the name of the variable', () => {
+        assert.deepStrictEqual(
+            delaysOf('country_event = { id = test.2 days = t_days hours = var:t_hours random_days = ROOT.r random_hours = r^0 }'),
+            ['t_days', 'var:t_hours', 'ROOT.r', 'r^0'],
+        );
+    });
+
+    it('adds the days and the months up, whichever of them is a variable', () => {
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 days = 5 months = var:m }'), ['5 + 30 * var:m', 0, 0, 0]);
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 days = var:d months = 2 }'), ['var:d + 60', 0, 0, 0]);
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 months = var:m }'), ['30 * var:m', 0, 0, 0]);
+    });
+
+    it('reads `random` as random hours', () => {
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 random = 6 }'), [0, 0, 0, 6]);
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 random = var:r }'), [0, 0, 0, 'var:r']);
+        assert.deepStrictEqual(delaysOf('country_event = { id = test.2 random = 6 random_hours = 12 }'), [0, 0, 0, 12]);
+    });
+
+    it('skips a call that names no event', () => {
+        const events = eventsOf(`
+            add_namespace = test
+            country_event = { id = test.1 immediate = { country_event = { days = 5 } } }
+        `);
+        assert.deepStrictEqual(byId(events, 'test.1').immediate.childEvents, []);
+    });
+
+    it('has no delay in the short form', () => {
+        assert.deepStrictEqual(delaysOf('country_event = test.2'), [0, 0, 0, 0]);
+        assert.deepStrictEqual(delaysOf('country_event = "test.2"'), [0, 0, 0, 0]);
     });
 });
 

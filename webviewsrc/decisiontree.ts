@@ -10,7 +10,7 @@ import { SearchBox } from "./util/searchbox";
 import { applyNav, badge } from "./util/card";
 import { FilterControl, gateToggle, readFilterList, toggleBinder } from "./util/toolbar";
 import { feLocalize } from "./util/i18n";
-import { applyIconState } from "../src/previewdef/toolbaricons";
+import { applyIconState, iconClassOf } from "../src/previewdef/toolbaricons";
 import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 import { wireUpdateBody } from "./util/updatebody";
 import { buildGuiFrame } from "./util/guiframe";
@@ -42,9 +42,10 @@ initCommon();
 // re-render can sweep any that were stranded by replacing their host node mid-hover.
 const effectTooltipClass = "dec-effects-tip";
 
-// The card is this wide, so a scripted GUI window drawn inside one is scaled down to fit it rather
-// than pushing the column out to the width of a 1920px game screen.
-const guiPreviewWidth = 300;
+// A category card is 2px wider than this, the borders of the frame, so a scripted GUI window drawn
+// inside one is scaled down to fit it rather than pushing the column out to the width of a 1920px
+// game screen.
+const guiPreviewWidth = 262;
 
 // Kept as they were: the decision preview has always sat its panel a little further from the card
 // than the event preview does.
@@ -327,6 +328,9 @@ export function matchesQuery(node: DecisionGraphNode, query: string): boolean {
 		for (const modifier of node.modifiers) {
 			fields.push(modifier.key, modifier.name);
 		}
+		if (node.customCost) {
+			fields.push(node.customCost.text, node.customCost.key);
+		}
 		for (const badge of node.badges) {
 			fields.push(badge);
 		}
@@ -472,6 +476,7 @@ function buildCollapseButton(categoryKey: string, collapsed: boolean): HTMLButto
 	button.className = "dec-collapse";
 	button.type = "button";
 	const icon = document.createElement("i");
+	icon.className = iconClassOf("collapseCategory", !collapsed);
 	button.appendChild(icon);
 	applyIconState(button, "collapseCategory", !collapsed, feLocalize);
 
@@ -538,6 +543,10 @@ function buildDecisionCard(node: DecisionGraphDecisionNode): HTMLDivElement {
 	}
 	if (node.iconCount > 1) {
 		badge(meta, "", feLocalize("decisiontree.moreicons", "{0} icons chosen by trigger", node.iconCount));
+	}
+	if (node.customCost) {
+		const { key, text } = node.customCost;
+		badge(meta, "", showLocalisation ? text : key, showLocalisation ? key : text);
 	}
 	for (const text of node.badges) {
 		badge(meta, "", text);

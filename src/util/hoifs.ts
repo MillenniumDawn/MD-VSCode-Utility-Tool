@@ -62,7 +62,11 @@ export function registerHoiFs(): vscode.Disposable {
 }
 
 async function selectHoiFolder(): Promise<void> {
+	const title = localize("installpath.select", "Select the Hearts of Iron IV folder");
 	const dialogOptions: vscode.OpenDialogOptions = {
+		title,
+		// macOS shows no title on a file dialog, only the button.
+		openLabel: title,
 		canSelectFolders: true,
 		canSelectFiles: false,
 		canSelectMany: false,

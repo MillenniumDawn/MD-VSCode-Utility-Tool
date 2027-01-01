@@ -13,9 +13,10 @@ import {
 	ymlSuffixByIso,
 	ymlSuffixes,
 } from "./locales";
-import { toPlainLocalisation } from "./localisationText";
+import { LocalisationUse, toPlainLocalisation } from "./localisationText";
 
-type LocalisationData = Record<string, Record<string, string>>;
+/** Language, such as `l_english`, to key to text as written in the file. */
+export type LocalisationData = Record<string, Record<string, string>>;
 
 interface LocalisationHalf {
 	/** The `l_*` languages this half holds. */
@@ -25,9 +26,9 @@ interface LocalisationHalf {
 	unread: Map<string, string[]>;
 }
 
-// 5: only the languages a lookup can read, plus a null record for each other language of a file.
-// Version 4 holds every language.
-const LOC_CACHE_VERSION = 5;
+// 6: only the languages a lookup can read, plus a null record for each other language of a file.
+// Version 5 has no record for the Korean part of a file that holds several languages.
+const LOC_CACHE_VERSION = 6;
 const langSuffixPattern = ymlSuffixes.join("|");
 const localisationFileFilter = new RegExp(
 	`.*_(${langSuffixPattern})\\.yml$`,
@@ -124,16 +125,21 @@ const localisationIndex = createThreeHalfIndex<LocalisationHalf, LocCacheRecord>
 	},
 });
 
+/** Fires once a change to the localisation files is indexed: a text looked up before may be old. */
+export const onDidUpdateLocalisation = localisationIndex.onDidUpdate;
+
 export async function getLocalisedTextQuick(
 	localisationKey: string | undefined,
+	use?: LocalisationUse,
 ): Promise<string | undefined> {
-	return getLocalisedText(localisationKey, activeLanguage());
+	return getLocalisedText(localisationKey, activeLanguage(), use);
 }
 
 /** Only the active language and English are indexed; any other language answers in English. */
 export async function getLocalisedText(
 	localisationKey: string | undefined,
 	language: string,
+	use?: LocalisationUse,
 ): Promise<string | undefined> {
 	if (!localisationKey) {
 		return localisationKey;
@@ -149,7 +155,7 @@ export async function getLocalisedText(
 	const lookup = (key: string) => lookupLocalisation(langKey, key) ?? lookupLocalisation(defaultYmlSuffix, key);
 	const value = lookup(localisationKey);
 	// A miss echoes the key exactly as it came: callers compare the two to tell.
-	return value === undefined ? localisationKey : toPlainLocalisation(localisationKey, value, lookup);
+	return value === undefined ? localisationKey : toPlainLocalisation(localisationKey, value, lookup, use);
 }
 
 /** The game's order: the working mod, then the mods it extends, then vanilla. */

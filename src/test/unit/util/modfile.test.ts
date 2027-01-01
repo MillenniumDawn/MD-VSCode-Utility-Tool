@@ -143,8 +143,7 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 		await settle();
 
 		assert.ok(item.text.startsWith("$(error) other"), item.text);
-		assert.strictEqual(popups.length, 1);
-		assert.ok(popups[0]!.startsWith("Mod file not exist: "), popups[0]);
+		assert.deepStrictEqual(popups, [`The mod file does not exist: ${elsewhere}`]);
 	});
 
 	it("marks a picked mod file that cannot be found without a popup", async () => {
@@ -298,7 +297,7 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 
 			assert.match(item.text, /other \(cannot read\)$/);
 			assert.strictEqual(popups.length, 1);
-			assert.match(popups[0]!, /^Mod file not exist: /);
+			assert.match(popups[0]!, /^The mod file does not exist: /);
 		});
 
 		it("drops a missing setting warning when a newer preview read succeeded", async () => {
@@ -326,5 +325,72 @@ describe("util/modfile status bar with the workspace's mod file", () => {
 			assert.match(item.text, /other \(cannot read\)$/);
 			assert.deepStrictEqual(popups, []);
 		});
+	});
+});
+
+describe("util/modfile picking a mod file in Restricted Mode", () => {
+	const manageTrust = "Manage Workspace Trust";
+	let pick: () => Promise<void>;
+	let said: { message: string; buttons: string[] }[];
+	let ran: string[];
+	let answer: string | undefined;
+	let registration: vscode.Disposable | undefined;
+
+	beforeEach(() => {
+		said = [];
+		ran = [];
+		answer = undefined;
+		workspaceModFilesCache.clear();
+		resetParentModsForTest();
+		// No showQuickPick and no settings to write: reaching for either one fails the test.
+		handOver({
+			Disposable: Disposable as any,
+			StatusBarAlignment: { Left: 1 },
+			commands: {
+				registerCommand: ((_: string, handler: () => Promise<void>) => {
+					pick = handler;
+					return new Disposable(() => undefined);
+				}) as any,
+				executeCommand: (async (command: string) => void ran.push(command)) as any,
+			},
+			window: {
+				createStatusBarItem: () => ({ show: () => undefined, dispose: () => undefined }) as any,
+				createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }) as any,
+				showInformationMessage: (async (message: string, ...buttons: string[]) => {
+					said.push({ message, buttons });
+					return answer;
+				}) as any,
+			},
+			workspace: {
+				isTrusted: false,
+				workspaceFolders: undefined,
+				getConfiguration: () => ({ modFile: "", parentModPaths: [] }) as any,
+				onDidChangeConfiguration: () => new Disposable(() => undefined),
+			},
+		});
+		registration = registerModFile();
+	});
+
+	afterEach(() => {
+		registration?.dispose();
+		registration = undefined;
+		workspaceModFilesCache.clear();
+	});
+
+	it("says why instead of saving a choice that would be ignored", async () => {
+		await pick();
+
+		assert.strictEqual(said.length, 1);
+		assert.match(said[0]!.message, /Restricted Mode/);
+		assert.deepStrictEqual(said[0]!.buttons, [manageTrust]);
+		assert.deepStrictEqual(ran, []);
+	});
+
+	it("opens the trust page from the message", async () => {
+		answer = manageTrust;
+
+		await pick();
+
+		assert.deepStrictEqual(ran, ["workbench.trust.manage"]);
 	});
 });

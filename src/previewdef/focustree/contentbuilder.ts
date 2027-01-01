@@ -1,18 +1,19 @@
 import type * as vscode from 'vscode';
 import { FocusTree, Focus, FocusTreeShortcut, focusTreesToDisplay } from './schema';
-import { getSpriteByGfxName, Image, getImageByPath, iconResolveStats, resetIconResolveStats } from '../../util/image/imagecache';
+import { getSpriteByGfxName, getSpriteSources, getTextureSource, Image, getImageByPath, iconResolveStats, resetIconResolveStats } from '../../util/image/imagecache';
 import { localize, i18nTableAsScript } from '../../util/i18n';
 import { randomString, mapLimit, jsonForScript, CancelledError, CancellationLike, UserError, throwIfCancelled } from '../../util/common';
 import { HOIPartial, toNumberLike, toStringAsSymbolIgnoreCase } from '../../hoiformat/schema';
 import { HoiSyntaxError } from '../../hoiformat/hoiparser';
 import { errorPage, escapeAttr, html, htmlEscape, previewedFileUriScript } from '../../util/html';
 import { GridBoxType, IconType, ButtonType, ContainerWindowType, InstantTextBoxType } from '../../hoiformat/gui';
-import { FocusTreeLoader, ProgressCallback } from './loader';
+import { FocusTreeLoader, FocusTreeLoaderResult, ProgressCallback } from './loader';
 import { LoaderSession } from '../../util/loader/loader';
 import { debug, error } from '../../util/debug';
 import { StyleTable, normalizeForStyle } from '../../util/styletable';
 import { getFlags } from '../../util/featureflags';
 import flatMap from 'lodash/flatMap';
+import uniq from 'lodash/uniq';
 import { getLocalisedTextQuick } from "../../util/localisationIndex";
 import { getDefaultTitlebarImage, getFocusTitlebarImage, getFocusOverlayImage, loadFocusTitlebarStyles } from "./titlebar";
 import { renderContainerWindow, RenderChildTypeMap } from "../../util/hoi4gui/containerwindow";
@@ -236,6 +237,8 @@ export async function buildFocusTreePayload(loader: FocusTreeLoader, progress?: 
  */
 export interface FocusTreeIconStyles {
     styleTable: StyleTable;
+    /** Whether a picture these styles were made from is another one by now. */
+    sourcesChanged: () => Promise<boolean>;
 }
 
 export async function buildFocusTreeIconStyles(
@@ -262,6 +265,9 @@ export async function buildFocusTreeIconStyles(
 
         const titlebars = await loadTitlebars(loadResult.result);
         const allFocuses = flatMap(focusTrees, tree => Object.values(tree.focuses));
+        const readSources = () => readPictureSources(focusTrees, loadResult.result, titlebars);
+        // Before the pictures themselves, so that one replaced meanwhile counts as changed.
+        const sources = await readSources();
         await mapLimit(allFocuses, renderConcurrency, async (focus) => {
             throwIfCancelled(token);
             await registerFocusIconAndLayerStyles(focus, styleTable, loadResult.result.gfxFiles, loadResult.result.overlayGfxFiles, titlebars, true);
@@ -287,7 +293,7 @@ export async function buildFocusTreeIconStyles(
         debug(`[focustree] icon style pass: load=${Date.now() - tStart}ms | focuses=${focusTrees.length} ` +
             `imageDecodes=${iconResolveStats.imageDecodes} decodeTime=${iconResolveStats.imageDecodeMs}ms`);
 
-        return { styleTable };
+        return { styleTable, sourcesChanged: async () => await readSources() !== sources };
     } catch (e) {
         // Mirrors buildFocusTreePayload: a cancelled pass rethrows so the caller's guards hold, and
         // any other failure keeps whatever CSS is already on the page.
@@ -300,6 +306,25 @@ export async function buildFocusTreeIconStyles(
         error(e);
         return null;
     }
+}
+
+// Where the pictures named in the trees come from right now, one entry per sprite. It costs a look at
+// each file rather than a read, so an edit can afford it.
+async function readPictureSources(focusTrees: FocusTree[], result: FocusTreeLoaderResult, titlebars: Titlebars): Promise<string> {
+    const focuses = focusTrees.flatMap(tree => Object.values(tree.focuses));
+    const sources = (names: (string | undefined)[], gfxFiles: string[]) =>
+        getSpriteSources(uniq(names.filter(name => name !== undefined)), gfxFiles);
+    const inlayOptions = focusTrees.flatMap(tree => tree.inlayWindows)
+        .flatMap(inlay => inlay.scriptedImages)
+        .flatMap(slot => slot.gfxOptions);
+    return JSON.stringify(await Promise.all([
+        getTextureSource(defaultFocusIcon),
+        sources(focuses.flatMap(focus => focus.icon.map(icon => icon.icon)), result.gfxFiles),
+        sources(focuses.map(focus => focus.textIcon && titlebars.styles[focus.textIcon]), [nationalFocusViewGfxFile, ...result.gfxFiles]),
+        sources([result.defaultTitlebarSprite], [nationalFocusViewGfxFile, ...result.gfxFiles]),
+        sources(focuses.map(focus => focus.overlay), result.overlayGfxFiles),
+        ...inlayOptions.map(option => sources([option.gfxName], option.gfxFile ? [option.gfxFile] : [])),
+    ]));
 }
 
 /**
@@ -831,28 +856,32 @@ async function renderShortcut(
             pointer-events: none;
         `)}"></div>`;
     };
+    let width: number;
+    let height: number;
     // Its own box rather than the shared textbox renderer: that one centres a single line by its
-    // line height, and a shortcut name wraps onto two.
-    const text = (x: number, y: number, width: number, height: number, fontSize: number) =>
-        `<div class="${styleTable.oneTimeStyle('shortcut-name', () => `
+    // line height, and a shortcut name wraps. The box takes the height the button has left above and
+    // below it as well, so that a name of four or five lines is not cut.
+    const text = (x: number, y: number, boxWidth: number, boxHeight: number, fontSize: number) => {
+        const free = Math.max(0, Math.min(y, height - y - boxHeight));
+        return `<div class="${styleTable.oneTimeStyle('shortcut-name', () => `
             position: absolute;
             left: ${x}px;
-            top: ${y}px;
-            width: ${width}px;
-            height: ${height}px;
+            top: ${y - free}px;
+            width: ${boxWidth}px;
+            height: ${boxHeight + 2 * free}px;
             font-size: ${fontSize}px;
         `)} ${styleTable.style('shortcut-name-common', () => `
             display: flex;
             align-items: center;
             justify-content: center;
             text-align: center;
+            line-height: 1.05;
             overflow: hidden;
             overflow-wrap: anywhere;
             pointer-events: none;
         `)}">${escapeAttr(label)}</div>`;
+    };
 
-    let width: number;
-    let height: number;
     let content: string;
     let hasArt = false;
     if (item) {
@@ -891,23 +920,24 @@ async function renderShortcut(
     } else {
         const fallback = fallbackShortcutItem;
         ({ width, height } = fallback.size);
-        content = `<div class="${styleTable.style('shortcut-item-plain', () => `
-                position: absolute;
-                inset: 0;
-                box-sizing: border-box;
-                border: 1px solid var(--vscode-panel-border);
-                border-radius: 4px;
-                background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-            `)}"></div>` +
-            icon(fallback.icon.x, fallback.icon.y, fallback.icon.scale, true) +
+        content = icon(fallback.icon.x, fallback.icon.y, fallback.icon.scale, true) +
             text(fallback.name.x, fallback.name.y, fallback.name.width, fallback.name.height, fallback.name.fontSize);
     }
 
-    // White on the game's button art. With none behind it, the label follows the theme.
+    // White on the game's button art. With none behind it, the label follows the theme on a plain
+    // box, since the panel lies over the focuses.
     const artClass = !hasArt ? '' : styleTable.style('shortcut-item-art', () => `
         color: white;
         text-shadow: 0 0 3px black, 0px 0px 5px black;
     `);
+    const plainBox = hasArt ? '' : `<div class="${styleTable.style('shortcut-item-plain', () => `
+        position: absolute;
+        inset: 0;
+        box-sizing: border-box;
+        border: 1px solid var(--vscode-panel-border);
+        border-radius: 4px;
+        background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    `)}"></div>`;
 
     return `<div data-shortcut-index="${index}" title="${escapeAttr(shortcut.target)}" class="${styleTable.oneTimeStyle('shortcut-item', () => `
         position: relative;
@@ -915,7 +945,7 @@ async function renderShortcut(
         width: ${width}px;
         height: ${height}px;
         cursor: pointer;
-    `)} ${artClass}">${content}</div>`;
+    `)} ${artClass}">${plainBox}${content}</div>`;
 }
 
 // The button that folds the shortcuts away: toggle_shortcuts from nationalfocusview.gui, or a
@@ -1117,7 +1147,7 @@ async function registerFocusIconAndLayerStyles(
 
     styleTable.style('focus-icon-' + normalizeForStyle('-empty'), () => 'background: grey;');
 
-    const ownImage = await getFocusTitlebarImage(focus.textIcon, titlebars.styles);
+    const ownImage = await getFocusTitlebarImage(focus.textIcon, titlebars.styles, gfxFiles);
     const titlebarObject = ownImage ?? titlebars.defaultImage;
     // `display` is stated both ways: a pushed rule only adds to the one already on the page.
     const titlebarClass = styleTable.style('focus-titlebar-' + normalizeForStyle((ownImage && focus.textIcon) || '-empty'), () =>

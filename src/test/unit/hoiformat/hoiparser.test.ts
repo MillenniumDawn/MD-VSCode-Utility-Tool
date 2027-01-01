@@ -260,7 +260,7 @@ describe("hoiformat/hoiparser", () => {
 		});
 
 		it("puts the caller's prefix in front of the message", () => {
-			assert.throws(() => parseHoi4File("= 1", "events/SOV.txt: "), /^UserError: events\/SOV\.txt: Expect name/);
+			assert.throws(() => parseHoi4File("= 1", "events/SOV.txt: "), /^events\/SOV\.txt: Expect name/);
 		});
 	});
 
@@ -297,7 +297,7 @@ describe("hoiformat/hoiparser", () => {
 
 		it("still reports that brace when anything but the end of the file follows it", () => {
 			for (const source of ["a = 1 } b = 2", "a = 1 } }", "a = 1 } # c\nb = 2"]) {
-				assert.throws(() => allowing(source), /^UserError: File content can't be completely parsed at \(1, 8\)/);
+				assert.throws(() => allowing(source), /^File content can't be completely parsed at \(1, 8\)/);
 			}
 		});
 

@@ -93,10 +93,9 @@ export async function technologyTagMapExpiryToken(): Promise<string> {
 	return `${getFlags().gfxIndex ? getGfxIndexVersion() : "off"}|${await countryTagsExpiryToken()}`;
 }
 
-// Reads the whole sprite namespace, so it is empty when the gfx index is off -- which is also when
-// the country icons themselves would not resolve, since that is where getSpriteByGfxName looks them
-// up. One tech-tree render asks per folder and a workspace holds many previews; without a cache each
-// of them would walk the namespace again.
+// Reads the whole sprite namespace, so it is empty when the gfx index is off, and the toolbar says
+// that the countries can't be listed then. One tech-tree render asks per folder and a workspace holds
+// many previews; without a cache each of them would walk the namespace again.
 //
 // `life` is a TTL since the last *access*, so on its own it could never expire an entry a render
 // reads every few seconds; the token above is what makes an edit reach the dropdown.

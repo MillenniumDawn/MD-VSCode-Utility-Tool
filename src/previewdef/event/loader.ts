@@ -1,10 +1,11 @@
 import { HOIEvents, getEvents } from "./schema";
 import { Dependency, LoadResultOD, LoaderSession, mergeInLoadResult } from "../../util/loader/loader";
-import { parseHoi4File } from "../../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../../hoiformat/hoiparser";
 import { localize } from "../../util/i18n";
 import uniq from "lodash/uniq";
 import flatten from "lodash/flatten";
-import { YamlLoader } from "../../util/loader/yaml";
+import { LocalisationFileLoader } from "../../util/loader/localisation";
+import { LocalisationData } from "../../util/localisationIndex";
 import { getGfxContainerFiles } from "../../util/gfxindex";
 import { LanguageAwareContentLoader } from "../languageloader";
 
@@ -12,7 +13,8 @@ export interface EventsLoaderResult {
     events: HOIEvents;
     mainNamespaces: string[];
     gfxFiles: string[];
-    localizationDict: Record<string, string>;
+    /** The texts of the files that `#!localisation:` markers name, here and in the marked event files. */
+    localizationDict: LocalisationData;
 }
 
 const eventsGFX = 'interface/eventpictures.gfx';
@@ -23,17 +25,17 @@ export class EventsLoader extends LanguageAwareContentLoader<EventsLoaderResult>
         const eventsDependencies = dependencies.filter(d => d.type === 'event').map(d => d.path);
         const eventsDepFiles = await this.loaderDependencies.loadMultiple(eventsDependencies, session, EventsLoader);
 
-        const events = getEvents(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)), this.file);
+        const node = resolveScriptVariables(parseHoi4File(content, localize('infile', 'In file {0}:\n', this.file)));
+        const events = getEvents(node, this.file);
         const mergedEvents = mergeEvents(events, ...eventsDepFiles.map(f => f.result.events));
         
         const localizationDependencies = dependencies.filter(d => d.type.match(/^locali[sz]ation$/) && d.path.endsWith('.yml')).map(d => d.path);
-        const localizationDepFiles = await this.loaderDependencies.loadMultiple(localizationDependencies, session, YamlLoader);
+        const localizationDepFiles = await this.loaderDependencies.loadMultiple(localizationDependencies, session, LocalisationFileLoader);
+        const localizationDict = mergeLocalisation([
+            ...eventsDepFiles.map(f => f.result.localizationDict),
+            ...localizationDepFiles.map(f => f.result),
+        ]);
 
-        // Each result is one parsed .yml document, not an array, so it is not something to merge
-        // element-wise: mergeInLoadResult iterated it and threw on the first dependency.
-        const localizationDict = makeLocalizationDict(localizationDepFiles.map(f => f.result), this.languageKey);
-        Object.assign(localizationDict, ...eventsDepFiles.map(f => f.result.localizationDict));
-        
         const gfxDependencies = [
             ...dependencies.filter(d => d.type === 'gfx').map(d => d.path),
             ...flatten(eventsDepFiles.map(f => f.result.gfxFiles)),
@@ -70,20 +72,12 @@ function mergeEvents(...events: HOIEvents[]): HOIEvents {
     };
 }
 
-function makeLocalizationDict(dicts: unknown[], language: string): Record<string, string> {
-    const result: Record<string, string> = {};
-    for (const dict of dicts) {
-        // An empty .yml parses to null or undefined, so the entry has to be rejected before
-        // it is indexed rather than after.
-        if (typeof dict !== 'object' || dict === null) {
-            continue;
-        }
-
-        const section = (dict as Record<string, unknown>)[language];
-        if (section && typeof section === 'object' && !Array.isArray(section)) {
-            Object.assign(result, section);
+function mergeLocalisation(files: LocalisationData[]): LocalisationData {
+    const result: LocalisationData = {};
+    for (const file of files) {
+        for (const [language, texts] of Object.entries(file)) {
+            result[language] = Object.assign(result[language] ?? {}, texts);
         }
     }
-
     return result;
 }

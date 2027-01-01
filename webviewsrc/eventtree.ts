@@ -23,6 +23,7 @@ import { wireUpdateBody } from "./util/updatebody";
 import { vscode } from "./util/vscode";
 import { TOOLBAR_HEIGHT } from "../src/previewdef/toolbarparts";
 import {
+	Delay,
 	EventGraphEdge,
 	EventGraphEventNode,
 	EventGraphNode,
@@ -470,9 +471,6 @@ function buildOptionCard(node: EventGraphOptionNode): HTMLDivElement {
 
 	const marker = document.createElement("span");
 	marker.className = "ev-marker" + (gated ? " ev-marker-decision" : "");
-	if (!gated) {
-		marker.style.setProperty("--ev-dot", "var(--ev-border)");
-	}
 	head.appendChild(marker);
 
 	const text = document.createElement("div");
@@ -508,7 +506,6 @@ function buildUnresolvedCard(node: EventGraphUnresolvedNode): HTMLDivElement {
 
 	const marker = document.createElement("span");
 	marker.className = "ev-marker";
-	marker.style.setProperty("--ev-dot", "var(--ev-border)");
 	marker.title = feLocalize("eventtree.unresolved", "Unresolved event");
 	head.appendChild(marker);
 
@@ -600,14 +597,12 @@ export function chipTextFor(edge: EventGraphEdge, guarded: boolean): string {
 	if (edge.scope) {
 		bits.push(edge.scope);
 	}
-	if (edge.days) {
-		bits.push(
-			`${edge.randomDays ? `${edge.days}-${edge.days + edge.randomDays}` : edge.days} ${feLocalize("days", "day(s)")}`,
-		);
-	} else if (edge.hours) {
-		bits.push(
-			`${edge.randomHours ? `${edge.hours}-${edge.hours + edge.randomHours}` : edge.hours} ${feLocalize("hours", "hour(s)")}`,
-		);
+	const delays = [
+		[delayText(edge.days, edge.randomDays), feLocalize("days", "day(s)")],
+		[delayText(edge.hours, edge.randomHours), feLocalize("hours", "hour(s)")],
+	].filter(([delay]) => delay);
+	if (delays.length > 0) {
+		bits.push(delays.map((delay) => delay.join(" ")).join(" + "));
 	}
 	// Which of the event's own blocks fired the call. A player option fires nothing by itself, so an
 	// arrow out of an option card says nothing here.
@@ -624,6 +619,16 @@ export function chipTextFor(edge: EventGraphEdge, guarded: boolean): string {
 		bits.push(conditionToLabel(edge.condition));
 	}
 	return bits.join(" · ");
+}
+
+// A random part makes the delay a range. A variable has no value here, so its name stays in the sum.
+function delayText(fixed: Delay, random: Delay): string {
+	if (!random) {
+		return fixed ? String(fixed) : "";
+	}
+	return typeof fixed === "number" && typeof random === "number"
+		? `${fixed}-${fixed + random}`
+		: `${fixed ? `${fixed} + ` : ""}0-${random}`;
 }
 
 function chipGuarded(edge: EventGraphEdge): boolean {

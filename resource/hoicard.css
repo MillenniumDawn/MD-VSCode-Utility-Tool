@@ -115,6 +115,8 @@ body.vscode-high-contrast-light {
    Two classes deep so this beats .ev-card and its variants wherever they sit in the file. The
    editor's own find-match colours, so a hit here reads like a hit in the editor. */
 .ev-card.ev-hit {
+	/* Muted text is made to be read on the plain background, not on this one. */
+	--ev-fg-muted: var(--vscode-foreground);
 	background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
 	border-color: var(--vscode-editor-findMatchHighlightBorder, var(--ev-border-strong));
 }
@@ -122,7 +124,8 @@ body.vscode-high-contrast-light {
 /* The one Enter is parked on. An outline rather than a thicker border: a border would change the
    measured height and re-flow a layout the next time the cards are measured. */
 .ev-card.ev-hit-current {
-	background: var(--vscode-editor-findMatchBackground, rgba(234, 92, 0, 0.6));
+	/* Toned down with the card's own surface, because text is hard to read on the full color. */
+	background: color-mix(in srgb, var(--vscode-editor-findMatchBackground, rgba(234, 92, 0, 0.6)) 60%, var(--ev-surface));
 	border-color: var(--vscode-editor-findMatchBorder, var(--ev-border-strong));
 	outline: 1px solid var(--vscode-editor-findMatchBorder, var(--ev-border-strong));
 	outline-offset: 1px;
@@ -143,8 +146,7 @@ body.vscode-high-contrast-light {
 	flex: none;
 	margin-top: 5px;
 	border-radius: 50%;
-	/* Only the bare dots still set --ev-dot. */
-	background: var(--ev-dot, var(--ev-border));
+	background: var(--ev-fg-muted);
 }
 
 .ev-text {
@@ -175,15 +177,16 @@ body.vscode-high-contrast-light {
 }
 
 /* The same lift the card takes, so a badge reads as a chip on the card rather than as an outline
-   drawn on it. It is painted over a surface that is already lifted, so the two compound. */
+   drawn on it. It is painted over a surface that is already lifted, so the two compound. One that is
+   wider than the card, such as a variable's name, breaks onto a second line. */
 .ev-badge {
 	padding: 0 6px;
 	border: 1px solid var(--ev-border);
-	border-radius: 2em;
+	border-radius: 10px;
 	background: var(--ev-card-raise);
 	font-size: 11px;
 	line-height: 17px;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 	color: var(--ev-fg-muted);
 }
 

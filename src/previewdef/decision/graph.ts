@@ -8,7 +8,7 @@ import { localize } from "../../util/i18n";
 import { formatModifiers } from "../../util/modifiers";
 import { renderStandaloneWindow } from "../../util/hoi4gui/window";
 import { HOIDecision, HOIDecisionCategoryRef } from "./schema";
-import { DecisionsLoaderResult, decisionSpriteName } from "./loader";
+import { DecisionsLoaderResult, categorySpriteName, decisionSpriteName } from "./loader";
 import { HOIDecisionCategory } from "./categories";
 import {
 	DecisionEffectRef,
@@ -136,7 +136,7 @@ async function buildCategoryNode(
 		name,
 		desc,
 		icon: definition?.icon
-			? await buildIcon(decisionSpriteName(definition.icon), loadResult, styleTable)
+			? await buildIcon(categorySpriteName(definition.icon), loadResult, styleTable)
 			: undefined,
 		// `picture` is always written as a full sprite name, so it is not run through the prefixer.
 		picture: definition?.picture
@@ -164,9 +164,10 @@ async function buildDecisionNode(
 	effectBlocks: EffectTreeNode[][],
 	effectIndex: Map<string, number>,
 ): Promise<DecisionGraphDecisionNode> {
-	const [name, desc, modifiers] = await Promise.all([
+	const [name, desc, customCost, modifiers] = await Promise.all([
 		localise(decision.nameKey),
 		localise(decision.descKey),
+		decision.customCostText ? localise(decision.customCostText, "cost") : undefined,
 		formatModifiers(decision.modifiers, loadResult.modifierDefinitions),
 	]);
 
@@ -199,6 +200,7 @@ async function buildDecisionNode(
 		isGood: decision.isGood,
 		selectableMission: decision.selectableMission,
 		fireOnlyOnce: decision.fireOnlyOnce,
+		customCost,
 		badges: badgesOf(decision),
 		modifiers,
 		allowed: decision.allowed,
@@ -272,15 +274,18 @@ async function buildIcon(
 function badgesOf(decision: HOIDecision): string[] {
 	const badges: string[] = [];
 
-	if (decision.customCostText) {
-		badges.push(decision.customCostText);
-	} else if (decision.cost !== undefined) {
+	if (!decision.customCostText && decision.cost !== undefined) {
 		badges.push(localize("decisiontree.cost", "Cost {0}", decision.cost));
 	}
-	if (decision.daysRemove !== undefined) {
+	// A name gets the whole word: the short "d" would read as its last letter.
+	if (typeof decision.daysRemove === "string") {
+		badges.push(localize("decisiontree.daysremovevariable", "Runs {0} days", decision.daysRemove));
+	} else if (decision.daysRemove !== undefined) {
 		badges.push(localize("decisiontree.daysremove", "Runs {0}d", decision.daysRemove));
 	}
-	if (decision.daysReEnable !== undefined) {
+	if (typeof decision.daysReEnable === "string") {
+		badges.push(localize("decisiontree.daysreenablevariable", "Cooldown {0} days", decision.daysReEnable));
+	} else if (decision.daysReEnable !== undefined) {
 		badges.push(localize("decisiontree.daysreenable", "Cooldown {0}d", decision.daysReEnable));
 	}
 	if (decision.priority !== undefined) {

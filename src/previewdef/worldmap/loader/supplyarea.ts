@@ -56,7 +56,7 @@ const supplyAreaKind: RegionKind = {
 	],
 	idConflict: [
 		"worldmap.warnings.supplyareaidconflict",
-		"There're more than one supply areas using ID {0}.",
+		"More than one supply area uses the ID {0}.",
 	],
 	invalidId: [
 		"worldmap.warnings.supplyareaidinvalid",

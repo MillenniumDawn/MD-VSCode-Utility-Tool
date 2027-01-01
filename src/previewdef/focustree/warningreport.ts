@@ -18,10 +18,12 @@ import { getConfiguration } from "../../util/vsccommon";
 import {
 	convertFocusFileNodeToJson,
 	extractOrListIds,
+	findForeignFocuses,
 	FocusTree,
 	getFocusTreeWithFocusFile,
 	holdsOnlySharedFocuses,
 } from "./schema";
+import { findUndefinedFocuses, focusFolder } from "./undefinedfocuses";
 
 interface ReportedWarning {
 	treeId: string;
@@ -40,7 +42,6 @@ export interface ParsedFocusFile {
 	file: ReturnType<typeof convertFocusFileNodeToJson>;
 }
 
-const focusFolder = "common/national_focus";
 export const auditReportFileName = "focus-tree-audit.md";
 
 /**
@@ -63,8 +64,9 @@ export function collectFocusWarnings(parsed: ParsedFocusFile[]): FileWarnings[] 
 export async function collectFocusWarningsAsync(
 	parsed: ParsedFocusFile[],
 	token: Pick<vscode.CancellationToken, "isCancellationRequested"> = uncancelledToken,
+	undefinedFocuses?: ReadonlySet<string>,
 ): Promise<FileWarnings[] | undefined> {
-	const work = collectFocusWarningSteps(parsed, getFlags().useConditionInFocus);
+	const work = collectFocusWarningSteps(parsed, getFlags().useConditionInFocus, undefinedFocuses);
 	const slice = createTimeSlicer();
 	while (!token.isCancellationRequested) {
 		const next = work.next();
@@ -81,7 +83,10 @@ export async function collectFocusWarningsAsync(
 function* collectFocusWarningSteps(
 	parsed: ParsedFocusFile[],
 	useConditionInFocus: boolean,
+	undefinedFocuses?: ReadonlySet<string>,
 ): Generator<void, FileWarnings[]> {
+	const buildTrees = (file: ParsedFocusFile["file"], donors: FocusTree[], filePath: string) =>
+		getFocusTreeWithFocusFile(file, donors, filePath, {}, useConditionInFocus, undefinedFocuses);
 	const treesByFile = new Map<string, FocusTree[]>();
 	const importers: ParsedFocusFile[] = [];
 	for (const entry of parsed) {
@@ -95,7 +100,7 @@ function* collectFocusWarningSteps(
 		// An importer's own trees are rebuilt with donors below, so this pass only has to supply its
 		// shared and joint focuses.
 		const firstPass = importsShared ? { ...file, focus_tree: [] } : file;
-		treesByFile.set(filePath, getFocusTreeWithFocusFile(firstPass, [], filePath, {}, useConditionInFocus));
+		treesByFile.set(filePath, buildTrees(firstPass, [], filePath));
 		yield;
 	}
 
@@ -107,7 +112,7 @@ function* collectFocusWarningSteps(
 		);
 		for (const { path: filePath, file } of importers) {
 			const donors = sharedTrees.filter((s) => s.filePath !== filePath).map((s) => s.tree);
-			treesByFile.set(filePath, getFocusTreeWithFocusFile(file, donors, filePath, {}, useConditionInFocus));
+			treesByFile.set(filePath, buildTrees(file, donors, filePath));
 			yield;
 		}
 	}
@@ -177,7 +182,7 @@ export function formatFocusWarningReport(files: FileWarnings[], checkedFileCount
 		`# ${localize("focustree.audit.title", "Focus tree warnings")}`,
 		localize(
 			"focustree.audit.summary",
-			"Checked {0} focus tree files: {1} warnings in {2} files.",
+			"Focus tree files checked: {0}. Files with warnings: {2}. Warnings: {1}.",
 			checkedFileCount,
 			problemCount,
 			withProblems.length,
@@ -215,7 +220,7 @@ export async function copyTreeWarnings(msg: unknown, file: string, noWarningsMes
 	const warnings = msg.warnings.map((w) => ({ treeId, source: w.source, text: w.text }));
 	await host().env.clipboard.writeText(formatFileWarnings({ file, warnings }));
 	void host().window.showInformationMessage(
-		localize("focustree.copywarnings.done", "Copied {0} warnings.", warnings.length),
+		localize("focustree.copywarnings.done", "Warnings copied: {0}.", warnings.length),
 	);
 }
 
@@ -257,7 +262,9 @@ async function buildFocusTreeAuditReport(
 		.filter((f): f is { path: string; parseError: string } => "parseError" in f)
 		.map((f) => ({ file: f.path, warnings: [], parseError: f.parseError }));
 
-	const warnings = await collectFocusWarningsAsync(parsed, progress.token);
+	const foreignFocuses = findForeignFocuses(parsed.map(({ file }) => file));
+	const undefinedFocuses = await findUndefinedFocuses(foreignFocuses, parsed.map((entry) => entry.path));
+	const warnings = await collectFocusWarningsAsync(parsed, progress.token, undefinedFocuses);
 	if (warnings === undefined) {
 		return undefined;
 	}

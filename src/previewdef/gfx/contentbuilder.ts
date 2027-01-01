@@ -5,6 +5,7 @@ import { localize, i18nTableAsScript } from "../../util/i18n";
 import { parseGfxOffHost } from "../../util/image/imagedecoder";
 import { escapeAttr, html, htmlEscape, previewedFileUriScript, errorPage } from "../../util/html";
 import { StyleTable } from "../../util/styletable";
+import { uriToFilePathWhenPossible } from "../../util/vsccommon";
 import { LoaderRenderResult } from "../updateablepreview";
 
 // Renders the .gfx preview as a full html doc plus an in-place update payload. The update carries the
@@ -25,7 +26,7 @@ export async function renderGfxFile(
 		const spriteTypes = await parseGfxOffHost(fileContent) ?? getSpriteTypes(
 			parseHoi4File(
 				fileContent,
-				localize("infile", "In file {0}:\n", uri.toString()),
+				localize("infile", "In file {0}:\n", uriToFilePathWhenPossible(uri)),
 				{ closeBlocksAtEof: true },
 			),
 		);

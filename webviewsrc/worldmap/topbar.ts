@@ -11,6 +11,7 @@ import { DivDropdown } from "../util/dropdown";
 import { BehaviorSubject, combineLatest, fromEvent } from "rxjs";
 import { Renderer } from "./renderer";
 import { applyIconState } from "../../src/previewdef/toolbaricons";
+import { TOOLBAR_HEIGHT } from "../../src/previewdef/toolbarparts";
 
 export type ViewMode =
 	| "province"
@@ -33,7 +34,7 @@ export type ColorSet =
 	| "supplyvalue"
 	| "resources";
 
-export const topBarHeight = 40;
+export const topBarHeight = TOOLBAR_HEIGHT;
 
 export class TopBar extends Subscriber {
 	public viewMode$: BehaviorSubject<ViewMode>;
@@ -161,7 +162,7 @@ export class TopBar extends Subscriber {
 		document
 			.querySelectorAll('.group[viewmode~="' + this.viewMode$.value + '"]')
 			.forEach((v) => {
-				(v as HTMLDivElement).style.display = "inline-block";
+				(v as HTMLDivElement).style.display = "";
 			});
 
 		if (colorSetHidden) {
@@ -502,11 +503,13 @@ export class TopBar extends Subscriber {
 	}
 
 	private search(text: string) {
-		const number = parseInt(text);
-		if (isNaN(number)) {
+		this.searchBox.setCustomValidity("");
+		text = text.trim();
+		if (text === "") {
 			return;
 		}
 
+		const number = /^[-+]?\d+$/.test(text) ? Number(text) : NaN;
 		const viewMode = this.viewMode$.value;
 		const [getRegionById, selectedId] =
 			viewMode === "province"
@@ -525,10 +528,16 @@ export class TopBar extends Subscriber {
 								]
 							: [() => undefined, undefined];
 
-		const region = getRegionById(number);
+		const region = Number.isSafeInteger(number) ? getRegionById(number) : undefined;
 		if (region) {
 			selectedId?.next(number);
 			this.viewPoint.centerZone(region.boundingBox);
+		} else if (!this.loader.loading$.value) {
+			// Until the map has loaded, the ID may only not be there yet.
+			this.searchBox.setCustomValidity(
+				feLocalize("worldmap.topbar.search.notfound", "ID {0} does not exist.", text),
+			);
+			this.searchBox.reportValidity();
 		}
 	}
 

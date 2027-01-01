@@ -2,7 +2,9 @@ import uniq from "lodash/uniq";
 import { GuiFile, guiFileSchema } from "../../hoiformat/gui";
 import { parseHoi4File, resolveScriptVariables } from "../../hoiformat/hoiparser";
 import { convertNodeToJson, HOIPartial } from "../../hoiformat/schema";
+import { getFlags } from "../../util/featureflags";
 import { getFilePathFromModOrHOI4 } from "../../util/fileloader";
+import { listGuiGfxFiles } from "../../util/guiwindowindex";
 import { localize } from "../../util/i18n";
 import { ContentLoader, Dependency, LoaderSession, LoadResultOD, mergeInLoadResult } from "../../util/loader/loader";
 
@@ -21,6 +23,9 @@ export class GuiFileLoader extends ContentLoader<GuiFileLoaderResult> {
         const gfxDependencies = dependencies.filter(d => d.type === 'gfx').map(d => d.path);
         if (await getFilePathFromModOrHOI4(companion)) {
             gfxDependencies.unshift(companion);
+        }
+        if (!getFlags().gfxIndex) {
+            gfxDependencies.unshift(...await listGuiGfxFiles());
         }
         const guiDependencies = dependencies.filter(d => d.type === 'gui').map(d => d.path);
 
