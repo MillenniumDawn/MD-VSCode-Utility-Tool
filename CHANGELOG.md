@@ -1,5 +1,7 @@
 Unreleased
 
+v1.1.58
+
 v1.1.57
 
   Functionality:
