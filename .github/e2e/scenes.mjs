@@ -407,7 +407,7 @@ export function scenes(root, md) {
 				return { ok: got === "containerwindow_own_window", got };
 			}],
 			["#1129 the technology preview without the game", async vs => {
-				await vs.preview("common/technologies/t.txt");
+				await vs.preview("common/technologies/t.txt", { ready: "#preview-reload" });
 				const got = text(await vs.see(() => document.body.innerText));
 				return { ok: /Select HOI4 Install Path/.test(got) && !/UserError/.test(got), got };
 			}],
