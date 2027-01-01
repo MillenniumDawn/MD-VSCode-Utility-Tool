@@ -107,6 +107,17 @@ ${treeWith("prerequisite = { focus = t_a focus = own focus = s focus = unused }"
 			assert.strictEqual(searches, 0);
 		});
 
+		it("recognises definitions after comments and IDs supplied by a file constant", async () => {
+			files["a.txt"] = treeWith("prerequisite = { focus = later } mutually_exclusive = { focus = other }");
+			files["b.txt"] = `focus_tree = {
+	focus = { id # note
+		= # another note
+		"later" }
+}`;
+			files["c.txt"] = "@target = other\nfocus_tree = { focus = { id = @target } }";
+			assert.deepStrictEqual(await preview("a.txt"), { warnings: [], followsFolder: true });
+		});
+
 		it("follows the focus files, so defining the focus elsewhere clears the warning", async () => {
 			files["a.txt"] = treeWith("prerequisite = { focus = later }");
 			files["b.txt"] = "focus_tree = { focus = { id = other } }";

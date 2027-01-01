@@ -45,7 +45,7 @@ async function focusesDefinedIn({ relativePath, uri }: ModOrHoi4FileEntry, ids: 
 		return ids;
 	}
 	// Parsing all the files would take seconds, and hardly any defines one of these.
-	if (!seemsToDefine(text, ids)) {
+	if (!seemsToDefine(text, ids) && !usesConstantId.test(text)) {
 		return [];
 	}
 	try {
@@ -58,7 +58,13 @@ async function focusesDefinedIn({ relativePath, uri }: ModOrHoi4FileEntry, ids: 
 	}
 }
 
+// The parser skips comments between tokens. An ID assigned through a file constant
+// needs the parser too, even when the literal name never follows an id assignment.
+const gap = String.raw`(?:\s|#[^\r\n]*[\r\n])*`;
+const assignment = String.raw`\bid${gap}=${gap}`;
+const usesConstantId = new RegExp(assignment + "@", "i");
+
 /** Whether the text says `id = <one of ids>` anywhere. A comment or an event can say that too. */
 function seemsToDefine(text: string, ids: string[]): boolean {
-	return new RegExp(`\\bid\\s*=\\s*"?(?:${ids.map(escapeRegExp).join("|")})(?!\\w)`, "i").test(text);
+	return new RegExp(`${assignment}"?(?:${ids.map(escapeRegExp).join("|")})(?!\\w)`, "i").test(text);
 }
