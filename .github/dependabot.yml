@@ -36,7 +36,7 @@ updates:
         dependency-type: production
       development:
         dependency-type: development
-    # Three packages are pinned to something else in the repository and cannot move on their own;
+    # Four packages are pinned to something else in the repository and cannot move on their own;
     # a bump of any of them broke `npm ci`, the workflows test or `vsce package` in one go (#334).
     ignore:
       # `typescript` is the alias for @typescript/typescript6, the
@@ -46,6 +46,10 @@ updates:
       # native TypeScript 7, which typescript-eslint still cannot load.
       # Lift this once typescript-eslint accepts TypeScript 7.
       - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # ts-loader 10 requires TypeScript >=7.1.2, which the TypeScript 6
+      # alias above is not; lift this when the alias moves to TypeScript 7.
+      - dependency-name: ts-loader
         update-types: ["version-update:semver-major"]
       # The types follow the Node major in .nvmrc and engines.node; bump those first.
       - dependency-name: "@types/node"
