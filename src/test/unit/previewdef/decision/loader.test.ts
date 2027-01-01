@@ -4,7 +4,7 @@ import * as fileloader from "../../../../util/fileloader";
 import * as gfxindex from "../../../../util/gfxindex";
 import * as guiwindowindex from "../../../../util/guiwindowindex";
 import * as modifiers from "../../../../util/modifiers";
-import { parseHoi4File } from "../../../../hoiformat/hoiparser";
+import { parseHoi4File, resolveScriptVariables } from "../../../../hoiformat/hoiparser";
 import { refreshFeatureFlags } from "../../../../util/featureflags";
 import { LoaderSession } from "../../../../util/loader/loader";
 import { DecisionsLoader, vanillaDecisionsGfxFile } from "../../../../previewdef/decision/loader";
@@ -52,13 +52,28 @@ describe("previewdef/decision/loader gfx dependencies", () => {
 		}
 	});
 
+	it("reads the value of a constant the file sets", async () => {
+		const loader = new DecisionsLoader("common/decisions/TST.txt", async () => `
+			@cooldown = 20
+			TST_category = { TST_decision = { cost = @cooldown days_re_enable = @cooldown } }
+		`);
+		const noDefinitions = { load: async () => ({ result: [], dependencies: [] }) };
+		Object.assign(loader, { categoriesLoader: noDefinitions, scriptedGuisLoader: noDefinitions });
+		const { result } = await loader.load(new LoaderSession(false));
+
+		const found = result.decisions.categories[0]?.decisions[0];
+		assert.strictEqual(found?.cost, 20);
+		assert.strictEqual(found?.daysReEnable, 20);
+	});
+
 	it("reads the category and scripted GUI folders once for every decision preview", async () => {
 		const parsed: string[] = [];
 		mock.method(fileloader, "listFilesFromModOrHOI4", async () => ["shared.txt"]);
 		mock.method(fileloader, "hoiFileExpiryToken", async () => "v1");
-		mock.method(fileloader, "parseHoi4FileUncached", async (path: string) => {
+		mock.method(fileloader, "parseHoi4FileUncached", async (path: string, options?: { resolve?: boolean }) => {
 			parsed.push(path.replace(/\\/g, "/"));
-			return parseHoi4File("TST_category = { priority = 7 }");
+			const node = parseHoi4File("@order = 7 TST_category = { priority = @order }");
+			return options?.resolve ? resolveScriptVariables(node) : node;
 		});
 		const open = async (file: string) =>
 			(await new DecisionsLoader(file, async () => "TST_category = { TST_decision = { } }").load(new LoaderSession(false))).result;

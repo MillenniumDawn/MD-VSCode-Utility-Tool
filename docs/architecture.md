@@ -43,8 +43,16 @@ follow for a new loader:
 - Force a reload when `dependencyChanged` is set. The preview's own text did not change, so the
   normal check would keep the cached result. `renderLoaderFile` does this.
 
+`PreviewManager` refreshes every open preview the same way when its files may now come from somewhere
+else: the game folder, the DLC setting, the mod file, the parent mods or the workspace folders
+changed, or a `.gfx` file was created or deleted.
+
 The focus tree renders in two passes: the structure first, with placeholder icons, then the real
-icons.
+icons. An edit sends the icons again only when a name or a dependency changed, or when a picture on
+disk did, which it checks once the edit is on the page.
+
+A render first has the indexes take in the edits they are holding back (`flushIndexEdits`), and a
+lookup waits until they are read, so a preview never draws from an index older than the edit.
 
 ## Finding files
 
@@ -60,9 +68,12 @@ Always go through it. A path joined by hand misses parent mods and DLC.
 - The parse cache holds 64 files. A scan over more files than that must keep its own smaller result
   and parse with `parseHoi4FileUncached`, or it pushes out everything the previews use.
 - The four indexes (sprites, localisation, shared focuses, idea swaps) share one implementation:
-  `indexFactory.ts` for the lifecycle, `indexHalf.ts` for a build, `indexCache.ts` for the copy on
-  disk, `indexWatchers.ts` for changes. [Performance and troubleshooting](performance-troubleshooting.md)
+  `indexFactory.ts` for the lifecycle, `indexBuild.ts` for the progress and its Cancel, `indexHalf.ts`
+  for a build, `indexCache.ts` for the copy on disk, `indexWatchers.ts` for changes.
+  [Performance and troubleshooting](performance-troubleshooting.md)
   describes how they behave for a user.
+- An index calls the listeners of `onDidUpdate` once it holds a change. The previews that show
+  localised text render again on it, because no loader lists the `.yml` files those texts came from.
 
 ## Images
 

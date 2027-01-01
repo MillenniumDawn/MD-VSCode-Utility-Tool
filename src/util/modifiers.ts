@@ -32,7 +32,7 @@ import { ModifierPair, ModifierLine, ModifierTone } from "../previewdef/sharedpa
  * modifiers the game defines itself have no such file -- the game holds their formatting
  * internally, and it is not readable from the game files at all.
  *
- * So for those this module guesses: a _factor suffix reads as a percentage, everything else as a
+ * So for those this module guesses: a _factor in the key reads as a percentage, everything else as a
  * plain number. That is right for the large majority and wrong for a minority, and there is no way
  * to be exactly right without shipping a copy of a table only Paradox has. Where a base-game
  * modifier guesses wrong, add it to builtinOverrides below -- that is what the table is for, and a fix
@@ -61,11 +61,14 @@ const modifierDefinitionsDir = "common/modifier_definitions";
 //     | sed -E 's/^[[:space:]]*([a-z0-9_]+).*/\1/' | grep -v "_factor$" | sort | uniq -c | sort -rn
 //
 // lists every key written with a fraction; the ones below are those the game shows as a percentage,
-// checked against documentation/modifiers_documentation.md to be modifiers at all. A modifier only
-// one mod needs formatted differently belongs in that mod's format file, not here.
+// checked against documentation/modifiers_documentation.md to be modifiers at all. That file also says
+// how many decimals the game shows, and a script that writes more of them gives a percentage away:
+// `minimum_training_level = -0.05` with 0 decimals can only read as -5%. The wiki's lists of doctrines
+// and traits copy the game's text, so they settle the rest. A modifier only one mod needs formatted
+// differently belongs in that mod's format file, not here.
 //
-// Colour is not set here: which direction is good comes from lowerIsBetterKeys and the suffix list
-// below, and a color_type only decides anything when a mod wrote one in common/modifier_definitions.
+// Colour is not set here: which direction is good comes from the words and keys below, and a
+// color_type only decides anything when a mod wrote one in common/modifier_definitions.
 const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	industrial_capacity_factory: { valueType: "percentage" },
 	industrial_capacity_dockyard: { valueType: "percentage" },
@@ -98,18 +101,39 @@ const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	guarantee_cost: { valueType: "percentage" },
 	license_purchase_cost: { valueType: "percentage" },
 	license_air_purchase_cost: { valueType: "percentage" },
+	license_armor_purchase_cost: { valueType: "percentage" },
+	license_infantry_purchase_cost: { valueType: "percentage" },
+	license_naval_purchase_cost: { valueType: "percentage" },
 	license_production_speed: { valueType: "percentage" },
 	license_tech_difference_speed: { valueType: "percentage" },
 	refit_speed: { valueType: "percentage" },
 	refit_ic_cost: { valueType: "percentage" },
 	equipment_conversion_speed: { valueType: "percentage" },
+	equipment_upgrade_xp_cost: { valueType: "percentage" },
 	land_equipment_upgrade_xp_cost: { valueType: "percentage" },
+	air_equipment_upgrade_xp_cost: { valueType: "percentage" },
+	naval_equipment_upgrade_xp_cost: { valueType: "percentage" },
+	cic_construction_boost: { valueType: "percentage" },
 	military_industrial_organization_funds_gain: { valueType: "percentage" },
 	military_industrial_organization_research_bonus: { valueType: "percentage" },
 	military_industrial_organization_design_team_assign_cost: { valueType: "percentage" },
 	military_industrial_organization_design_team_change_cost: { valueType: "percentage" },
 	military_industrial_organization_industrial_manufacturer_assign_cost: { valueType: "percentage" },
 	military_industrial_organization_size_up_requirement: { valueType: "percentage" },
+	military_industrial_organization_policy_cooldown: { valueType: "percentage" },
+	send_volunteer_divisions_required: { valueType: "percentage" },
+	civil_war_involvement_tension: { valueType: "percentage" },
+	enemy_declare_war_tension: { valueType: "percentage" },
+	generate_wargoal_tension_against: { valueType: "percentage" },
+	justify_war_goal_when_in_major_war_time: { valueType: "percentage" },
+	forced_surrender_limit: { valueType: "percentage" },
+	// States.
+	recruitable_population: { valueType: "percentage" },
+	local_manpower: { valueType: "percentage" },
+	local_non_core_manpower: { valueType: "percentage" },
+	local_factories: { valueType: "percentage" },
+	local_resources: { valueType: "percentage" },
+	local_supplies: { valueType: "percentage" },
 	// Resistance and compliance in the states we occupy and, for the _on_our_occupied_states ones,
 	// in ours that someone else occupies.
 	resistance_target: { valueType: "percentage" },
@@ -122,11 +146,21 @@ const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	resistance_target_on_our_occupied_states: { valueType: "percentage" },
 	resistance_growth_on_our_occupied_states: { valueType: "percentage" },
 	resistance_damage_to_garrison_on_our_occupied_states: { valueType: "percentage" },
+	resistance_decay_on_our_occupied_states: { valueType: "percentage" },
 	compliance_growth_on_our_occupied_states: { valueType: "percentage" },
-	// Intelligence.
+	// Intelligence. What we give away is written in whole percents.
 	intelligence_agency_defense: { valueType: "percentage" },
 	agency_upgrade_time: { valueType: "percentage" },
 	subversive_activites_upkeep: { valueType: "percentage" },
+	enemy_operative_intel_extraction_rate: { valueType: "percentage" },
+	own_operative_intel_extraction_rate: { valueType: "percentage" },
+	enemy_operative_recruitment_chance: { valueType: "percentage" },
+	occupied_operative_recruitment_chance: { valueType: "percentage" },
+	operative_death_on_capture_chance: { valueType: "percentage" },
+	civilian_intel_to_others: { valueType: "percentage_in_hundred" },
+	army_intel_to_others: { valueType: "percentage_in_hundred" },
+	navy_intel_to_others: { valueType: "percentage_in_hundred" },
+	airforce_intel_to_others: { valueType: "percentage_in_hundred" },
 	// Land combat and leaders.
 	army_org_regain: { valueType: "percentage" },
 	attrition: { valueType: "percentage" },
@@ -139,6 +173,28 @@ const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	supply_node_range: { valueType: "percentage" },
 	critical_receive_chance: { valueType: "percentage" },
 	cas_damage_reduction: { valueType: "percentage" },
+	offence: { valueType: "percentage" },
+	defence: { valueType: "percentage" },
+	attack_bonus_against: { valueType: "percentage" },
+	defense_bonus_against: { valueType: "percentage" },
+	breakthrough_bonus_against: { valueType: "percentage" },
+	land_night_attack: { valueType: "percentage" },
+	terrain_penalty_reduction: { valueType: "percentage" },
+	air_superiority_bonus_in_combat: { valueType: "percentage" },
+	paratrooper_aa_defense: { valueType: "percentage" },
+	invasion_preparation: { valueType: "percentage" },
+	minimum_training_level: { valueType: "percentage" },
+	casualty_trickleback: { valueType: "percentage" },
+	equipment_capture: { valueType: "percentage" },
+	fortification_damage: { valueType: "percentage" },
+	fortification_collateral_chance: { valueType: "percentage" },
+	winter_attrition: { valueType: "percentage" },
+	heat_attrition: { valueType: "percentage" },
+	enemy_attrition: { valueType: "percentage" },
+	automatic_grant_medal_chance: { valueType: "percentage" },
+	unit_medal_effectiveness: { valueType: "percentage" },
+	field_officer_promotion_penalty: { valueType: "percentage" },
+	army_experience_from_volunteers: { valueType: "percentage" },
 	// Naval.
 	naval_coordination: { valueType: "percentage" },
 	naval_detection: { valueType: "percentage" },
@@ -155,6 +211,32 @@ const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	shore_bombardment_bonus: { valueType: "percentage" },
 	spotting_chance: { valueType: "percentage" },
 	positioning: { valueType: "percentage" },
+	night_spotting_chance: { valueType: "percentage" },
+	navy_visibility: { valueType: "percentage" },
+	navy_weather_penalty: { valueType: "percentage" },
+	naval_attrition: { valueType: "percentage" },
+	naval_night_attack: { valueType: "percentage" },
+	naval_strike: { valueType: "percentage" },
+	port_strike: { valueType: "percentage" },
+	naval_mine_hit_chance: { valueType: "percentage" },
+	naval_mines_effect_reduction: { valueType: "percentage" },
+	naval_enemy_retreat_chance: { valueType: "percentage" },
+	naval_retreat_chance_after_initial_combat: { valueType: "percentage" },
+	naval_retreat_speed_after_initial_combat: { valueType: "percentage" },
+	sub_retreat_speed: { valueType: "percentage" },
+	ships_at_battle_start: { valueType: "percentage" },
+	screening_without_screens: { valueType: "percentage" },
+	naval_has_potf_in_combat_attack: { valueType: "percentage" },
+	naval_has_potf_in_combat_defense: { valueType: "percentage" },
+	navy_casualty_on_hit: { valueType: "percentage" },
+	navy_casualty_on_sink: { valueType: "percentage" },
+	naval_ship_recovery_chance: { valueType: "percentage" },
+	strike_force_movement_org_loss: { valueType: "percentage" },
+	amphibious_invasion_defence: { valueType: "percentage" },
+	naval_invasion_planning_bonus_speed: { valueType: "percentage" },
+	carrier_traffic: { valueType: "percentage" },
+	carrier_night_traffic: { valueType: "percentage" },
+	carrier_capacity_penalty_reduction: { valueType: "percentage" },
 	// Air.
 	air_mission_efficiency: { valueType: "percentage" },
 	air_superiority_efficiency: { valueType: "percentage" },
@@ -163,68 +245,91 @@ const builtinOverrides: Record<string, Partial<ModifierDefinition>> = {
 	fighter_sortie_efficiency: { valueType: "percentage" },
 	air_night_penalty: { valueType: "percentage" },
 	air_weather_penalty: { valueType: "percentage" },
+	air_strategic_bomber_night_penalty: { valueType: "percentage" },
+	air_accidents: { valueType: "percentage" },
+	air_detection: { valueType: "percentage" },
+	air_escort_efficiency: { valueType: "percentage" },
+	air_nav_efficiency: { valueType: "percentage" },
+	air_bombing_targetting: { valueType: "percentage" },
+	sortie_efficiency: { valueType: "percentage" },
+	strategic_bomb_visibility: { valueType: "percentage" },
 	// Counted in divisions, so the two decimals a fraction would want are noise.
 	send_volunteer_size: { valueType: "number", precision: 0 },
 };
 
-// Modifiers where a smaller number is the better outcome, so the sign alone would colour them
-// backwards. Matched as suffixes against the key. Audited, like builtinOverrides, over the base
-// game and Millennium Dawn.
-const lowerIsBetterSuffixes = [
-	"_cost_factor",
-	"_cost_modifier",
-	"_consumption_factor",
-	"_damage_factor",
-	"_time_factor",
-	"_price_factor",
-	"_penalty",
-	"_penalty_factor",
-	"_risk",
-	"_drift_defence_factor",
-	"_purchase_cost",
-	"_assign_cost",
-	"_change_cost",
-	"_xp_cost",
-	"_ic_cost",
-	"_upkeep",
-];
+// Words in a key that mean a smaller number is the better outcome, so the sign alone would colour it
+// backwards. Audited, like builtinOverrides, over the base game's documentation and Millennium Dawn.
+// A production_cost_max_ key is a limit on what we may build, so more is better there.
+const lowerIsBetterWords =
+	/(^|_)(accidents|attrition|consumption|cooldown|cost(?!_max_)|loss|penalt(y|ies)(?!_reduction)|required|requirement|risk|tension|time|upkeep|visibility)(_|$)/;
 
-// Modifiers where a smaller number is better and the suffix rule does not reach them.
+// Modifiers one of those words describes from the other side: the enemy pays it, or a partner pays us.
+const higherIsBetterKeys = new Set([
+	"enemy_attrition",
+	"enemy_truck_attrition_factor",
+	"enemy_justify_war_goal_time",
+	"enemy_declare_war_tension",
+	"enemy_operative_forced_into_hiding_time_factor",
+	"enemy_operative_harmed_time_factor",
+	"generate_wargoal_tension_against",
+	"naval_enemy_fleet_size_ratio_penalty_factor",
+	"resource_trade_cost_bonus_per_factory",
+	"trade_cost_for_target_factor",
+]);
+
+// Modifiers where a smaller number is better and no word of the key says so.
 const lowerIsBetterKeys = new Set([
 	"ai_badass_factor",
 	"consumer_goods_factor",
-	"conscription_factor",
-	"training_time_factor",
-	"experience_loss_factor",
-	"supply_consumption_factor",
-	"justify_war_goal_time",
-	"required_garrison_factor",
-	"weekly_manpower",
-	// Tension our own actions add to the world.
-	"send_volunteers_tension",
-	"generate_wargoal_tension",
-	"join_faction_tension",
-	"guarantee_tension",
-	"lend_lease_tension",
-	"request_lease_tension",
-	"political_power_cost",
-	"guarantee_cost",
-	"agency_upgrade_time",
+	"consumer_goods_expected_value",
+	"civilian_factory_use",
+	"embargo_threshold_factor",
+	"subjects_autonomy_gain",
 	"foreign_subversive_activites",
-	"military_industrial_organization_size_up_requirement",
+	// Intelligence we give away, and what happens to our operatives.
+	"civilian_intel_to_others",
+	"army_intel_to_others",
+	"navy_intel_to_others",
+	"airforce_intel_to_others",
+	"own_operative_capture_chance_factor",
+	"own_operative_detection_chance",
+	"own_operative_detection_chance_factor",
+	"own_operative_intel_extraction_rate",
+	// Land.
 	"minimum_training_level",
-	"attrition",
-	"org_loss_when_moving",
+	"combat_width_factor",
+	"planning_decay_rate_factor",
+	"invasion_preparation",
+	"out_of_supply_factor",
+	"special_forces_out_of_supply_factor",
+	"paratrooper_weight_factor",
+	"wounded_chance_factor",
+	"reassignment_duration_factor",
+	"enemy_army_speed_factor",
+	"enemy_army_bonus_air_superiority_factor",
+	// Naval. carrier_capacity_penalty_reduction is the penalty for overcrowding, whatever its name says.
 	"critical_receive_chance",
-	"naval_accidents_chance",
+	"naval_critical_effect_factor",
+	"naval_mine_hit_chance",
+	"naval_enemy_retreat_chance",
+	"naval_torpedo_reveal_chance_factor",
+	"navy_casualty_on_hit",
+	"navy_casualty_on_sink",
+	"carrier_capacity_penalty_reduction",
+	"carrier_sortie_hours_delay",
+	// Damage done to us, or to what we hope to take.
+	"industry_air_damage_factor",
+	"tech_air_damage_factor",
+	"shore_bombardment_collateral_damage_factor",
 	// Resistance in the states we occupy. The _on_our_occupied_states ones work against whoever
 	// occupies ours, so for them more is better and the sign rule already reads the right way --
-	// except compliance, which helps the occupier.
+	// except what helps the occupier.
 	"resistance_target",
 	"resistance_growth",
 	"resistance_activity",
 	"resistance_damage_to_garrison",
 	"resistance_garrison_penetration_chance",
+	"resistance_decay_on_our_occupied_states",
 	"compliance_growth_on_our_occupied_states",
 ]);
 
@@ -450,14 +555,17 @@ export function resolveDefinition(
 		return defined;
 	}
 
+	// Millennium Dawn also writes `army_org_Factor`, and the _factor is not always last:
+	// `recon_factor_while_entrenched`.
+	const id = key.toLowerCase();
 	const guessed: ModifierDefinition = {
-		valueType: key.endsWith("_factor") ? "percentage" : "number",
+		valueType: /_factor(_|$)/.test(id) ? "percentage" : "number",
 		precision: 2,
 		colorType: "neutral",
 		postfix: "none",
 	};
 
-	return { ...guessed, ...builtinOverrides[key] };
+	return { ...guessed, ...builtinOverrides[id] };
 }
 
 /**
@@ -564,8 +672,9 @@ export function toneFor(
 		return Math.sign(value) === goodDirection ? "good" : "bad";
 	}
 
+	const id = key.toLowerCase();
 	const lowerIsBetter =
-		lowerIsBetterKeys.has(key) || lowerIsBetterSuffixes.some((s) => key.endsWith(s));
+		lowerIsBetterKeys.has(id) || (lowerIsBetterWords.test(id) && !higherIsBetterKeys.has(id));
 	const positiveIsGood = !lowerIsBetter;
 	return value > 0 === positiveIsGood ? "good" : "bad";
 }
@@ -579,17 +688,39 @@ export async function formatModifiers(
 	definitions: ModifierDefinitions,
 ): Promise<ModifierLine[]> {
 	return Promise.all(
-		pairs.map(async ({ key, value }) => {
-			const definition = resolveDefinition(key, definitions);
-			const localised = await localiseModifierName(key);
-			return {
-				key,
-				name: localised === key ? humaniseKey(key) : localised,
-				value: formatModifierValue(value, definition),
-				tone: toneFor(key, value, definition, definitions[key] !== undefined),
-			};
-		}),
+		pairs.map((pair) => formatPair(pair, resolveDefinition(pair.key, definitions), definitions[pair.key] !== undefined)),
 	);
+}
+
+/**
+ * An `equipment_bonus` block is not a list of modifiers: its keys are equipment stats, and its values
+ * are always factors, so `build_cost_ic = -0.05` reads as -5% however the key is spelled.
+ */
+export async function formatEquipmentBonuses(
+	pairs: ModifierPair[],
+): Promise<ModifierLine[]> {
+	const definition: ModifierDefinition = {
+		valueType: "percentage",
+		precision: 2,
+		colorType: "neutral",
+		postfix: "none",
+	};
+
+	return Promise.all(pairs.map((pair) => formatPair(pair, definition, false)));
+}
+
+async function formatPair(
+	{ key, value }: ModifierPair,
+	definition: ModifierDefinition,
+	fromDefinitions: boolean,
+): Promise<ModifierLine> {
+	const localised = await localiseModifierName(key);
+	return {
+		key,
+		name: localised === key ? humaniseKey(key) : localised,
+		value: formatModifierValue(value, definition),
+		tone: toneFor(key, value, definition, fromDefinitions),
+	};
 }
 
 /**

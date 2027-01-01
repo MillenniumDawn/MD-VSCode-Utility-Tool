@@ -144,7 +144,7 @@ describe("previewdef/technology renderTechnologyFile in-place update", () => {
 		assert.ok(opening, "expected #techtreecontent in the page");
 		const inner = page.slice(
 			opening!.index + opening![0].length,
-			page.indexOf("</div></body>"),
+			page.indexOf('</div><div class="toolbar-outer'),
 		);
 		assert.strictEqual(inner, contentHtml);
 	});
@@ -174,7 +174,7 @@ describe("previewdef/technology renderTechnologyFile in-place update", () => {
 			);
 			assert.ok(styleCss.includes(".st-dragger {"));
 			assert.ok(styleCss.includes(".st-mainContent {"));
-			assert.ok(styleCss.includes(".st-folderSelectorBar {"));
+			assert.ok(styleCss.includes(".st-toolbar-height {"));
 		}
 	});
 
@@ -508,7 +508,7 @@ describe("previewdef/technology renderTechnology escaping", () => {
 			leadsToTechs: [],
 			xor: [],
 			startYear: 2000,
-			enableEquipments: true,
+			isSmall: false,
 			enableEquipmentNames: [],
 			categories: [],
 			isSpecialProject: false,
@@ -592,7 +592,7 @@ describe("previewdef/technology findXorGroups", () => {
 			leadsToTechs: [],
 			xor: [],
 			startYear: 2000,
-			enableEquipments: true,
+			isSmall: false,
 			enableEquipmentNames: [],
 			categories: [],
 			isSpecialProject: false,

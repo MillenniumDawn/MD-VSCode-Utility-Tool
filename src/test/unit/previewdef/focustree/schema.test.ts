@@ -842,9 +842,9 @@ focus_tree = {
 			focusBlock("late", 4, 0, "relative_position_id = a"),
 		));
 		assert.deepStrictEqual(warnings.map(({ source, text }) => [source, text]), [
-			["missing", "Relative position ID of focus missing not exist: other."],
-			["self", "There're circular reference in relative position ID of these focuses: self -> self."],
-			["b", "There're circular reference in relative position ID of these focuses: b -> c -> a -> b."],
+			["missing", "Relative position ID of focus missing does not exist: other."],
+			["self", "Circular reference in the relative position IDs of these focuses: self -> self."],
+			["b", "Circular reference in the relative position IDs of these focuses: b -> c -> a -> b."],
 			["tail", "Focuses tail, late share the same position, so their icons overlap."],
 			["a", "Focuses a, c, b share the same position, so their icons overlap."],
 		]);
@@ -970,7 +970,7 @@ focus_tree = {
 }`);
 		const tree = trees.find((t) => t.id === "test_tree");
 		assert.strictEqual(
-			tree?.warnings.filter((w) => w.text.startsWith("There're more than one focuses with ID s1"))
+			tree?.warnings.filter((w) => w.text.startsWith("More than one focus has the ID s1"))
 				.length,
 			1,
 		);
@@ -1083,7 +1083,7 @@ focus_tree = {
 }`;
 		const texts = warningTexts(content);
 		assert.ok(
-			texts.some((t) => t.includes("circular reference")),
+			texts.some((t) => t.includes("Circular reference")),
 			`expected a circular reference warning, got ${JSON.stringify(texts)}`,
 		);
 	});

@@ -71,6 +71,7 @@ function loaderFor(events: (string | StubEvent)[]): any {
                 events: { eventItemsByNamespace: { test: items } },
                 mainNamespaces: ['test'],
                 gfxFiles: [],
+                localizationDict: {},
             },
         }),
     };

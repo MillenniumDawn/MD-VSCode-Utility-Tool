@@ -256,7 +256,7 @@ describe("focus audit command", () => {
 		const parse = mock.method(hoiparser, "parseHoi4File");
 		await auditFocusTrees();
 		assert.strictEqual(state.reads, 2);
-		assert.match(state.opened.join(), /Checked 2 focus tree files/);
+		assert.match(state.opened.join(), /Focus tree files checked: 2\./);
 		assert.strictEqual(state.shown, 1);
 		assert.deepStrictEqual(state.errors, []);
 		const options = { keepTokens: false, allowExtraClose: schema.holdsOnlySharedFocuses };
@@ -278,7 +278,7 @@ describe("focus audit command", () => {
 		const state = openWorkspace(texts, "false");
 		await auditFocusTrees();
 		assert.strictEqual(state.checkedGame, false);
-		assert.match(state.opened.join(), /Checked 2 focus tree files/);
+		assert.match(state.opened.join(), /Focus tree files checked: 2\./);
 	});
 
 	it("reads nothing when cancelled while the folder is listed", async () => {

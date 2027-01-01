@@ -1,5 +1,6 @@
 import { getFlags } from "../util/featureflags";
 import { getLocalisedTextQuick } from "../util/localisationIndex";
+import { LocalisationUse } from "../util/localisationText";
 import { LocText } from "./sharedpayload";
 
 /*
@@ -12,11 +13,11 @@ import { LocText } from "./sharedpayload";
  * the webviews and has to stay free of any runtime dependency, and this one reaches the extension
  * host's localisation index.
  */
-export async function localise(key: string): Promise<LocText> {
+export async function localise(key: string, use?: LocalisationUse): Promise<LocText> {
 	// getLocalisedTextQuick echoes the key back when nothing resolves, which is exactly the fallback
 	// the preview wants, so an unresolved key simply reads the same either way. So does an empty text,
 	// such as one that was only icons, rather than leaving a blank.
-	const text = getFlags().localisationIndex ? await getLocalisedTextQuick(key) : key;
+	const text = getFlags().localisationIndex ? await getLocalisedTextQuick(key, use) : key;
 	return { key, text: text || key };
 }
 

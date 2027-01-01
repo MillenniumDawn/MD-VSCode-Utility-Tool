@@ -67,7 +67,7 @@ describe("shared preview helpers", () => {
 		for (const [loader, keep, text, source, dependencies] of [
 			[new TerrainDefinitionLoader(), "first", "Terrain plain is defined in two files: b, a.", [], undefined],
 			[new ResourceDefinitionLoader(), "first", "Resource plain is defined in two files: b, a.", [], ["common/resources/*", "a", "b"]],
-			[(new StatesLoader({} as any, new ResourceDefinitionLoader()) as any).categoriesLoader, "last", 'There\'re multiple state categories have name "plain".', [{ type: "statecategory", name: "plain" }], undefined],
+			[(new StatesLoader({} as any, new ResourceDefinitionLoader()) as any).categoriesLoader, "last", 'More than one state category has the name "plain".', [{ type: "statecategory", name: "plain" }], undefined],
 		] as const) {
 			it(`${loader} preserves ${keep}-wins, warning order and dependencies`, async () => {
 				const a = { name: "plain", file: "a" };

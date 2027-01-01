@@ -268,7 +268,7 @@ describe('previewdef/mio/schema include', () => {
             }
         `)['derived_org'].warnings;
 
-        assert.ok(derived.some(w => w.text.includes('more than one trait with ID kept')), JSON.stringify(derived));
+        assert.ok(derived.some(w => w.text.includes('More than one trait has the ID kept')), JSON.stringify(derived));
         assert.ok(derived.some(w => w.text.includes("doesn't exist: nowhere")), JSON.stringify(derived));
     });
 });
@@ -671,7 +671,7 @@ describe('previewdef/mio/schema link warnings', () => {
             trait = { token = a position = { x = 0 y = 2 } relative_position_id = b }
             trait = { token = b position = { x = 1 y = 0 } relative_position_id = a }
             trait = { token = c position = { x = 0 y = 3 } all_parents = { a } }
-        `).filter(t => !t.includes('circular')), []);
+        `).filter(t => !t.startsWith('Circular')), []);
     });
 
     // Neither end of either link is the derived organization's, but the anchor they hang from is,

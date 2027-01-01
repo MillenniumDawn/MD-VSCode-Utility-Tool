@@ -131,6 +131,20 @@ describe("util/promiseUtils", () => {
 			});
 		}
 
+		it("tells of a build only while it runs, and settles with it even when it fails", async () => {
+			const { g } = gate();
+			assert.strictEqual(g.running(), undefined);
+			for (const outcome of ["resolve", "reject"] as const) {
+				const build = deferred();
+				g.start(build.promise);
+				const running = g.running();
+				assert.ok(running);
+				build[outcome](undefined as never);
+				await running;
+				assert.strictEqual(g.running(), undefined);
+			}
+		});
+
 		it("starts a follow-on at once when no build is running", async () => {
 			const { g, log, after } = gate();
 			const started: string[] = [];

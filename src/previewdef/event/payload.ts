@@ -75,6 +75,9 @@ export type EventGraphNode =
 	| EventGraphOptionNode
 	| EventGraphUnresolvedNode;
 
+// What the file gives for a delay: a number, or the name of a variable only the game has a value for.
+export type Delay = number | string;
+
 export interface EventGraphEdge extends CallModifiers {
 	from: string;
 	to: string;
@@ -85,10 +88,10 @@ export interface EventGraphEdge extends CallModifiers {
 	// carries `option`.
 	source: EventCallSource;
 	scope: string;
-	days: number;
-	hours: number;
-	randomDays: number;
-	randomHours: number;
+	days: Delay;
+	hours: Delay;
+	randomDays: Delay;
+	randomHours: Delay;
 	condition: ConditionComplexExpr;
 	// The events a filter removed from between `from` and `to`. Synthesized by the webview when it
 	// contracts the graph around a filtered-out event, so the chain keeps its arrow rather than

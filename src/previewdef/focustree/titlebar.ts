@@ -76,7 +76,7 @@ export async function loadFocusTitlebarStyles(): Promise<Record<string, string>>
     }
 }
 
-export async function getFocusTitlebarImage(textIcon: string | undefined, titlebarStyles: Record<string, string>): Promise<Image | undefined> {
+export async function getFocusTitlebarImage(textIcon: string | undefined, titlebarStyles: Record<string, string>, gfxFiles: string[]): Promise<Image | undefined> {
     if (!textIcon) {
         return undefined;
     }
@@ -86,7 +86,7 @@ export async function getFocusTitlebarImage(textIcon: string | undefined, titleb
         return undefined;
     }
 
-    const sprite = await getSpriteByGfxName(gfxName, nationalFocusViewGfxFile);
+    const sprite = await getSpriteByGfxName(gfxName, gfxFiles);
     return sprite?.image;
 }
 

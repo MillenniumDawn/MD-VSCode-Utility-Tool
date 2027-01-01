@@ -203,7 +203,7 @@ describe("previewdef/focustree contentbuilder", () => {
 	it("buildFocusTreePayload draws the shortcut from the gui item window when the load has one", async () => {
 		const item = {
 			name: "focus_tree_shortcut_item",
-			size: { width: { _value: 190 }, height: { _value: 72 } },
+			size: { width: { _value: 190 }, height: { _value: 90 } },
 			background: [],
 			containerwindowtype: [], windowtype: [], gridboxtype: [], icontype: [], buttontype: [],
 			instanttextboxtype: [], checkboxtype: [], smoothlistboxtype: [], editboxtype: [], textboxtype: [],
@@ -224,7 +224,8 @@ describe("previewdef/focustree contentbuilder", () => {
 		const [button] = payload!.renderedShortcuts[0];
 		assert.ok(button.includes("TST_gui_shortcut"));
 		assert.ok(button.includes("st-shortcut-icon-"));
-		assert.ok(!button.includes("st-shortcut-item-plain"));
+		// The height of this window, where the button drawn without a gui file is 72px high.
+		assert.match(payload!.styleTable.toRawCss(), /\.st-shortcut-item-[0-9a-f]+ \{[^}]*height: 90px;/);
 	});
 
 	// Millennium Dawn's China and England inlays anchor their window lower_left. The game puts the

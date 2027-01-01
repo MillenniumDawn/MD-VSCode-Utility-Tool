@@ -60,22 +60,27 @@ div.select > span.value {
     pointer-events: none;
 }
 
-select, input[type=text], textarea, div.select {
+select, input:is([type=text], [type=search], [type=number]), textarea, div.select {
     background: var(--vscode-input-background);
     color: var(--vscode-input-foreground);
     border: 1px solid var(--vscode-settings-textInputBorder);
 }
 
-select:focus, select.dropdown-opened, input[type=text]:focus, textarea:focus, div.select:focus, div.select.dropdown-opened {
+select:focus, select.dropdown-opened, input:is([type=text], [type=search], [type=number]):focus, textarea:focus, div.select:focus, div.select.dropdown-opened {
     outline: 1px solid var(--vscode-focusBorder);
     outline-offset: -1px;
 }
 
-input[type=text] {
+input:is([type=text], [type=search], [type=number]) {
     height: 20px;
     box-sizing: border-box;
     padding: 0 5px;
     vertical-align: middle;
+}
+
+/* Lets the browser draw the clear and step buttons in these boxes for a dark background. */
+body:is(.vscode-dark, .vscode-high-contrast:not(.vscode-high-contrast-light)) input:is([type=search], [type=number]) {
+    color-scheme: dark;
 }
 
 input[type=checkbox] {
@@ -107,8 +112,7 @@ ul.select-dropdown {
 }
 
 ul.select-dropdown li {
-    padding-left: 5px;
-    padding-bottom: 1px;
+    padding: 0 5px 1px;
 }
 
 ul.select-dropdown li:hover, ul.select-dropdown li:focus {

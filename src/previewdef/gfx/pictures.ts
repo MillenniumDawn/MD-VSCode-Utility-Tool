@@ -2,6 +2,7 @@ import { mapLimit } from "../../util/common";
 import { error } from "../../util/debug";
 import { expiryToken, getFilePathFromModOrHOI4 } from "../../util/fileloader";
 import { getImageByPath } from "../../util/image/imagecache";
+import { uriToFilePathWhenPossible } from "../../util/vsccommon";
 import type { PictureAnswer, PictureRequest } from "./protocol";
 
 // Caps how many DDS/TGA decodes one request runs at once. Matches the focus tree's renderConcurrency.
@@ -35,7 +36,7 @@ export function loadPictures(requests: PictureRequest[]): Promise<PictureAnswer[
 				texture,
 				token,
 				picture: image
-					? { uri: image.uri, width: image.width, height: image.height, path: image.path.toString() }
+					? { uri: image.uri, width: image.width, height: image.height, path: uriToFilePathWhenPossible(image.path) }
 					: null,
 			};
 		} catch (e) {

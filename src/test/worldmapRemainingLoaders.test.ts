@@ -305,13 +305,13 @@ describe("previewdef/worldmap/loader strategicregion", () => {
 						"Strategic region 5 doesn't have name field.",
 						'Naval terrain "land_terrain" is not defined.',
 						'Naval terrain "unknownterr" is not defined.',
-						"There're more than one strategic regions using ID 2.",
+						"More than one strategic region uses the ID 2.",
 						"Strategic region with id 3-4 doesn't exist.",
 						"Province 99 used in strategic region 5 doesn't exist.",
 						"Strategic region 5 doesn't have valid provinces.",
 						"Province 2 exists in multiple strategic regions: -1, 1.",
 						"Province 5 is not in any strategic region.",
-						"In state 1, province 3 are not belong to same strategic region as other provinces.",
+						"State 1 has provinces in a different strategic region from the rest: 3.",
 					],
 				);
 			},
@@ -491,7 +491,7 @@ describe("previewdef/worldmap/loader supplyarea", () => {
 						`A supply area in "${b}" doesn't have id field.`,
 						"Supply area -1 doesn't have name field.",
 						`Supply area -1 in "${b}" doesn't have states.`,
-						"There're more than one supply areas using ID 1.",
+						"More than one supply area uses the ID 1.",
 						"Supply area with id 4-6 doesn't exist.",
 						"State 999 used in supply area 7 doesn't exist.",
 						"Supply area 7 doesn't have valid states.",
@@ -693,7 +693,7 @@ describe("previewdef/worldmap/loader states", () => {
 				`State -1 in "${s2}" doesn't have provinces.`,
 				`A state in ${s2} doesn't have id field.`,
 				"The state doesn't have category field.",
-				"There're more than one states using state id 3.",
+				"More than one state uses the state id 3.",
 				"State with id 2 doesn't exist.",
 				"State category of state -2 is not defined: .",
 				"State category of state -1 is not defined: farm.",
@@ -872,11 +872,11 @@ describe("previewdef/worldmap/loader provincemap", () => {
 			);
 
 			const texts = result.warnings.map((w: any) => w.text);
-			const conflicts = result.warnings.filter((w: any) => w.text.includes("more than one rows for province id"));
+			const conflicts = result.warnings.filter((w: any) => w.text.includes("More than one row has the province id"));
 			assert.strictEqual(conflicts.length, 2);
 			assert.notStrictEqual(conflicts[0].source[0].id, conflicts[1].source[0].id);
 			for (const warning of conflicts) {
-				assert.strictEqual(warning.text, `There're more than one rows for province id 2. Set id to ${warning.source[0].id}.`);
+				assert.strictEqual(warning.text, `More than one row has the province id 2. Set id to ${warning.source[0].id}.`);
 			}
 			const has = (s: string) => texts.some((t: string) => t.includes(s));
 			assert.ok(has("has conflict color"), texts.join("\n"));
@@ -888,7 +888,7 @@ describe("previewdef/worldmap/loader provincemap", () => {
 			);
 			assert.ok(has("must belong to a continent"), texts.join("\n"));
 			assert.ok(has("is not defined"), texts.join("\n"));
-			assert.ok(has("more than one rows for province id"), texts.join("\n"));
+			assert.ok(has("More than one row has the province id"), texts.join("\n"));
 			assert.ok(has("doesn't exist."), texts.join("\n"));
 			assert.ok(has("not from or to an existing province"), texts.join("\n"));
 			assert.ok(has("not through an existing province"), texts.join("\n"));

@@ -196,7 +196,7 @@ async function checkAndUpdateModFileStatus(
 		lastStatus.modFile?.toString() === modFile.toString()
 	) {
 		void host().window.showErrorMessage(
-			localize("modfile.filenotexist", "Mod file not exist: {0}", modFile),
+			localize("modfile.filenotexist", "The mod file does not exist: {0}", uriToFilePathWhenPossible(modFile)),
 		);
 	}
 }
@@ -209,6 +209,13 @@ export function pickedFirst(
 }
 
 async function selectModFile(): Promise<void> {
+	// The pick is stored as a workspace setting, and Restricted Mode ignores that one: the status bar
+	// would name a mod the previews do not use.
+	if (!host().workspace.isTrusted) {
+		await explainRestrictedModFile();
+		return;
+	}
+
 	const conf = getConfiguration();
 	const modFileInspect = conf.inspect<string>("modFile");
 	const globalValue = modFileInspect?.globalValue;
@@ -280,14 +287,18 @@ async function selectModFile(): Promise<void> {
 		selectModFile: true,
 	});
 
+	const title = localize("modfile.selectworkingmod", "Select working mod");
 	const selectResult = await host().window.showQuickPick(modsList, {
-		placeHolder: localize("modfile.selectworkingmod", "Select working mod"),
+		placeHolder: title,
 	});
 
 	if (selectResult) {
 		let modPath = selectResult.detail;
 		if (selectResult.selectModFile) {
 			const result = await host().window.showOpenDialog({
+				title,
+				// macOS shows no title on a file dialog, only the button.
+				openLabel: title,
 				filters: { [localize("modfile.type", "Mod file")]: ["mod"] },
 			});
 			const selectedMod = result?.[0];
@@ -319,6 +330,20 @@ async function selectModFile(): Promise<void> {
 		void checkAndUpdateModFileStatus(
 			modPath ? fileOrUriStringToUri(modPath) : undefined,
 		);
+	}
+}
+
+async function explainRestrictedModFile(): Promise<void> {
+	const manageTrust = localize("modfile.managetrust", "Manage Workspace Trust");
+	const choice = await host().window.showInformationMessage(
+		localize(
+			"modfile.untrusted",
+			"You can't pick a mod file in Restricted Mode. The path settings of this folder are ignored until you trust it.",
+		),
+		manageTrust,
+	);
+	if (choice === manageTrust) {
+		await host().commands.executeCommand("workbench.trust.manage");
 	}
 }
 

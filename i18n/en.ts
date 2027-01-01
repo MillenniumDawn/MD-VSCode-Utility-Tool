@@ -81,7 +81,9 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"decisiontree.customgui": "Custom GUI: {0}",
 	"decisiontree.customguimissing": "Custom GUI {0}: window not found",
 	"decisiontree.daysreenable": "Cooldown {0}d",
+	"decisiontree.daysreenablevariable": "Cooldown {0} days",
 	"decisiontree.daysremove": "Runs {0}d",
+	"decisiontree.daysremovevariable": "Runs {0} days",
 	"decisiontree.decision": "Decision",
 	"decisiontree.decisionid": "Decision ID: ",
 	"decisiontree.expand": "Expand this category",
@@ -200,11 +202,11 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focustree.audit.parsefailed": "Could not parse this file: {0}",
 	"focustree.audit.progress": "Checking focus trees",
 	"focustree.audit.summary":
-		"Checked {0} focus tree files: {1} warnings in {2} files.",
+		"Focus tree files checked: {0}. Files with warnings: {2}. Warnings: {1}.",
 	"focustree.audit.title": "Focus tree warnings",
 	"focustree.conditions": "Conditions: ",
 	"focustree.continuousstale": "The focus tree changed since the preview was drawn. Drag the continuous focus box again.",
-	"focustree.copywarnings.done": "Copied {0} warnings.",
+	"focustree.copywarnings.done": "Warnings copied: {0}.",
 	"focustree.copywarnings.none": "This focus tree has no warnings.",
 	"focustree.editcontinuous": "Drag the continuous focus box to set its position",
 	"focustree.focusconditions": "Focus conditions: ",
@@ -240,22 +242,24 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"focustree.traceclear": "Stop tracing prerequisite lines",
 	"focustree.tracehint": "Shift+click: show only this focus's prerequisite lines",
 	"focustree.tracing": "Tracing: {0}",
+	"focustree.warnings.exclusivemissing": "Mutually exclusive focus {0} of focus {1} does not exist.",
 	"focustree.warnings.exclusivenotsamey":
 		"Mutually exclusive focuses {0} and {1} are not on the same row.",
 	"focustree.warnings.focusidconflict":
-		"There're more than one focuses with ID {0} in file: {1}.",
+		"More than one focus has the ID {0} in file: {1}.",
 	"focustree.warnings.focusidconflict2":
-		"There're more than one focuses with ID {0} in files: {1}, {2}.",
+		"More than one focus has the ID {0} in files: {1}, {2}.",
 	"focustree.warnings.focusnoid":
-		"A focus defined in this file don't have ID: {0}.",
+		"A focus in this file has no ID: {0}.",
 	"focustree.warnings.overlap":
 		"Focuses {0} and {1} are less than 2 apart on the same row, so their icons overlap.",
+	"focustree.warnings.prerequisitemissing": "Prerequisite {0} of focus {1} does not exist.",
 	"focustree.warnings.prerequisitenotabove":
 		"Prerequisite {0} of focus {1} is not positioned above it.",
 	"focustree.warnings.relativepositioncircularref":
-		"There're circular reference in relative position ID of these focuses: {0}.",
+		"Circular reference in the relative position IDs of these focuses: {0}.",
 	"focustree.warnings.relativepositionidnotexist":
-		"Relative position ID of focus {0} not exist: {1}.",
+		"Relative position ID of focus {0} does not exist: {1}.",
 	"focustree.warnings.sameposition":
 		"Focuses {0} share the same position, so their icons overlap.",
 	"gfx.filter": "Filter: ",
@@ -268,6 +272,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"index.progress.many": "{0} indexes — {1} / {2} files",
 	"index.progress.one": "{0} — {1} / {2} files",
 	"index.progress.title": "Indexing the workspace",
+	"indexStatus.canceled": "Indexing was canceled. Open a preview to start it again.",
 	"indexStatus.idle": "No index build is running.",
 	"indexStatus.running": "Index builds running: {0}",
 	"ideaSwapIndex.building": "Building idea swap index...",
@@ -315,7 +320,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"index.parseFailure": "Parsing failed! Please check if the file has issues!",
 	"index.vanilla": "[Vanilla]",
 	"inlay.anonymous": "<anonymous inlay>",
-	"inlay.duplicateId": "There're more than one inlay windows with ID {0} in files: {1}, {2}.",
+	"inlay.duplicateId": "More than one inlay window has the ID {0} in files: {1}, {2}.",
 	"inlay.missingWindow": "Focus tree references missing inlay window: {0}.",
 	"inlay.parseFailed": "Failed to parse inlay window file {0}: {1}",
 	"inlay.unresolvedGfx": "Can't resolve inlay GFX {0} for slot {1} in inlay {2}.",
@@ -325,6 +330,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"installpath.notset": "Install path of Hearts of Iron IV is not set.",
 	"installpath.savefailed":
 		"Couldn't save the Hearts of Iron IV install path: {0}",
+	"installpath.select": "Select the Hearts of Iron IV folder",
 	loading: "Loading...",
 	"localisationIndex.building": "Building localisation index...",
 	"localisationIndex.workspace.building":
@@ -352,36 +358,38 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"miopreview.warnings.overridetraitidnotexist":
 		"An override_trait referenced a trait that doesn't exist: {0}.",
 	"miopreview.warnings.overridetraitnoid":
-		"An override_trait defined in this file don't have token property: {0}.",
+		"An override_trait in this file has no token: {0}.",
 	"miopreview.warnings.parentnotabove": "Parent {0} of trait {1} is not positioned above it.",
 	"miopreview.warnings.parentnotexist": "Parent {0} of trait {1} does not exist.",
 	"miopreview.warnings.relativepositioncircularref":
-		"There're circular reference in relative position ID of these traits: {0}.",
+		"Circular reference in the relative position IDs of these traits: {0}.",
 	"miopreview.warnings.relativepositionidnotexist":
-		"Relative position ID of trait {0} not exist: {1}.",
+		"Relative position ID of trait {0} does not exist: {1}.",
 	"miopreview.warnings.traitAndIncludeCheck1":
 		"Military industrial organization {0} has include property. It should use add_trait, remove_trait or override_trait instead of trait.",
 	"miopreview.warnings.traitAndIncludeCheck2":
 		"Military industrial organization {0} doesn't have include property. It should use trait instead of add_trait, remove_trait or override_trait.",
 	"miopreview.warnings.traitConflict":
-		"There're more than one trait with ID {0} in military industrial organization {1} in files: {2}, {3}.",
+		"More than one trait has the ID {0} in military industrial organization {1} in files: {2}, {3}.",
 	"miopreview.warnings.traitnoid":
-		"A trait defined in this file don't have token property: {0}.",
+		"A trait in this file has no token: {0}.",
 	"moddependencies.nouserdatadir": "Can't find the Hearts of Iron IV user data directory, so the mods this .mod depends on can't be found. Set {0} to the folder that holds the launcher's mod folder.",
 	"moddependencies.opensettings": "Open Settings",
 	"modfile.cannotread": "(cannot read)",
 	"modfile.clicktoselect": "Click to select a mod file...",
 	"modfile.errorreading": "Error reading this file: ",
 	"modfile.extends": "Extends: {0}",
-	"modfile.filenotexist": "Mod file not exist: {0}",
+	"modfile.filenotexist": "The mod file does not exist: {0}",
 	"modfile.globalsetting": "Global setting",
 	"modfile.infolder": "In folder {0}",
+	"modfile.managetrust": "Manage Workspace Trust",
 	"modfile.nomodfile": "(No mod descriptor)",
 	"modfile.savefailed": "Couldn't save the working mod file: {0}",
 	"modfile.select": "Browse a .mod file...",
 	"modfile.selectworkingmod": "Select working mod",
 	"modfile.type": "Mod file",
 	"modfile.unresolveddependency": "Unresolved dependency: {0}",
+	"modfile.untrusted": "You can't pick a mod file in Restricted Mode. The path settings of this folder are ignored until you trust it.",
 	"modfile.workspacesetting": "Workspace setting",
 	"parentmods.notdirectory": "Parent mod path does not exist: {0}",
 	pngfile: "PNG file",
@@ -425,6 +433,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"techtree.namemode.long": "Long name",
 	"techtree.namemode.short": "Short name",
 	"techtree.namemode.techname": "Technology name",
+	"techtree.noguifile": "The technology preview needs interface/countrytechtreeview.gui from the game.\nRun the command \"Select HOI4 Install Path\" and pick your Hearts of Iron IV folder.",
 	"techtree.notechtree": "No technology tree.",
 	"techtree.showlocnoindex":
 		"Localisation index is off — raw ids are shown. Enable the localisation index setting to see localised names.",
@@ -480,7 +489,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 		"Merging and validating provinces...",
 	"worldmap.progress.visualizing": "Visualizing map data: {0}",
 	"worldmap.selectafolder": "Select a folder to copy {0} file",
-	"worldmap.tooltip.adjacencies": "Adjecencies",
+	"worldmap.tooltip.adjacencies": "Adjacencies",
 	"worldmap.tooltip.category": "Category",
 	"worldmap.tooltip.coastal": "Coastal",
 	"worldmap.tooltip.continent": "Continent",
@@ -488,6 +497,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.tooltip.impassable": "Impassable",
 	"worldmap.tooltip.impassableignoredlinks": "Impassable ignored links",
 	"worldmap.tooltip.manpower": "Manpower",
+	"worldmap.tooltip.more": "and {0} more",
 	"worldmap.tooltip.navalterrain": "Naval terrain",
 	"worldmap.tooltip.owner": "Owner",
 	"worldmap.tooltip.province": "Province",
@@ -526,6 +536,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.topbar.display.supply": "Show Supply",
 	"worldmap.topbar.display.tooltip": "Show tooltip",
 	"worldmap.topbar.search": "Search: ",
+	"worldmap.topbar.search.notfound": "ID {0} does not exist.",
 	"worldmap.topbar.search.placeholder": "Range: {0}",
 	"worldmap.topbar.search.title": "Search",
 	"worldmap.topbar.viewmode": "View mode: ",
@@ -562,7 +573,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.warnings.provincecolorconflict":
 		"Province {0} has conflict color with province {1}.",
 	"worldmap.warnings.provinceidconflict":
-		"There're more than one rows for province id {0}. Set id to {1}.",
+		"More than one row has the province id {0}. Set id to {1}.",
 	"worldmap.warnings.provinceidinvalid":
 		"Province {0} has an invalid id. Set id to {1}.",
 	"worldmap.warnings.provinceinmultiplestrategicregions":
@@ -592,17 +603,17 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.warnings.resourcenotexist":
 		"Resource {0} used in state {1} is not defined.",
 	"worldmap.warnings.statecategoryconflict":
-		'There\'re multiple state categories have name "{0}".',
+		'More than one state category has the name "{0}".',
 	"worldmap.warnings.statecategorynotexist":
 		"State category of state {0} is not defined: {1}.",
 	"worldmap.warnings.statehassea":
 		"Sea province {0} shouldn't belong to a state.",
 	"worldmap.warnings.stateidconflict":
-		"There're more than one states using state id {0}.",
+		"More than one state uses the state id {0}.",
 	"worldmap.warnings.stateidinvalid": "State has an invalid id: {0}.",
 	"worldmap.warnings.stateidtoolarge": "Max state id is too large: {0}",
 	"worldmap.warnings.stateinmultiplestrategicregions":
-		"In state {0}, province {1} are not belong to same strategic region as other provinces.",
+		"State {0} has provinces in a different strategic region from the rest: {1}.",
 	"worldmap.warnings.stateinmultiplesupplyareas":
 		"State {0} exists in multiple supply areas: {1}, {2}.",
 	"worldmap.warnings.stateinsupplyareanotexist":
@@ -622,7 +633,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 		"States in supply area {0} are not contiguous: {1}, {2}.",
 	"worldmap.warnings.statetoolarge": "State {0} is too large: {1}x{2}.",
 	"worldmap.warnings.strategicregionidconflict":
-		"There're more than one strategic regions using ID {0}.",
+		"More than one strategic region uses the ID {0}.",
 	"worldmap.warnings.strategicregionidinvalid":
 		"Strategic region has an invalid id: {0}.",
 	"worldmap.warnings.strategicregionidtoolarge":
@@ -638,7 +649,7 @@ const internalTable = /* SOT Do not remove this comment */ {
 	"worldmap.warnings.strategicregionnovalidprovinces":
 		"Strategic region {0} doesn't have valid provinces.",
 	"worldmap.warnings.supplyareaidconflict":
-		"There're more than one supply areas using ID {0}.",
+		"More than one supply area uses the ID {0}.",
 	"worldmap.warnings.supplyareaidinvalid":
 		"Supply area has an invalid id: {0}.",
 	"worldmap.warnings.supplyareaidtoolarge":

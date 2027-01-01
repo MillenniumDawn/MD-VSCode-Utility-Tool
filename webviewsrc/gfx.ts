@@ -140,10 +140,10 @@ function watchCards(): void {
 	requests.watch(cards);
 }
 
-function filterChange(text: string) {
-	text = text.toLowerCase();
+function filterChange(filter: string) {
+	const text = filter.toLowerCase();
 	const elements = document.getElementsByClassName("spriteTypePreview");
-	setState({ filter: text });
+	setState({ filter });
 
 	for (let i = 0; i < elements.length; i++) {
 		const element = elements[i] as HTMLDivElement;

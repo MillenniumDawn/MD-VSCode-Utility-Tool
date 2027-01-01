@@ -2,10 +2,10 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
 
-// These settings decide where every file the extension reads comes from. The extension is
-// supported in untrusted workspaces and activates on workspaceContains:, so merely opening a
-// hostile repo activates it -- and without this declaration that repo's own .vscode/settings.json
-// could silently repoint all of those reads. Issue #221.
+// These settings decide where every file the extension reads comes from. The extension runs in
+// untrusted workspaces and activates on workspaceContains:, so merely opening a hostile repo
+// activates it -- and without this declaration that repo's own .vscode/settings.json could silently
+// repoint all of those reads. Issue #221.
 const restricted = [
 	"mdHoi4Utilities.installPath",
 	"mdHoi4Utilities.modFile",
@@ -37,6 +37,14 @@ describe("package.json untrusted workspace capabilities", () => {
 			[...(untrusted.restrictedConfigurations as string[])].sort(),
 			[...restricted].sort(),
 		);
+	});
+
+	// VS Code reads restrictedConfigurations only for "limited". With `true` it ignored the list and
+	// said nothing, so every setting above still applied in Restricted Mode. Issue #1085.
+	it("declares limited support, the only value that applies the list", () => {
+		const untrusted = packageJson.capabilities.untrustedWorkspaces;
+		assert.strictEqual(untrusted.supported, "limited");
+		assert.match(untrusted.description, /^%[\w.]+%$/, "\"limited\" needs a description to show");
 	});
 
 	// A rename that misses the list above would leave the setting unrestricted and say nothing.

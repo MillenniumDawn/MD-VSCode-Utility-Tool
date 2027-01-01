@@ -1,4 +1,4 @@
-import { forceError } from "./common";
+import { CancelledError, forceError } from "./common";
 
 export type ErrorReporter = (message: string) => void;
 
@@ -13,7 +13,10 @@ export function attachTaskWithErrorLogging(
 	onSuccess?: () => void,
 ): void {
 	void task.then(onSuccess).catch((cause) => {
-		reportError(formatLogMessage(context, cause));
+		// The reader pressed Cancel, so nothing went wrong.
+		if (!(cause instanceof CancelledError)) {
+			reportError(formatLogMessage(context, cause));
+		}
 	});
 }
 
@@ -36,6 +39,8 @@ export interface BuildGate {
 	start(task: Promise<unknown>): void;
 	runAfterBuild(fn: () => void): void;
 	followOn(startNew: () => Promise<unknown>): Promise<unknown>;
+	/** Resolves once the build in flight has settled, failed or not. Undefined when there is none. */
+	running(): Promise<void> | undefined;
 	reset(): void;
 }
 
@@ -100,6 +105,10 @@ export function createBuildGate(): BuildGate {
 					: startNew();
 			start(next);
 			return next;
+		},
+		running() {
+			const ignore = () => undefined;
+			return task === undefined || settled ? undefined : task.then(ignore, ignore);
 		},
 		reset() {
 			task = undefined;
